@@ -1,6 +1,6 @@
 # Backlog
 
-Git-tracked mirror of the live work items. The **source of truth is GitHub Issues** on
+Git-tracked mirror of the work items (open and closed). The **source of truth is GitHub Issues** on
 `RichStanton/GRACy` — this file is a convenience index so the backlog is visible in the repo.
 Filed 2026-07-09 from `../architecture/improvement-plan.md` + `../../agent_workspace/planning/code_review.md`.
 
@@ -8,42 +8,43 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 
 ## Confirmed bug hotfixes — `ready-for-agent`
 
-| # | Title | Blocked by |
-|---|---|---|
-| [#2](https://github.com/RichStanton/GRACy/issues/2) | BUG-1: `toPlainText` missing `()` — guard never fires (6 modules) | — |
-| [#3](https://github.com/RichStanton/GRACy/issues/3) | BUG-2: `completeGenome.py` writes `firstPortion` as last portion → silent wrong genome | — |
-| [#4](https://github.com/RichStanton/GRACy/issues/4) | BUG-3: `genotypingQt.py` hardcodes `16` instead of `kmerLength` | — |
-| [#5](https://github.com/RichStanton/GRACy/issues/5) | BUG-4: `warnings` used before declaration in `annotationQt.py` | — |
-| [#6](https://github.com/RichStanton/GRACy/issues/6) | BUG-5: hardcoded HCMV genome size `235646.0` in `readsFilteringQt.py` (×2) | — |
+| # | Title | Blocked by | State |
+|---|---|---|---|
+| [#2](https://github.com/RichStanton/GRACy/issues/2) | BUG-1: `toPlainText` missing `()` — guard never fires (6 modules) | — | ✅ closed (PR #18) |
+| [#3](https://github.com/RichStanton/GRACy/issues/3) | BUG-2: `completeGenome.py` writes `firstPortion` as last portion → silent wrong genome | — | ✅ closed (PR #25) |
+| [#4](https://github.com/RichStanton/GRACy/issues/4) | BUG-3: `genotypingQt.py` hardcodes `16` instead of `kmerLength` | — | ✅ closed (PR #19) |
+| [#5](https://github.com/RichStanton/GRACy/issues/5) | BUG-4: `warnings` used before declaration in `annotationQt.py` | — | ✅ closed (PR #21) |
+| [#6](https://github.com/RichStanton/GRACy/issues/6) | BUG-5: hardcoded HCMV genome size `235646.0` in `readsFilteringQt.py` (×2) | — | ✅ closed (PR #20) |
 
 ## Bugs from testing — `ready-for-agent`
 
-| # | Title | Blocked by |
-|---|---|---|
-| [#23](https://github.com/RichStanton/GRACy/issues/23) | BUG-6: `QMessageBox` never imported in assembly/annotation/snpCalling — input guards raise NameError to terminal (latent bug unmasked by #2) | — |
-| [#30](https://github.com/RichStanton/GRACy/issues/30) | BUG-7: SPAdes 3.12 segfaults on WSL2 (spades-core/-hammer) — assembly can't run; **blocks #11 golden** (`ready-for-human`) | — |
-| [#33](https://github.com/RichStanton/GRACy/issues/33) | BUG-8: `varscan` silently no-ops without system `java` on PATH — SNP calling/consensus (`ready-for-human`) | — |
+| # | Title | Blocked by | State |
+|---|---|---|---|
+| [#23](https://github.com/RichStanton/GRACy/issues/23) | BUG-6: `QMessageBox` never imported in assembly/annotation/snpCalling — input guards raise NameError to terminal (latent bug unmasked by #2) | — | ✅ closed (PR #24) |
+| [#30](https://github.com/RichStanton/GRACy/issues/30) | BUG-7: SPAdes 3.12 segfaults on WSL2 (spades-core/-hammer) — assembly can't run (`ready-for-human`) | — | ✅ closed (PR #35) |
+| [#33](https://github.com/RichStanton/GRACy/issues/33) | BUG-8: `varscan` silently no-ops without system `java` on PATH — SNP calling/consensus (`ready-for-human`) | — | ✅ closed (PR #36) |
+| [#37](https://github.com/RichStanton/GRACy/issues/37) | BUG-9: `mergeQualFilteredMates.py` writes reads in random set order → assembly not reproducible | — | ✅ closed (PR #38) |
 
 ## Improvement plan — mechanical (`ready-for-agent`)
 
-| # | Title | Blocked by |
-|---|---|---|
-| [#7](https://github.com/RichStanton/GRACy/issues/7) | Delete the dead non-Qt twins (+ `.bak`, `._*` copies) | — |
-| [#8](https://github.com/RichStanton/GRACy/issues/8) | Repo hygiene — un-track Miniconda installers/junk; extend `.gitignore` | — |
-| [#9](https://github.com/RichStanton/GRACy/issues/9) | Fix committed `GRACy.py` artifact + hardcoded HPC path | — |
-| [#10](https://github.com/RichStanton/GRACy/issues/10) | Polish — `>null`→`/dev/null` (201×), typos, fork README | — |
-| [#11](https://github.com/RichStanton/GRACy/issues/11) | End-to-end smoke test on `testDataset/` + CI (safety net) | toolchain install |
+| # | Title | Blocked by | State |
+|---|---|---|---|
+| [#7](https://github.com/RichStanton/GRACy/issues/7) | Delete the dead non-Qt twins (+ `.bak`, `._*` copies) | — | ✅ closed (PR #27) |
+| [#8](https://github.com/RichStanton/GRACy/issues/8) | Repo hygiene — un-track Miniconda installers/junk; extend `.gitignore` | — | ✅ closed (PR #27) |
+| [#9](https://github.com/RichStanton/GRACy/issues/9) | Fix committed `GRACy.py` artifact + hardcoded HPC path | — | ✅ closed (PR #26) |
+| [#10](https://github.com/RichStanton/GRACy/issues/10) | Polish — `>null`→`/dev/null` (201×), typos, fork README | — | ✅ closed (PR #28) |
+| [#11](https://github.com/RichStanton/GRACy/issues/11) | End-to-end smoke test on `testDataset/` + CI (safety net) | — | ✅ closed (PRs #32, #39, #40; harness fix PR #41 open) |
 
 ## Improvement plan — structural (`ready-for-human`, HITL)
 
-| # | Title | Blocked by |
-|---|---|---|
-| [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging | #7 |
-| [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment module `align(reads, ref) → bam` | #12 |
-| [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 |
-| [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 |
-| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental) | #12, #11 |
-| [#17](https://github.com/RichStanton/GRACy/issues/17) | Collapse the Python 2 env (Ragout on Py3) | #11 |
+| # | Title | Blocked by | State |
+|---|---|---|---|
+| [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging | #7 | open |
+| [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment module `align(reads, ref) → bam` | #12 | open |
+| [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
+| [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
+| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental) | #12, #11 | open |
+| [#17](https://github.com/RichStanton/GRACy/issues/17) | Collapse the Python 2 env (Ragout on Py3) | #11 | open |
 
 ## Status
 
@@ -113,3 +114,27 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   - **CI** workflow written but unpushable (PAT lacks `workflow` scope) — YAML in PR #32's body.
   - **#11 golden** needs a working Linux/HPC env (or a SPAdes upgrade) — end-to-end verification of the
     structural phase (#12–#17) is gated on that. Detail in the [journal](../journal/2026-07-23.md).
+
+- **2026-07-24 / 27** — toolchain-runnability batch **merged** (squash): PRs #31 (libgomp for khmer),
+  #32 (#11 smoke harness), #34 (toolchain sweep), #35 (**#30**: SPAdes 4.2.0 in its own env,
+  [ADR-0002](../decisions/ADR-0002-spades-dedicated-env.md)), #36 (**#33**: GRACy puts its conda bins on
+  `PATH`). Issues #30 and #33 auto-closed. First complete end-to-end run on WSL2. Detail in the
+  [journal](../journal/2026-07-25.md) and [delivery summary](2026-07-25-toolchain-runnability.md).
+
+- **2026-11-28** — **#11 finished; assembly made reproducible.** Detail in the [journal](../journal/2026-11-28.md).
+  - **Jellyfish memory:** kept upstream's `-s 1G` and gave WSL more memory instead of shrinking the table
+    ([ADR-0003](../decisions/ADR-0003-keep-jellyfish-1g-require-ram.md)). An assembly peaks at ~9 GB.
+  - **#37 (BUG-9)**, new: stage-1 mate pairing wrote reads in random `set` order, so the same input gave a
+    different genome from run to run (235,645 vs 235,150 bp). Fixed test-first. **Merged**
+    ([PR #38](https://github.com/RichStanton/GRACy/pull/38)). Two runs after the fix are byte-identical
+    through stage 5 and give the same genome.
+  - **#11 golden** approved: `length=235645 bp N=0 sha256=3c380996…018c` (the Merlin reference minus
+    base 1). **Merged** ([PR #39](https://github.com/RichStanton/GRACy/pull/39)).
+  - **CI**: fast `unittest` suite on push/PR (Python 3.7, ubuntu-22.04, Biopython 1.76). **Merged**
+    ([PR #40](https://github.com/RichStanton/GRACy/pull/40)); green on `master`.
+  - **#11 closed**, with its CI criterion revised by maintainer decision: the smoke test + golden check
+    run manually, not in CI (it needs the full toolchain and ~9 GB of RAM).
+  - **Harness run-dir fixes** (relative `--run-dir` failed; the default reused a shared folder):
+    [PR #41](https://github.com/RichStanton/GRACy/pull/41) **open for review**.
+  - `master` @ `e681907`; **43 tests green**. Open issues: only the structural `ready-for-human` items
+    (#12–#17).

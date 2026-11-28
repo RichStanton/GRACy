@@ -21,7 +21,7 @@ be skipped unless PyQt5 is importable.
 | `tests/` | unittest regression tests, one per fix, each naming its issue in the docstring | yes |
 | `tests/harness/` | reusable **verification scripts** too heavy for unittest (e.g. `verify_install.sh`, the full toolchain-install reproducer; `smoke_assembly.{sh,py}`, the #11 end-to-end pipeline run) | yes |
 | `tests/fixtures/` | small committed **inputs** a test needs (e.g. `smoke_assembly.conf.template`) | yes |
-| `tests/expected/` | **golden / known-good outputs** to diff against (home for the issue-#11 e2e baseline once blessed) | yes |
+| `tests/expected/` | **golden / known-good outputs** to diff against (e.g. `smoke_assembly.fingerprint`, the #11 end-to-end baseline) | yes |
 | `testDataset/` | pipeline sample reads for smoke runs — lives at the repo root, referenced by path in the app | yes |
 | `tests/_results/` | **live run outcomes / artifacts** — throwaway | no (gitignored) |
 
@@ -46,6 +46,10 @@ A full end-to-end smoke test on `testDataset/` lives in `tests/harness/smoke_ass
 (issue #11) — the pipeline-level safety net. It runs the real assembly pipeline (driving the
 Qt widget offscreen, since there is no headless entry until #14) and checks the genome is
 non-empty and plausible. Its pure checks are unit-guarded fast by `test_smoke_assembly_harness.py`.
-The exact-match **golden baseline is not yet blessed** — a maintainer runs the harness once,
-confirms the genome, and writes the printed fingerprint to `tests/expected/smoke_assembly.fingerprint`;
-re-running with `--golden tests/expected/smoke_assembly.fingerprint` then gives full regression power.
+The exact-match **golden baseline is approved** (2026-11-28, PR #39):
+`tests/expected/smoke_assembly.fingerprint`. Run with
+`--golden tests/expected/smoke_assembly.fingerprint` for full regression checking; it fails if the
+assembled genome changes. The run is reproducible since #37 fixed random read ordering in stage 1. It
+needs ~9 GB of memory ([ADR-0003](../operations/decisions/ADR-0003-keep-jellyfish-1g-require-ram.md))
+and isn't run in CI, which runs only the fast `test_*.py` suite. If a change is *meant* to alter the
+genome, re-approve: confirm the new genome and replace the fingerprint file in the same PR.

@@ -41,8 +41,15 @@ Tests live in `tests/` (stdlib `unittest`, no extra deps):
 src/conda/bin/python -m unittest discover -s tests -v
 ```
 
-A pipeline-level end-to-end **smoke test** (on `testDataset/`, with a golden output + CI) is tracked
-as issue #11 — the safety net that makes the structural changes verifiable end to end.
+**CI** (`.github/workflows/tests.yml`) runs this fast suite on every push to `master` and every PR.
+
+The pipeline-level end-to-end **smoke test** (#11) is the safety net for the structural changes. It is
+run **manually**, not in CI (it needs the full toolchain and ~9 GB of RAM), and checked against the
+golden fingerprint:
+
+```bash
+bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint
+```
 
 ## Autonomous (AFK) execution
 
@@ -72,5 +79,5 @@ When Claude works unattended, autonomy is bounded by the triage-label gate:
 ## Other rules
 
 - **Decisions that gate work or would surprise a future reader → an ADR** in `operations/decisions/`.
-- **Backlog:** current work items are issues #2–#17; see [`backlog.md`](./backlog.md) for the
-  git-tracked index.
+- **Backlog:** the work items are GitHub issues; [`backlog.md`](./backlog.md) is the git-tracked
+  index, with each item's state.

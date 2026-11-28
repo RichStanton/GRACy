@@ -10,6 +10,9 @@ This is a fork of the [original GRACy by salvocamiolo](https://github.com/salvoc
 
 - Linux (x86_64)
 - ~10 GB disk space for conda environments
+- ~10 GB of memory (RAM plus swap) to run an assembly; the final consensus step's k-mer count
+  reserves about 10 GB. On WSL2, raise `memory=`/`swap=` in `.wslconfig` if needed.
+  ([ADR-0003](operations/decisions/ADR-0003-keep-jellyfish-1g-require-ram.md))
 - Internet connection for the initial install
 
 ---

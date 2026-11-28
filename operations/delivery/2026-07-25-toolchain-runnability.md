@@ -71,8 +71,10 @@ We deliberately avoided the easy checks that would have looked green and told us
 
 - **The whole pipeline was run end to end** on the sample dataset, through all six stages. It
   completed cleanly and produced a single, complete HCMV genome with **no ambiguous bases**. Two full
-  runs produced genomes of 235,645 bp and 235,067 bp against a 235,646 bp reference — within about
-  0.25%, which is normal run-to-run variation.
+  runs produced genomes of 235,645 bp and 235,067 bp against a 235,646 bp reference.
+  *Correction (2026-11-28): this was first described as normal run-to-run variation. It was
+  actually a bug: the first stage shuffled the reads into a random order on every run. It is fixed
+  (#37), and the same input now gives the same genome every time.*
 - **The Java fix was proved by reproducing the actual failure**, not a stand-in. An earlier successful
   run had been quietly propped up by a manual workaround in the test script; that was removed, and the
   pipeline was re-run on a machine with no system Java at all. The tool that used to fail instantly

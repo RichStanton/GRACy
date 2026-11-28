@@ -39,12 +39,26 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 
 | # | Title | Blocked by | State |
 |---|---|---|---|
-| [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging | #7 | open |
+| [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging (**now `ready-for-agent`**; design in [ADR-0004](../decisions/ADR-0004-command-runner.md)) | — | open |
 | [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment module `align(reads, ref) → bam` | #12 | open |
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
-| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental) | #12, #11 | open |
+| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental); **rescoped 2026-11-28** to calls left after the runner migrations | #12 | open |
 | [#17](https://github.com/RichStanton/GRACy/issues/17) | Collapse the Python 2 env (Ragout on Py3) | #11 | open |
+
+## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
+
+| # | Title | Blocked by | State |
+|---|---|---|---|
+| [#42](https://github.com/RichStanton/GRACy/issues/42) | Migrate assembly stage 3 (scaffolding) — `ready-for-agent` | #12 | open |
+| [#43](https://github.com/RichStanton/GRACy/issues/43) | Migrate assembly stage 4 (first consensus) — `ready-for-agent` | #12 | open |
+| [#44](https://github.com/RichStanton/GRACy/issues/44) | Migrate assembly stage 5 (refine assembly) — `ready-for-agent` | #12 | open |
+| [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | open |
+| [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering — `ready-for-human` (verification approach needed; delete dead `readsQualityCheck.py`) | #12 | open |
+| [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping — `ready-for-human` (verification approach needed) | #12 | open |
+| [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #12 | open |
+| [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #12 | open |
+| [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #12 | open |
 
 ## Status
 
@@ -138,3 +152,10 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     **Merged** ([PR #41](https://github.com/RichStanton/GRACy/pull/41)).
   - `master` @ `e681907`; **43 tests green**. Open issues: only the structural `ready-for-human` items
     (#12–#17).
+  - **#12 design agreed** in a grill session with the maintainer → [ADR-0004](../decisions/ADR-0004-command-runner.md)
+    (fail loudly; per-sample failover with `FAILED` marker + `batch_summary.txt`; argument lists only,
+    `run_pipeline()` for pipes; tool→env table; two-level logging; assembly stages 1–2 first). #12
+    relabelled **`ready-for-agent`**; #16 rescoped. Follow-ups filed: **#42–#45** (assembly stages 3–6,
+    `ready-for-agent`) and **#46–#50** (the other five modules, `ready-for-human`: none has an
+    end-to-end test, so verification must be agreed first). ARCHITECTURE.md gained a glossary
+    (sample / genome / batch), and its config-parsing section was corrected.

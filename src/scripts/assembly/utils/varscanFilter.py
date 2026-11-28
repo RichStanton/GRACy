@@ -26,7 +26,12 @@ read2 = args['read2']
 installationDirectory = args['installationDirectory']
 kmersInReads = []
 if validate == 1:
-	os.system(installationDirectory+"src/conda/bin/jellyfish count -m 50 -s 1G -t 8 -C  -o kmerCount.jf "+read1+" "+read2)
+	# Indel validation runs jellyfish through the command runner (#43, ADR-0004), so a failed
+	# count or query stops this script with exit 1. (-s 1G kept as is: ADR-0003.)
+	sys.path.insert(0, installationDirectory + "src/scripts/utils")
+	from toolrunner import ToolRunner
+	runner = ToolRunner(installationDirectory)
+	runner.run("jellyfish", "count", "-m", "50", "-s", "1G", "-t", "8", "-C", "-o", "kmerCount.jf", read1, read2)
 
 	for seq_record in SeqIO.parse(reference,"fasta"):
 		refSeq = str(seq_record.seq)
@@ -62,7 +67,7 @@ while True:
 			altReads = kmersInReads.count(altAllele) + kmersInReads.count(Seq.reverse_complement(altAllele))
 
 			print(refAllele)
-			os.system(installationDirectory+"src/conda/bin/jellyfish query kmerCount.jf "+refAllele+" >count.txt")
+			runner.run("jellyfish", "query", "kmerCount.jf", refAllele, stdout="count.txt")
 			countFile = open("count.txt")
 			countLine = countFile.readline().rstrip()
 			if not countLine:
@@ -74,7 +79,7 @@ while True:
 			print(refReads)
 
 			print(altAllele)
-			os.system(installationDirectory+"src/conda/bin/jellyfish query kmerCount.jf "+altAllele+" >count.txt")
+			runner.run("jellyfish", "query", "kmerCount.jf", altAllele, stdout="count.txt")
 			countFile = open("count.txt")
 			countLine = countFile.readline().rstrip()
 			if not countLine:
@@ -99,7 +104,7 @@ while True:
 			altReads = kmersInReads.count(altAllele) + kmersInReads.count(Seq.reverse_complement(altAllele))
 
 			print(refAllele)
-			os.system(installationDirectory+"src/conda/bin/jellyfish query kmerCount.jf "+refAllele+" >count.txt")
+			runner.run("jellyfish", "query", "kmerCount.jf", refAllele, stdout="count.txt")
 			countFile = open("count.txt")
 			countLine = countFile.readline().rstrip()
 			if not countLine:
@@ -111,7 +116,7 @@ while True:
 			print(refReads)
 
 			print(altAllele)
-			os.system(installationDirectory+"src/conda/bin/jellyfish query kmerCount.jf "+altAllele+" >count.txt")
+			runner.run("jellyfish", "query", "kmerCount.jf", altAllele, stdout="count.txt")
 			countFile = open("count.txt")
 			countLine = countFile.readline().rstrip()
 			if not countLine:

@@ -33,7 +33,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#8](https://github.com/RichStanton/GRACy/issues/8) | Repo hygiene — un-track Miniconda installers/junk; extend `.gitignore` | — | ✅ closed (PR #27) |
 | [#9](https://github.com/RichStanton/GRACy/issues/9) | Fix committed `GRACy.py` artifact + hardcoded HPC path | — | ✅ closed (PR #26) |
 | [#10](https://github.com/RichStanton/GRACy/issues/10) | Polish — `>null`→`/dev/null` (201×), typos, fork README | — | ✅ closed (PR #28) |
-| [#11](https://github.com/RichStanton/GRACy/issues/11) | End-to-end smoke test on `testDataset/` + CI (safety net) | — | ✅ closed (PRs #32, #39, #40; harness fix PR #41 open) |
+| [#11](https://github.com/RichStanton/GRACy/issues/11) | End-to-end smoke test on `testDataset/` + CI (safety net) | — | ✅ closed (PRs #32, #39, #40, #41) |
 
 ## Improvement plan — structural (`ready-for-human`, HITL)
 
@@ -135,6 +135,6 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   - **#11 closed**, with its CI criterion revised by maintainer decision: the smoke test + golden check
     run manually, not in CI (it needs the full toolchain and ~9 GB of RAM).
   - **Harness run-dir fixes** (relative `--run-dir` failed; the default reused a shared folder):
-    [PR #41](https://github.com/RichStanton/GRACy/pull/41) **open for review**.
+    **Merged** ([PR #41](https://github.com/RichStanton/GRACy/pull/41)).
   - `master` @ `e681907`; **43 tests green**. Open issues: only the structural `ready-for-human` items
     (#12–#17).

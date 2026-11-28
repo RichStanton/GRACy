@@ -5,7 +5,8 @@ Background: the pinned `spades=3.12` (2018) segfaults on modern glibc (#30), whi
 so the py37 base env is left intact (ADR-0002). Guards:
 
   * text guards (always run): install.sh creates the condaSpades env with spades 4.x and does NOT
-    install spades=3.12 into the base env; the two call sites invoke src/condaSpades.
+    install spades=3.12 into the base env; the two call sites invoke src/condaSpades
+    (directly, or via the #12 command runner, whose table maps spades.py there).
   * runtime guard (skips without the env): src/condaSpades/bin/spades.py actually runs here.
 """
 import os
@@ -39,13 +40,23 @@ class InstallCreatesDedicatedEnv(unittest.TestCase):
 
 class CallSitesUseDedicatedEnv(unittest.TestCase):
     def test_call_sites_invoke_condaspades(self):
+        # A call site either names the path directly or (since #12) goes through the command
+        # runner as `run("spades.py", ...)`, whose table must then map it to src/condaSpades.
         for path in CALL_SITES:
             with open(path) as fh:
                 text = fh.read()
-            self.assertIn("src/condaSpades/bin/spades.py", text,
-                          "%s must call SPAdes from src/condaSpades" % os.path.basename(path))
+            via_runner = 'run("spades.py"' in text
+            self.assertTrue("src/condaSpades/bin/spades.py" in text or via_runner,
+                            "%s must call SPAdes from src/condaSpades" % os.path.basename(path))
             self.assertNotIn("src/conda/bin/spades.py", text,
                              "%s still calls the base-env spades.py" % os.path.basename(path))
+
+    def test_runner_table_maps_spades_to_its_dedicated_env(self):
+        import sys
+        sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+        import toolrunner
+        self.assertEqual(toolrunner.ToolRunner("/g/").argv("spades.py"),
+                         ["/g/src/condaSpades/bin/python", "/g/src/condaSpades/bin/spades.py"])
 
 
 class SpadesActuallyRuns(unittest.TestCase):

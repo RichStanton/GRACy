@@ -1,0 +1,130 @@
+"""#12: assembly stage 1-2 helper scripts must fail when a tool they run fails.
+
+Why this exists
+---------------
+Many pipeline steps run a helper script (`python3 helper.py ...`), and the helper runs the real
+tool. With `os.system` inside the helper, a failing tool still left the helper exiting 0, so the
+outer runner saw success. Now the helpers use the command runner, so a failing inner tool makes
+the helper exit non-zero (ADR-0004 decision 7).
+
+Each test runs the real helper script as a subprocess against a throwaway installation directory
+whose tools are small shell scripts, so no bioinformatics toolchain is needed.
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UTILS = os.path.join(REPO, "src", "scripts", "assembly", "utils")
+
+FASTQ = "".join("@r%d/%d\nACGTACGTAC\n+\nIIIIIIIIII\n" for i in range(8) for _ in [0])
+
+
+class HelperTestCase(unittest.TestCase):
+    def setUp(self):
+        self.inst = tempfile.mkdtemp(prefix="helper_inst_")
+        self.work = tempfile.mkdtemp(prefix="helper_work_")
+        self.addCleanup(shutil.rmtree, self.inst)
+        self.addCleanup(shutil.rmtree, self.work)
+        # Helpers that call `python3 <other helper>` need a real interpreter in the fake install,
+        # and that interpreter must find the real helper scripts, so link src/scripts too.
+        os.makedirs(os.path.join(self.inst, "src"))
+        os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst, "src", "scripts"))
+        self.tool("conda", "python", 'exec %s "$@"' % sys.executable)
+
+    def tool(self, env, name, script):
+        bindir = os.path.join(self.inst, "src", env, "bin")
+        os.makedirs(bindir, exist_ok=True)
+        path = os.path.join(bindir, name)
+        with open(path, "w") as fh:
+            fh.write("#!/bin/sh\n" + script + "\n")
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+    def helper(self, script, *args):
+        return subprocess.run([sys.executable, os.path.join(UTILS, script)] + list(args),
+                              cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True)
+
+    def write(self, name, text):
+        path = os.path.join(self.work, name)
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+
+def quality_conf(r1, r2):
+    return ("ProjectName\tallSamples\nSample_start****\nSampleName\ts1\nRead1\t%s\nRead2\t%s\n"
+            "Sample_start***Filtering and trimming options\nminQualMean\t28\ntrimLeft\t7\n"
+            "trimQualRight\t28\ntrimQualWindow\t30\ntrimQualStep\t5\nminLen\t50\n"
+            "SampleEnd****\n" % (r1, r2))
+
+
+class TestRunQualityFiltering(HelperTestCase):
+
+    def test_exits_nonzero_when_prinseq_fails(self):
+        self.tool("conda", "prinseq-lite.pl", 'echo "prinseq: cannot read input" >&2; exit 2')
+        r1 = self.write("r_1.fastq", FASTQ)
+        r2 = self.write("r_2.fastq", FASTQ)
+        conf = self.write("qualityFiltering.conf", quality_conf(r1, r2))
+        proc = self.helper("runQualityFiltering.py", conf, self.inst + "/")
+        self.assertNotEqual(proc.returncode, 0, "prinseq failed but the helper reported success")
+        self.assertIn("prinseq", proc.stderr)
+
+
+READS50 = "".join("@r%d/1\nACGTACGTAC\n+\nIIIIIIIIII\n" % i for i in range(50))
+
+# Fake SPAdes: `python spades.py -1 a -2 b ... -o OUTDIR`. Succeeds (writes scaffolds.fasta) only
+# when the subsample size, the digits in OUTDIR "outputSpades_<n>_<b>", is in $OK_SIZES.
+FAKE_SPADES = r'''
+out=""; prev=""
+for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done
+size=$(echo "$out" | sed -E 's/.*outputSpades_([0-9]+)_.*/\1/')
+case " $OK_SIZES " in
+  *" $size "*) mkdir -p "$out"; printf ">NODE_1\nACGTNNACGT\n>NODE_2\nACG\n" > "$out/scaffolds.fasta";;
+  *) echo "SPAdes: assembly failed for $out" >&2; exit 1;;
+esac
+'''
+
+
+class TestGetBestAssembly(HelperTestCase):
+
+    def setUp(self):
+        super().setUp()
+        self.tool("conda", "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
+        self.tool("condaSpades", "python", FAKE_SPADES)
+        self.tool("condaSpades", "spades.py", "")
+        self.r1 = self.write("s_1.fastq", READS50)
+        self.r2 = self.write("s_2.fastq", READS50.replace("/1", "/2"))
+
+    def best(self, ok_sizes):
+        os.environ["OK_SIZES"] = ok_sizes
+        self.addCleanup(os.environ.pop, "OK_SIZES", None)
+        return self.helper("getBestAssembly.py", self.r1, self.r2, "stats.txt", self.inst + "/")
+
+    def test_exits_nonzero_when_every_spades_run_fails(self):
+        proc = self.best("")
+        self.assertNotEqual(proc.returncode, 0, "no assembly succeeded but the helper reported success")
+        self.assertIn("SPAdes", proc.stderr)
+
+    def test_tolerates_some_failed_subsamples_and_keeps_a_good_assembly(self):
+        # Behaviour kept from before #12: SPAdes may fail on some subsamples.
+        proc = self.best("25")          # subsample sizes are 5, 15, 25, 35, 45
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(os.path.join(self.work, "scaffolds.fasta")) as fh:
+            self.assertIn(">NODE_1", fh.read())
+        with open(os.path.join(self.work, "stats.txt")) as fh:
+            rows = fh.read().splitlines()
+        # header + one row per successful run (2 passes x size 25). Values are what the code
+        # computed before #12: N50 10; "longest scaffold" 19 (an existing quirk: it also counts
+        # the next header line); N count 4 (includes the N in each header, as fold|grep -c did).
+        self.assertEqual(rows[1:], ["0\t25\t10\t19\t4", "1\t25\t10\t19\t4"])
+        self.assertFalse([d for d in os.listdir(self.work) if d.startswith("outputSpades")])
+
+
+if __name__ == "__main__":
+    unittest.main()

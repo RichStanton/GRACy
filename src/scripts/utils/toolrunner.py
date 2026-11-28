@@ -1,0 +1,204 @@
+"""Run GRACy's bundled tools and fail loudly when they fail. Issue #12; design in ADR-0004.
+
+GRACy used to run every tool through `os.system`, which discards the exit code, so a failed step
+continued silently and could produce plausible but wrong output. Every call through this module
+either succeeds or raises `ToolError`.
+
+    runner = ToolRunner(installationDirectory, log=sample_log)
+    runner.run("samtools", "view", "-bS", "in.sam", stdout="out.bam")
+
+Arguments are passed as a list and never through a shell (no quoting or injection problems).
+Python 3.7.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import time
+
+from toolpath import tool_path_env
+
+STDERR_TAIL_LINES = 20
+
+# Tool name -> (conda env under src/, binary name[, script run by that env's python]).
+# One table, so moving a tool between envs (#17, ADR-0002-style upgrades) is a one-line change.
+# Interpreters are named explicitly: python3 (src/conda, Py 3.7) and python2 (src/conda2, Py 2.7).
+_CONDA = ("bam2fastq bedtools bgzip blastn blat bowtie2 bowtie2-build bwa cap3 cd-hit-est cutadapt "
+          "exonerate fastq_to_fasta fastuniq interleave-reads.py java jellyfish lastz makeblastdb "
+          "normalize-by-median.py perl picard prinseq-lite.pl samtools seqtk tabix tblastn "
+          "trim_galore varscan").split()
+_CONDA2 = "bcftools lofreq nucmer ragout show-coords".split()
+
+TOOLS = {name: ("conda", name) for name in _CONDA}
+TOOLS.update({name: ("conda2", name) for name in _CONDA2})
+TOOLS.update({
+    "python3": ("conda", "python"),
+    "python2": ("conda2", "python"),
+    # SPAdes 4.x lives in its own env and is run by that env's python (ADR-0002).
+    "spades.py": ("condaSpades", "python", "spades.py"),
+})
+
+
+class UnknownToolError(ValueError):
+    """A tool name that isn't in the table: a programming error, raised before anything runs."""
+
+
+class ToolError(Exception):
+    """A tool exited non-zero. Carries what's needed to diagnose it."""
+
+    def __init__(self, tool, command, returncode, stderr_tail):
+        self.tool = tool
+        self.command = list(command)
+        self.returncode = returncode
+        self.stderr_tail = stderr_tail
+        super().__init__("%s failed (exit %s): %s\n%s" % (
+            tool, returncode, " ".join(self.command), stderr_tail))
+
+
+def _tail(text, lines=STDERR_TAIL_LINES):
+    return "\n".join(text.splitlines()[-lines:])
+
+
+class SampleLog:
+    """Where one sample's tool runs are logged (ADR-0004 decision 8).
+
+    `summary`: the sample's open logFile.log; gets one line per run, plus the error block on
+    failure. `detail_path`: tools.log; gets every run's full command and complete output.
+    """
+
+    def __init__(self, summary, detail_path):
+        self.summary = summary
+        self.detail_path = detail_path
+
+    def record(self, tool, command, returncode, seconds, stdout_text, stderr_text, error=None):
+        stamp = time.strftime("%H:%M:%S")
+        # Start on a new line: the modules' own logFile.write() messages often omit "\n".
+        if error is None:
+            self.summary.write("\n%s OK %s (%.1f s)\n" % (stamp, tool, seconds))
+        else:
+            self.summary.write("\n%s FAILED %s exit %s\n%s\n" % (stamp, tool, returncode, error))
+        self.summary.flush()
+        with open(self.detail_path, "a") as fh:
+            fh.write("=== %s %s exit %s (%.1f s)\n$ %s\n" % (
+                stamp, tool, returncode, seconds, " ".join(command)))
+            if stdout_text:
+                fh.write("--- stdout\n" + stdout_text.rstrip("\n") + "\n")
+            if stderr_text:
+                fh.write("--- stderr\n" + stderr_text.rstrip("\n") + "\n")
+
+
+class _StderrLog:
+    """Default when no SampleLog is given (e.g. inside a helper script): pass tool output to our
+    own stderr, which the outer run() that started us captures into tools.log."""
+
+    def record(self, tool, command, returncode, seconds, stdout_text, stderr_text, error=None):
+        for text in (stdout_text, stderr_text):
+            if text:
+                sys.stderr.write(text if text.endswith("\n") else text + "\n")
+        sys.stderr.flush()
+
+
+class ToolRunner:
+    """Runs tools from one GRACy installation directory."""
+
+    def __init__(self, installation_directory, tools=None, log=None):
+        self.installation_directory = installation_directory
+        self.tools = TOOLS if tools is None else tools
+        self.log = log if log is not None else _StderrLog()
+
+    def argv(self, tool):
+        """The command prefix that runs `tool` (the binary, or interpreter + script)."""
+        try:
+            env, *names = self.tools[tool]
+        except KeyError:
+            raise UnknownToolError("unknown tool %r: add it to toolrunner.TOOLS" % tool) from None
+        bindir = self.installation_directory + "src/" + env + "/bin/"
+        return [bindir + n for n in names]
+
+    def run(self, tool, *args, stdout=None, stdin=None):
+        """Run `tool` with `args`. `stdout`/`stdin`: optional file paths (replace `>` / `<`).
+
+        Returns the captured stdout text ("" when it went to a file). Raises ToolError on a
+        non-zero exit.
+        """
+        return self.run_pipeline([tool] + list(args), stdout=stdout, stdin=stdin)
+
+    def run_pipeline(self, *stages, stdout=None, stdin=None):
+        """Run `stages` connected by pipes, like `a | b | c`, without a shell.
+
+        Each stage is a list: [tool, arg, ...]. Unlike a shell pipe, the exit code of EVERY
+        stage is checked; the first failing stage raises ToolError.
+        """
+        commands = []
+        for stage in stages:
+            tool, args = stage[0], stage[1:]
+            command = self.argv(tool) + [str(a) for a in args]
+            if tool in ("python2", "python3") and args and str(args[0]).endswith(".py"):
+                tool = "%s %s" % (tool, os.path.basename(str(args[0])))   # name the helper script
+            if not os.path.isfile(command[0]):
+                raise ToolError(tool, command, None,
+                                "not installed at %s (run install.sh)" % command[0])
+            commands.append((tool, command))
+
+        out_fh = open(stdout, "wb") if stdout is not None else None   # binary-safe (BAM)
+        in_fh = open(stdin, "rb") if stdin is not None else None
+        # stderr of each stage goes to its own temp file, so a chatty stage can't fill a pipe
+        # buffer and deadlock the chain.
+        err_fhs = [tempfile.TemporaryFile() for _ in commands]
+        procs = []
+        env = tool_path_env(self.installation_directory)   # #33: wrappers call bare `java` etc.
+        started = time.monotonic()
+        try:
+            prev = in_fh
+            for i, (tool, command) in enumerate(commands):
+                last = i == len(commands) - 1
+                proc = subprocess.Popen(
+                    command, stdin=prev,
+                    stdout=(out_fh if out_fh else subprocess.PIPE) if last else subprocess.PIPE,
+                    stderr=err_fhs[i], env=env)
+                if procs:
+                    procs[-1].stdout.close()   # so the upstream stage sees SIGPIPE if we exit
+                procs.append(proc)
+                prev = proc.stdout
+            captured = procs[-1].stdout.read() if not out_fh else b""
+            if procs[-1].stdout:
+                procs[-1].stdout.close()
+            for proc in procs:
+                proc.wait()
+        finally:
+            for fh in (out_fh, in_fh):
+                if fh:
+                    fh.close()
+        seconds = time.monotonic() - started
+        stdout_text = captured.decode("utf-8", "replace")
+        stderrs = []
+        for fh in err_fhs:
+            fh.seek(0)
+            stderrs.append(fh.read().decode("utf-8", "replace"))
+            fh.close()
+        failure = None
+        for (tool, command), proc, err in zip(commands, procs, stderrs):
+            if proc.returncode != 0:
+                failure = ToolError(tool, command, proc.returncode, _tail(err))
+                break
+        name = " | ".join(tool for tool, _ in commands)
+        full = [w for i, (_, c) in enumerate(commands) for w in (["|"] if i else []) + c]
+        self.log.record(name if failure is None else failure.tool, full,
+                        0 if failure is None else failure.returncode, seconds,
+                        stdout_text, "\n".join(e for e in stderrs if e),
+                        error=None if failure is None else str(failure))
+        if failure is not None:
+            raise failure
+        return stdout_text
+
+
+def remove_files(*patterns):
+    """Replacement for `rm -f PATTERN ...`: delete matching files; missing ones are ignored."""
+    import glob
+    for pattern in patterns:
+        for path in glob.glob(pattern) if glob.has_magic(pattern) else [pattern]:
+            try:
+                os.remove(path)
+            except FileNotFoundError:
+                pass

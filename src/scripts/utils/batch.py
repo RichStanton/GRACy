@@ -1,0 +1,106 @@
+"""Per-sample batch reporting: the FAILED marker and the end-of-batch summary.
+
+Issue #12; design in ADR-0004 (decisions 2-4). A batch runs its samples one after another; when a
+sample fails, the module writes a FAILED marker into that sample's folder, records the result,
+and carries on with the next sample. At the end, one summary is shown in a dialog and written to
+batch_summary.txt in the batch's working folder.
+"""
+
+import os
+import time
+
+from toolrunner import ToolError
+
+MARKER_NAME = "FAILED"
+SUMMARY_NAME = "batch_summary.txt"
+
+
+class SampleResult:
+    def __init__(self, name, ok, stage=None, reason=None, marker=None):
+        self.name = name
+        self.ok = ok
+        self.stage = stage
+        self.reason = reason
+        self.marker = marker   # path of the FAILED marker, or None if none could be written
+
+
+class SampleContext:
+    """What a module's per-sample loop needs to know when a sample fails partway through."""
+
+    def __init__(self, label):
+        self.name = label          # replaced by the sample's Project_name once the conf is read
+        self.stage = "setup"       # updated as each pipeline stage starts
+        self.sample_dir = None     # the sample's output folder, once created
+        self.logFile = None        # the sample's open logFile.log
+        self.files = []            # files to close when the sample ends, however it ends
+
+    def close(self):
+        for fh in self.files:
+            try:
+                fh.close()
+            except Exception:
+                pass
+
+
+def record_failure(ctx, exc, traceback_text):
+    """Log a failed sample (traceback to logFile.log, FAILED marker) and return its result."""
+    if ctx.logFile is not None and not ctx.logFile.closed:
+        ctx.logFile.write("\nERROR in stage %s:\n%s\n" % (ctx.stage, traceback_text))
+        ctx.logFile.flush()
+    marker = None
+    if ctx.sample_dir is not None:
+        marker = write_marker(ctx.sample_dir, ctx.stage, exc)
+    else:
+        print("Sample %s failed before its folder was created:\n%s" % (ctx.name, traceback_text))
+    return SampleResult(ctx.name, ok=False, stage=ctx.stage, reason=short_reason(exc), marker=marker)
+
+
+def short_reason(exc):
+    """One line for the summary: "bowtie2 exited 1", or "ValueError: bad conf line"."""
+    if isinstance(exc, ToolError):
+        if exc.returncode is None:
+            return "%s not installed" % exc.tool
+        return "%s exited %s" % (exc.tool, exc.returncode)
+    return "%s: %s" % (type(exc).__name__, exc)
+
+
+def failure_text(stage, exc):
+    """Contents of a sample's FAILED marker."""
+    lines = ["GRACy: this sample FAILED (%s)" % time.strftime("%Y-%m-%d %H:%M:%S"),
+             "stage: %s" % stage]
+    if isinstance(exc, ToolError):
+        lines += ["tool: %s" % exc.tool,
+                  "exit code: %s" % exc.returncode,
+                  "command: %s" % " ".join(exc.command),
+                  "stderr (last lines):",
+                  exc.stderr_tail]
+    else:
+        lines.append("error: %s: %s" % (type(exc).__name__, exc))
+    lines.append("Full detail: logFile.log and tools.log in this folder.")
+    return "\n".join(lines) + "\n"
+
+
+def write_marker(sample_dir, stage, exc):
+    path = os.path.join(sample_dir, MARKER_NAME)
+    with open(path, "w") as fh:
+        fh.write(failure_text(stage, exc))
+    return path
+
+
+def format_summary(results):
+    done = sum(1 for r in results if r.ok)
+    lines = ["%d of %d samples completed." % (done, len(results))]
+    failed = [r for r in results if not r.ok]
+    if failed:
+        lines.append("Failed:")
+        for r in failed:
+            where = ("see %s" % r.marker) if r.marker else "no FAILED marker: see the terminal"
+            lines.append("  %s: %s in stage %s (%s)" % (r.name, r.reason, r.stage, where))
+    return "\n".join(lines) + "\n"
+
+
+def write_summary(working_dir, results):
+    path = os.path.join(working_dir, SUMMARY_NAME)
+    with open(path, "w") as fh:
+        fh.write(format_summary(results))
+    return path

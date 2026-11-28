@@ -163,16 +163,75 @@ def render_conf(run_dir):
     return conf_path
 
 
-def run_pipeline(run_dir):
+# --- Failing-sample mode (#12, ADR-0004): prove per-sample failover end to end -----------
+FAILING_PROJECT = "badsample"
+TRUNCATE_AT_BYTES = 120      # inside the first FASTQ record of testDataset's merlin reads
+
+
+def render_failing_conf(run_dir):
+    """A conf for a sample whose reads are cut off inside their first record.
+
+    prinseq exits 0 even on bad input, but writes no output for it, so the stage-1 helper
+    chain (runQualityFiltering.py -> mergeQualFilteredMates.py) fails for real with exit 1.
+    """
+    reads_dir = run_dir / "failing_reads"
+    reads_dir.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for mate in ("1", "2"):
+        src = READS_DIR / ("merlin_%s.fastq" % mate)
+        dst = reads_dir / ("bad_%s.fastq" % mate)
+        with open(str(src), "rb") as fh:
+            dst.write_bytes(fh.read(TRUNCATE_AT_BYTES))
+        paths[mate] = dst
+    text = CONF_TEMPLATE.read_text().replace("@READS@", str(READS_DIR))
+    text = text.replace("Project_name\t%s\n" % PROJECT_NAME, "Project_name\t%s\n" % FAILING_PROJECT)
+    text = text.replace("Read1_toAssemble\t%s/merlin_1.fastq\n" % READS_DIR, "Read1_toAssemble\t%s\n" % paths["1"])
+    text = text.replace("Read2_toAssemble\t%s/merlin_2.fastq\n" % READS_DIR, "Read2_toAssemble\t%s\n" % paths["2"])
+    conf_path = run_dir / (FAILING_PROJECT + ".conf")
+    conf_path.write_text(text)
+    return conf_path
+
+
+def check_failover(run_dir):
+    """Return problems with the failing sample's outcome ([] if the failover behaved)."""
+    problems = []
+    marker = run_dir / FAILING_PROJECT / "FAILED"
+    if not marker.is_file():
+        problems.append("no FAILED marker at %s" % marker)
+    elif "stage: 1 (clean reads)" not in marker.read_text():
+        problems.append("FAILED marker doesn't name stage 1 (clean reads):\n%s" % marker.read_text())
+    if (run_dir / (FAILING_PROJECT + "_genome.fasta")).exists():
+        problems.append("the failed sample has a final genome file")
+    summary = run_dir / "batch_summary.txt"
+    text = summary.read_text() if summary.is_file() else ""
+    if "1 of 2 samples completed" not in text or FAILING_PROJECT + ":" not in text:
+        problems.append("batch_summary.txt should report 1 of 2 completed with %s failed; got:\n%s"
+                        % (FAILING_PROJECT, text or "(missing)"))
+    return problems
+
+
+def run_pipeline(run_dir, with_failing_sample=False):
     """Drive the real assembly pipeline headless and return the produced genome's sequence.
 
     Returns the concatenated genome sequence (str). Raises RuntimeError if the pipeline did
-    not produce the expected `<project>_genome.fasta`.
+    not produce the expected `<project>_genome.fasta`. With `with_failing_sample`, a sample
+    that must fail runs first in the same batch (see render_failing_conf).
     """
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no display on HPC/CI
     mod = _load_assembly_module(str(REPO) + "/")
+    # performAssembly ends with a modal summary dialog (ADR-0004); headless, nobody can click
+    # OK, so accept it at once and keep its text for the log.
+    shown = []
+
+    def _accept(box):
+        shown.append(box.text())
+        return 0
+    mod.QMessageBox.exec_ = _accept
 
     conf_path = render_conf(run_dir)
+    confs = [str(conf_path)]
+    if with_failing_sample:
+        confs.insert(0, str(render_failing_conf(run_dir)))
     prev_cwd = os.getcwd()
     try:
         app = mod.QtWidgets.QApplication.instance() or mod.QtWidgets.QApplication([])
@@ -180,7 +239,7 @@ def run_pipeline(run_dir):
         ui = mod.Ui_Form()
         ui.setupUi(form, str(REPO) + "/")
         # Inject what the GUI would have gathered from user clicks.
-        ui.confFiles = [str(conf_path)]
+        ui.confFiles = confs
         ui.selectedFilesArea.setPlainText(conf_path.name)   # non-empty → passes the input guard
         ui.numThreadsCombo.setCurrentText("4")
         ui.memoryCombo.setCurrentText("8")
@@ -196,6 +255,8 @@ def run_pipeline(run_dir):
         app.processEvents()
     finally:
         os.chdir(prev_cwd)
+    for text in shown:
+        print("\nend-of-batch dialog:\n%s" % text)
 
     # performAssembly copies the final consensus to <workingDirectory>/<project>_genome.fasta,
     # where workingDirectory is the directory holding the conf (our run_dir).
@@ -230,6 +291,9 @@ def main(argv=None):
                         help="working directory for the run (default: a fresh dir under tests/_results)")
     parser.add_argument("--golden", type=Path, default=None,
                         help="a blessed fingerprint file to compare against (regression mode)")
+    parser.add_argument("--with-failing-genome", action="store_true",
+                        help="run a two-sample batch whose first sample must fail (truncated reads); "
+                             "check it is marked FAILED and the good sample still completes (#12)")
     parser.add_argument("--keep", action="store_true",
                         help="keep the run directory (default: kept anyway; reserved for future cleanup)")
     args = parser.parse_args(argv)
@@ -247,10 +311,20 @@ def main(argv=None):
     print("running the assembly pipeline (this takes several minutes)...", flush=True)
 
     try:
-        seq = run_pipeline(run_dir)
+        seq = run_pipeline(run_dir, with_failing_sample=args.with_failing_genome)
     except Exception as exc:   # noqa: BLE001 — top-level harness boundary; report and fail
         print("FATAL: pipeline did not complete: %s" % exc, file=sys.stderr)
         return 1
+
+    if args.with_failing_genome:
+        problems = check_failover(run_dir)
+        if problems:
+            print("\nFAILOVER check FAILED:", file=sys.stderr)
+            for p in problems:
+                print("  - %s" % p, file=sys.stderr)
+            return 1
+        print("\nfailover  : ok (%s marked FAILED at stage 1, no genome; batch summary 1 of 2)"
+              % FAILING_PROJECT)
 
     fp = fingerprint(seq)
     print("\ngenome    : %s" % (run_dir / (PROJECT_NAME + "_genome.fasta")))

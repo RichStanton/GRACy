@@ -131,5 +131,52 @@ class RunDirSelection(unittest.TestCase):
             self.assertEqual(list(run_dir.iterdir()), [], "default run dir must start empty")
 
 
+class FailingSampleMode(unittest.TestCase):
+    """--with-failing-genome (#12, ADR-0004): a two-sample batch where sample 1 must fail."""
+
+    def setUp(self):
+        import tempfile
+        self.h = _load_harness()
+        self.run_dir = Path(tempfile.mkdtemp(prefix="smoke_fail_"))
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(str(self.run_dir))
+
+    def test_failing_sample_has_reads_truncated_inside_their_first_record(self):
+        conf = self.h.render_failing_conf(self.run_dir)
+        text = conf.read_text()
+        self.assertIn("Project_name\t%s\n" % self.h.FAILING_PROJECT, text)
+        for mate in ("1", "2"):
+            reads = self.run_dir / "failing_reads" / ("bad_%s.fastq" % mate)
+            self.assertIn("%s\n" % reads, text)
+            lines = reads.read_text().splitlines()
+            self.assertTrue(lines[0].startswith("@"), "should start like a real FASTQ record")
+            self.assertLess(len(lines), 4, "must be cut off inside the first record")
+
+    def _lay_out(self, marker_text, summary_text, genome=False):
+        bad = self.run_dir / self.h.FAILING_PROJECT
+        bad.mkdir()
+        if marker_text is not None:
+            (bad / "FAILED").write_text(marker_text)
+        (self.run_dir / "batch_summary.txt").write_text(summary_text)
+        if genome:
+            (self.run_dir / (self.h.FAILING_PROJECT + "_genome.fasta")).write_text(">x\nACGT\n")
+
+    GOOD_MARKER = "stage: 1 (clean reads)\ntool: python3 runQualityFiltering.py\nexit code: 1\n"
+    GOOD_SUMMARY = "1 of 2 samples completed.\nFailed:\n  badsample: python3 runQualityFiltering.py exited 1 in stage 1 (clean reads) (see ...)\n"
+
+    def test_check_failover_accepts_the_expected_outcome(self):
+        self._lay_out(self.GOOD_MARKER, self.GOOD_SUMMARY)
+        self.assertEqual(self.h.check_failover(self.run_dir), [])
+
+    def test_check_failover_rejects_missing_marker_genome_or_wrong_summary(self):
+        self._lay_out(None, "2 of 2 samples completed.\n", genome=True)
+        problems = " ".join(self.h.check_failover(self.run_dir))
+        self.assertIn("FAILED marker", problems)
+        self.assertIn("genome", problems)
+        self.assertIn("1 of 2", problems)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,7 @@
 
 import sys
 import os
+import shutil
 from Bio import SeqIO
 
 filename1 = sys.argv[1]
@@ -67,11 +68,9 @@ with open(outfileName3,"w") as handle :
     for locus in peculiar2:
         SeqIO.write(loci2[locus],handle,"fastq")
 
-#Rename temporary files with original file names
-comand = " mv " + outfileName1 + " " + filename1
-os.system(comand)
-comand = " mv " + outfileName2 + " " + filename2
-os.system(comand)
+#Rename temporary files with original file names (raises, so this script exits 1, on failure: #12)
+shutil.move(outfileName1, filename1)
+shutil.move(outfileName2, filename2)
     
 
 

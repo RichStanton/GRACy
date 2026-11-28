@@ -9,11 +9,17 @@ read1 = sys.argv[2]
 read2 = sys.argv[3]
 installationDirectory = sys.argv[4]
 
+# Copied into 3_scaffoldsOrientation/ and run from there: find the command runner through the
+# installation directory (#42, ADR-0004). Tool failures now stop this script with exit 1.
+sys.path.insert(0, installationDirectory + "src/scripts/utils")
+from toolrunner import ToolRunner  # noqa: E402
+runner = ToolRunner(installationDirectory)
+
 
 for seq_record in SeqIO.parse(inputFile,"fasta"):
     seq2fill = str(seq_record.seq)
 
-os.system(installationDirectory+"src/conda/bin/makeblastdb -dbtype nucl -in hcmv_genomes.fasta")
+runner.run("makeblastdb", "-dbtype", "nucl", "-in", "hcmv_genomes.fasta")
 sequences = {}
 for seq_record in SeqIO.parse("hcmv_genomes.fasta","fasta"):
     if str(seq_record.id) not in sequences:
@@ -38,8 +44,8 @@ while a < len(seq2fill)-1:
         t3.write(">threeprime\n"+threeprime+"\n")
         t5.close()
         t3.close()
-        os.system(installationDirectory+"src/conda/bin/blastn -query temp5.fasta -db hcmv_genomes.fasta -outfmt 6 -out temp5_outputBlast.txt >/dev/null 2>&1")
-        os.system(installationDirectory+"src/conda/bin/blastn -query temp3.fasta -db hcmv_genomes.fasta -outfmt 6 -out temp3_outputBlast.txt >/dev/null 2>&1")
+        runner.run("blastn", "-query", "temp5.fasta", "-db", "hcmv_genomes.fasta", "-outfmt", "6", "-out", "temp5_outputBlast.txt")
+        runner.run("blastn", "-query", "temp3.fasta", "-db", "hcmv_genomes.fasta", "-outfmt", "6", "-out", "temp3_outputBlast.txt")
 
         best5hits = {}
         best3hits = {}
@@ -77,14 +83,16 @@ while a < len(seq2fill)-1:
                 t.write(">"+item+"\n"+foundSequences[item]+"\n")
             t.close()
             print("Aligning the reads to the found sequences....")
-            os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/conda/bin/bowtie2-build foundSequences.fasta found >/dev/null 2>&1")
-            os.system(installationDirectory+"src/conda/bin/bowtie2 --local -x found -1 "+read1+" -2 "+read2+" -S alignment.sam >/dev/null 2>&1")
+            runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", "foundSequences.fasta", "found")
+            runner.run("bowtie2", "--local", "-x", "found", "-1", read1, "-2", read2, "-S", "alignment.sam")
             print("Converting sam to bam....")
-            os.system(installationDirectory+"src/conda/bin/samtools view -bS -h -F 4 alignment.sam >alignment.bam  2>&1")
+            # (was `> alignment.bam 2>&1`, which mixed samtools' warnings into the BAM)
+            runner.run("samtools", "view", "-bS", "-h", "-F", "4", "alignment.sam", stdout="alignment.bam")
             print("sorting bam....")
-            os.system(installationDirectory+"src/conda/bin/samtools sort -o alignment_sorted.bam alignment.bam >/dev/null 2>&1")
+            runner.run("samtools", "sort", "-o", "alignment_sorted.bam", "alignment.bam")
             print("Calculating coverage....")
-            os.system(installationDirectory+"src/conda/bin/samtools depth alignment_sorted.bam >coverage.txt 2>&1")
+            # (was `> coverage.txt 2>&1`, which mixed samtools' warnings into the coverage table)
+            runner.run("samtools", "depth", "alignment_sorted.bam", stdout="coverage.txt")
 
             covValues = {}
             print("Analyzing coverage data....")

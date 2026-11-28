@@ -552,7 +552,17 @@ def run():
         parameters["-b"]=int(parameters["-b"])
         
         #Run Nucmer // Creates the folder to the aligments and overlaps
-        os.system(installationDirectory+"src/conda2/bin/nucmer"+" "+parameters["-r"]+" "+parameters["-q"]+" && "+installationDirectory+"src/conda2/bin/show-coords"+" out.delta >"+parameters["-p"]+".coords && rm out.delta && mkdir "+parameters["-p"]+"_overlap_alignment")
+        # Python 2: can't use the command runner, so check each exit status here and exit 1 on
+        # failure, which the caller's runner then reports (#42, ADR-0004 decision 7).
+        if os.system(installationDirectory+"src/conda2/bin/nucmer"+" "+parameters["-r"]+" "+parameters["-q"]) != 0:
+            sys.stderr.write("scaffold_builder: nucmer failed\n")
+            sys.exit(1)
+        if os.system(installationDirectory+"src/conda2/bin/show-coords"+" out.delta >"+parameters["-p"]+".coords") != 0:
+            sys.stderr.write("scaffold_builder: show-coords failed\n")
+            sys.exit(1)
+        os.remove("out.delta")
+        if not os.path.isdir(parameters["-p"]+"_overlap_alignment"):
+            os.mkdir(parameters["-p"]+"_overlap_alignment")
         #print installationDirectory+"src/conda2/bin/nucmer"
         return True
 
@@ -566,5 +576,8 @@ try:
         sortMapping(cleanCoords)
 
         print("Scaffolded :)")
-except:
+except Exception:
+    # Was a bare `except:` that printed the help text and exited 0 on ANY error, including
+    # SystemExit, so failures were invisible to the caller (#42). Still print help, then fail.
     print(helpMsg)
+    raise

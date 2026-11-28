@@ -262,5 +262,23 @@ class TestRemoveFiles(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(work)), ["keep.fq"])
 
 
+class TestRemoveAll(unittest.TestCase):
+    """`rm -rf PATTERN ...` replacement: files and folders, missing ones ignored (#42)."""
+
+    def test_removes_files_and_folders_matching_and_ignores_missing(self):
+        work = tempfile.mkdtemp(prefix="rmrf_")
+        self.addCleanup(shutil.rmtree, work)
+        os.makedirs(os.path.join(work, "standard_output", "sub"))
+        for name in ("a.bam", "b.bam", "keep.fasta", os.path.join("standard_output", "sub", "x")):
+            open(os.path.join(work, name), "w").close()
+        prev = os.getcwd()
+        os.chdir(work)
+        try:
+            toolrunner.remove_all("*.bam", "standard*", "nothing*", "missing.txt")
+        finally:
+            os.chdir(prev)
+        self.assertEqual(sorted(os.listdir(work)), ["keep.fasta"])
+
+
 if __name__ == "__main__":
     unittest.main()

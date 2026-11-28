@@ -10,6 +10,20 @@
 
 ---
 
+## Glossary
+
+Terms used in code, logs, UI and docs. Use these, not synonyms.
+
+- **Sample**: one set of sequencing reads, described by one `.conf` file and identified by its
+  `Project_name`. Each sample gets its own output folder named after `Project_name`. The unit
+  that succeeds or fails in a batch. (Not "project" or "dataset".)
+- **Genome**: the assembled consensus sequence a sample produces (`<Project_name>_genome.fasta`).
+  A failed sample has no genome.
+- **Batch**: the set of samples selected together in one run of a module, processed one after
+  another.
+
+---
+
 ## Directory Structure
 
 ```
@@ -138,7 +152,7 @@ User runs: ./GRACy.py
 10. Refines and calls second consensus
 11. Writes final assembly FASTA + BAM + VCF
 
-**Config file (`assembly.conf`) key parameters:**
+**Config file (`assembly.conf`) key parameters** (tab-separated and order-sensitive; see Configuration Parsing):
 ```
 Project_name, Read1_toAssemble, Read2_toAssemble
 Read1_toFill, Read2_toFill
@@ -281,12 +295,18 @@ os.system("toolname arg1 arg2 ...")   # return code ignored
 
 ### Configuration Parsing
 
-Assembly config files are plain `key=value` INI files parsed manually:
+Assembly config files are **tab-separated `key<TAB>value` lines, read by position**: the parser
+does not look at the keys, it calls `readline()` in a fixed order and takes field `[1]`
+(`assemblyQt.py`, start of the per-sample loop):
 ```python
-for line in open(configFile):
-    if "Project_name" in line:
-        projectName = line.split("=")[1].strip()
+confFile = open(cFile)
+projectName = ((confFile.readline().rstrip()).split("\t"))[1]
+read1       = ((confFile.readline().rstrip()).split("\t"))[1]
+read2       = ((confFile.readline().rstrip()).split("\t"))[1]
 ```
+A missing, extra or reordered line therefore shifts every later field without any error (see #15).
+Example: `data/assembly.conf`. *(Corrected 2026-11-28: this section previously described `key=value`
+INI parsing with `split("=")`, which the code does not do.)*
 
 ### Shared Utilities
 

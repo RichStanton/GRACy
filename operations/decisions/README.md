@@ -3,7 +3,7 @@
 Architecture Decision Records — append-only. A decision earns an ADR if it gates work or a future
 reader would otherwise have to reverse-engineer it from code/PRs.
 
-Next free number: **ADR-0004**.
+Next free number: **ADR-0005**.
 
 Use `_template.md` as the starting point for a new record.
 
@@ -12,3 +12,4 @@ Use `_template.md` as the starting point for a new record.
 - [ADR-0001](ADR-0001-pin-miniconda3-py37.md) — Pin the Miniconda3 installer to a Python-3.7 build (accepted, 2026-07-23).
 - [ADR-0002](ADR-0002-spades-dedicated-env.md) — Run SPAdes 4.x from a dedicated env (`src/condaSpades`) (accepted, 2026-07-24).
 - [ADR-0003](ADR-0003-keep-jellyfish-1g-require-ram.md) — Keep jellyfish `-s 1G`; require ~10 GB of memory to run an assembly (accepted, 2026-11-28).
+- [ADR-0004](ADR-0004-command-runner.md) — Command runner: fail loudly, fail over per sample, no shell (accepted, 2026-11-28; #12).

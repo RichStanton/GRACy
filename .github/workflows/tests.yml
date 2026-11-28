@@ -1,0 +1,26 @@
+# Fast test suite (#11): stdlib unittest guards on every push to master and every PR.
+#
+# The heavy end-to-end smoke test (tests/harness/smoke_assembly.sh + golden fingerprint) is NOT
+# run here: it needs the full conda toolchain from install.sh and ~9 GB RAM. Run it by hand.
+#
+# Python 3.7 + Biopython 1.76 match the bundled interpreter (src/conda, pinned by ADR-0001).
+# Tests that need PyQt5 or the bundled conda env skip themselves when those are absent.
+# ubuntu-22.04: setup-python no longer ships Python 3.7 for ubuntu-24.04 (ubuntu-latest).
+name: tests
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+jobs:
+  unittest:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.7"
+      - name: Install test dependencies
+        run: python -m pip install "biopython==1.76"
+      - name: Run the fast test suite
+        run: python -m unittest discover -s tests -v

@@ -40,10 +40,12 @@ for seq_record in SeqIO.parse(filename2,"fastq"):
         loci2[locus] = seq_record
         loci2Set.add(locus)
 
-#Calculate common and non common loci
-lociCommon = loci1Set & loci2Set
-peculiar1 = loci1Set - loci2Set
-peculiar2 = loci2Set - loci1Set
+#Calculate common and non common loci, in input-file order (dicts keep insertion order).
+#Iterating the sets directly gave a hash-seed-dependent order, so every run wrote the reads
+#in a different order and the downstream assembly differed between runs (#37).
+lociCommon = [locus for locus in loci1 if locus in loci2Set]
+peculiar1 = [locus for locus in loci1 if locus not in loci2Set]
+peculiar2 = [locus for locus in loci2 if locus not in loci1Set]
 
 #Write the sorted first fastq file
 print("Writing file ",outfileName1)

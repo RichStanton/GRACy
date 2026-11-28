@@ -24,7 +24,7 @@ STAGE_HEADERS = [
     (5, "5 Refine Consensus"),
     (6, "6 Create Consensus"),
 ]
-MIGRATED_STAGES = [1, 2, 3, 4]
+MIGRATED_STAGES = [1, 2, 3, 4, 5]
 
 
 def stage_lines(path, stage):

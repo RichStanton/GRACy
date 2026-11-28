@@ -67,7 +67,12 @@ while True:
 
 
 outfile.close()
-os.system("sort -k1n,1n Nranges.txt >temp;mv temp Nranges.txt")
+# Was `sort -k1n,1n Nranges.txt` (numeric on column 1, whole line breaks ties): now in Python (#44).
+with open("Nranges.txt") as rangesFile:
+    rangeLines = [l for l in rangesFile.read().split("\n") if l != ""]
+rangeLines.sort(key=lambda l: (float(l.split("\t")[0]) if l.split("\t")[0].strip() else 0.0, l))
+with open("Nranges.txt", "w") as rangesFile:
+    rangesFile.write("".join(l + "\n" for l in rangeLines))
 #smooth low coverge Ranges
 infile = open("Nranges.txt")
 outfile = open("Nranges_smooth.txt","w")

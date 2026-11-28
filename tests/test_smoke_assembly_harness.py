@@ -178,5 +178,36 @@ class FailingSampleMode(unittest.TestCase):
         self.assertIn("1 of 2", problems)
 
 
+class VariantReadsMode(unittest.TestCase):
+    """--variant-reads (#44): assemble testDataset's merlinVar reads (Merlin + 4,000 SNPs), which
+    exercise variant calling and consensus that the plain Merlin reads never reach."""
+
+    def setUp(self):
+        import tempfile
+        self.h = _load_harness()
+        self.run_dir = Path(tempfile.mkdtemp(prefix="smoke_var_"))
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(str(self.run_dir))
+
+    def test_variant_conf_assembles_the_merlinvar_reads(self):
+        text = self.h.render_conf(self.run_dir, variant_reads=True).read_text()
+        self.assertIn("Read1_toAssemble\t%s/merlinVar_1.fastq\n" % self.h.READS_DIR, text)
+        self.assertIn("Read2_toAssemble\t%s/merlinVar_2.fastq\n" % self.h.READS_DIR, text)
+        self.assertIn("Project_name\tmerlin\n", text)
+
+    def test_default_conf_is_unchanged(self):
+        text = self.h.render_conf(self.run_dir).read_text()
+        self.assertIn("Read1_toAssemble\t%s/merlin_1.fastq\n" % self.h.READS_DIR, text)
+
+    def test_variant_golden_is_committed_and_differs_from_the_merlin_golden(self):
+        var = REPO / "tests" / "expected" / "smoke_assembly_var.fingerprint"
+        plain = REPO / "tests" / "expected" / "smoke_assembly.fingerprint"
+        self.assertTrue(var.is_file(), "variant golden missing")
+        self.assertIn("sha256=", var.read_text())
+        self.assertNotEqual(var.read_text(), plain.read_text())
+
+
 if __name__ == "__main__":
     unittest.main()

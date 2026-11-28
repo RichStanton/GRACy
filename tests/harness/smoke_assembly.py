@@ -155,9 +155,17 @@ def resolve_run_dir(run_dir_arg, results_root=DEFAULT_RESULTS):
     return run_dir
 
 
-def render_conf(run_dir):
-    """Write a run-local .conf from the fixture template, pointing at the testDataset reads."""
+def render_conf(run_dir, variant_reads=False):
+    """Write a run-local .conf from the fixture template, pointing at the testDataset reads.
+
+    `variant_reads` assembles merlinVar_* (Merlin + 4,000 SNPs) instead of merlin_*: unlike the
+    plain reads, these make stages 4 and 6 really call and apply variants (#44).
+    """
     text = CONF_TEMPLATE.read_text().replace("@READS@", str(READS_DIR))
+    if variant_reads:
+        for mate in ("1", "2"):
+            text = text.replace("Read%s_toAssemble\t%s/merlin_%s.fastq\n" % (mate, READS_DIR, mate),
+                                "Read%s_toAssemble\t%s/merlinVar_%s.fastq\n" % (mate, READS_DIR, mate))
     conf_path = run_dir / (PROJECT_NAME + ".conf")
     conf_path.write_text(text)
     return conf_path
@@ -210,7 +218,7 @@ def check_failover(run_dir):
     return problems
 
 
-def run_pipeline(run_dir, with_failing_sample=False):
+def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False):
     """Drive the real assembly pipeline headless and return the produced genome's sequence.
 
     Returns the concatenated genome sequence (str). Raises RuntimeError if the pipeline did
@@ -228,7 +236,7 @@ def run_pipeline(run_dir, with_failing_sample=False):
         return 0
     mod.QMessageBox.exec_ = _accept
 
-    conf_path = render_conf(run_dir)
+    conf_path = render_conf(run_dir, variant_reads=variant_reads)
     confs = [str(conf_path)]
     if with_failing_sample:
         confs.insert(0, str(render_failing_conf(run_dir)))
@@ -294,6 +302,9 @@ def main(argv=None):
     parser.add_argument("--with-failing-genome", action="store_true",
                         help="run a two-sample batch whose first sample must fail (truncated reads); "
                              "check it is marked FAILED and the good sample still completes (#12)")
+    parser.add_argument("--variant-reads", action="store_true",
+                        help="assemble merlinVar_* (Merlin + 4,000 SNPs) instead of merlin_*; compare "
+                             "with --golden tests/expected/smoke_assembly_var.fingerprint (#44)")
     parser.add_argument("--keep", action="store_true",
                         help="keep the run directory (default: kept anyway; reserved for future cleanup)")
     args = parser.parse_args(argv)
@@ -311,7 +322,8 @@ def main(argv=None):
     print("running the assembly pipeline (this takes several minutes)...", flush=True)
 
     try:
-        seq = run_pipeline(run_dir, with_failing_sample=args.with_failing_genome)
+        seq = run_pipeline(run_dir, with_failing_sample=args.with_failing_genome,
+                           variant_reads=args.variant_reads)
     except Exception as exc:   # noqa: BLE001 — top-level harness boundary; report and fail
         print("FATAL: pipeline did not complete: %s" % exc, file=sys.stderr)
         return 1

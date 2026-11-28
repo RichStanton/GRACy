@@ -126,15 +126,16 @@ class Ui_Form(object):
 
 
 
-	def bwaPE(self,reference,read1,read2,alName,numThreads,editDist):
-		os.system(installationDirectory+"src/conda/bin/bwa index "+reference+" >/dev/null 2>&1")
-		os.system(installationDirectory+"src/conda/bin/bwa aln "+reference+" "+read1+" -t "+numThreads+" -n "+editDist+" -k "+editDist+" >read1.sai 2>/dev/null")
-		os.system(installationDirectory+"src/conda/bin/bwa aln "+reference+" "+read2+" -t "+numThreads+" -n "+editDist+" -k "+editDist+" >read2.sai 2>/dev/null")
-		os.system(installationDirectory+"src/conda/bin/bwa sampe "+reference+" read1.sai read2.sai "+read1+" "+read2+" >"+alName+".sam 2>/dev/null")
-		os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/cleanSoftAndUnmapped.py "+alName+".sam")
-		os.system(installationDirectory+"src/conda/bin/samtools view -bS "+alName+".sam_cleaned.sam > "+alName+".bam 2>/dev/null")
-		os.system(installationDirectory+"src/conda/bin/samtools sort -o "+alName+"_sorted.bam "+alName+".bam >/dev/null 2>&1")
-		os.system(installationDirectory+"src/conda/bin/samtools index "+alName+"_sorted.bam >/dev/null 2>&1")
+	def bwaPE(self,reference,read1,read2,alName,numThreads,editDist,runner):
+		# Through the command runner (#44), so a failed alignment fails the sample.
+		runner.run("bwa", "index", reference)
+		runner.run("bwa", "aln", reference, read1, "-t", numThreads, "-n", editDist, "-k", editDist, stdout="read1.sai")
+		runner.run("bwa", "aln", reference, read2, "-t", numThreads, "-n", editDist, "-k", editDist, stdout="read2.sai")
+		runner.run("bwa", "sampe", reference, "read1.sai", "read2.sai", read1, read2, stdout=alName+".sam")
+		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/cleanSoftAndUnmapped.py", alName+".sam")
+		runner.run("samtools", "view", "-bS", alName+".sam_cleaned.sam", stdout=alName+".bam")
+		runner.run("samtools", "sort", "-o", alName+"_sorted.bam", alName+".bam")
+		runner.run("samtools", "index", alName+"_sorted.bam")
 
 	confFiles = []
 
@@ -770,16 +771,16 @@ class Ui_Form(object):
 				now = datetime.datetime.now()
 				logFile.write("Assembly sequence refining started at "+now.strftime("%H:%M")+"\n\n")
 
-				os.system("mkdir -p 5_refineAssembly")
-				os.system("cp ./4_createConsensus/"+projectName+"_genome.fasta ./5_refineAssembly/finalScaffold.fasta")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/joinScaffolds.py ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/joinScaffolds_trivial.py ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"src/scripts/utils/biomodule.py ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/maskLowCoverage.py ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/cleanSoftAndUnmapped.py ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"data/merlinReference/sequence_a.fasta ./5_refineAssembly/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/revComp.py ./5_refineAssembly/")
+				os.makedirs("5_refineAssembly", exist_ok=True)
+				shutil.copy("./4_createConsensus/"+projectName+"_genome.fasta", "./5_refineAssembly/finalScaffold.fasta")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds.py", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_trivial.py", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"src/scripts/utils/biomodule.py", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/maskLowCoverage.py", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/cleanSoftAndUnmapped.py", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"data/merlinReference/sequence_a.fasta", "./5_refineAssembly/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/revComp.py", "./5_refineAssembly/")
 				os.chdir("5_refineAssembly")
 
 
@@ -796,7 +797,7 @@ class Ui_Form(object):
 				notRefined = open("notRefined.txt","w")
 
 
-				os.system("cp finalScaffold.fasta newReference.fasta")
+				shutil.copy("finalScaffold.fasta", "newReference.fasta")
 				for seq_record in SeqIO.parse("finalScaffold.fasta","fasta"):
 							reference = str(seq_record.seq)
 
@@ -815,8 +816,8 @@ class Ui_Form(object):
 					
 					
 					
-					self.bwaPE("newReference.fasta",read1,read2,"test",self.numThreadsCombo.currentText(),"0.02") #Change here the number of threads
-					os.system(installationDirectory+"src/conda/bin/samtools faidx newReference.fasta >/dev/null 2>&1")
+					self.bwaPE("newReference.fasta",read1,read2,"test",self.numThreadsCombo.currentText(),"0.02",runner) #Change here the number of threads
+					runner.run("samtools", "faidx", "newReference.fasta")
 					print("Calculating coverage on assembly....")
 					
 					self.logArea.append("*  Looking for low coverage regions ")
@@ -824,14 +825,14 @@ class Ui_Form(object):
 					
 					
 					
-					os.system(installationDirectory+"src/conda/bin/samtools mpileup -f newReference.fasta test_sorted.bam >finalPileup.txt 2>/dev/null")
+					runner.run("samtools", "mpileup", "-f", "newReference.fasta", "test_sorted.bam", stdout="finalPileup.txt")
 					
 					self.logArea.append("*  Masking low coverage regions ")
 					self.logArea.repaint()
 					
 					
 					
-					os.system(installationDirectory+"/src/conda/bin/python ./maskLowCoverage.py newReference.fasta finalPileup.txt ")
+					runner.run("python3", "./maskLowCoverage.py", "newReference.fasta", "finalPileup.txt")
 					ranges = open("Nranges_smooth.txt")
 					line = ranges.readline().rstrip()
 					if not line:
@@ -856,15 +857,19 @@ class Ui_Form(object):
 					
 					
 					if len(line)>2 and int(fields[0])>3000 and int(fields[0])< (len(reference) - 3000) and  int(fields[1])>3000 and int(fields[1])< (len(reference) - 3000):
-						os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py newReference.fasta finalScaffold "+str(int(fields[0])-1500)+" "+str(int(fields[0])-500)+" f")
-						os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py newReference.fasta finalScaffold "+str(int(fields[1])+500)+" "+str(int(fields[1])+1500)+" f")
+						runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newReference.fasta", "finalScaffold", str(int(fields[0])-1500), str(int(fields[0])-500), "f")
+						runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newReference.fasta", "finalScaffold", str(int(fields[1])+500), str(int(fields[1])+1500), "f")
 
 					
 						print("Performing joinScaffold_careful algorithm on range",line,"....")
-						os.system(installationDirectory+"src/conda/bin/python joinScaffolds_careful.py join "+read1_toFill+"  "+read2_toFill+"  finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt f finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt f "+installationDirectory+" "+self.numThreadsCombo.currentText())
+						# Joining is best-effort per range: a crash is logged and the existing fallback
+						# below handles the missing joined_* file, as before (#44).
+						runner.run_best_effort(logFile, "joinScaffolds_careful.py on range "+line, "python3", "joinScaffolds_careful.py", "join", read1_toFill, read2_toFill, "finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt", "f", "finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt", "f", installationDirectory, self.numThreadsCombo.currentText())
 						if os.path.isfile("joined_finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==False:
 							print("Refining range",fields[0],fields[1],"with joinScaffold_careful failed. Now trying joinScaffold on range",line,"....")
-							os.system(installationDirectory+"src/conda/bin/python joinScaffolds.py join "+read1_toFill+"  "+read2_toFill+"  finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt f finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt f "+installationDirectory+" "+self.numThreadsCombo.currentText())
+							# Joining is best-effort per range: a crash is logged and the existing fallback
+							# below handles the missing joined_* file, as before (#44).
+							runner.run_best_effort(logFile, "joinScaffolds.py on range "+line, "python3", "joinScaffolds.py", "join", read1_toFill, read2_toFill, "finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt", "f", "finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt", "f", installationDirectory, self.numThreadsCombo.currentText())
 							if os.path.isfile("joined_finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==False:
 								print("Both alogrithms failed on range,",line)
 								print("Now performing 30 steps of joinScaffold trivial in both directions and recording the output")
@@ -921,7 +926,7 @@ class Ui_Form(object):
 				if os.path.isfile("./5_refineAssembly/finalScaffold.fasta")==False:
 					print("You chose not to run the assembly refining step but the finalScaffold.fasta file is not there. Now exiting......")
 					logFile.write("You chose not to run the assembly refining step but the finalScaffold.fasta file is not there. Now exiting......")
-					exit()
+					raise FileNotFoundError("refine assembly is off but its expected output is not there (see logFile.log)")
 
 
 

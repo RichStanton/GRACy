@@ -24,6 +24,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#30](https://github.com/RichStanton/GRACy/issues/30) | BUG-7: SPAdes 3.12 segfaults on WSL2 (spades-core/-hammer) — assembly can't run (`ready-for-human`) | — | ✅ closed (PR #35) |
 | [#33](https://github.com/RichStanton/GRACy/issues/33) | BUG-8: `varscan` silently no-ops without system `java` on PATH — SNP calling/consensus (`ready-for-human`) | — | ✅ closed (PR #36) |
 | [#37](https://github.com/RichStanton/GRACy/issues/37) | BUG-9: `mergeQualFilteredMates.py` writes reads in random set order → assembly not reproducible | — | ✅ closed (PR #38) |
+| [#52](https://github.com/RichStanton/GRACy/issues/52) | BUG-10: prinseq exits 0 on bad input; truncated FASTQ silently loses reads | — | open |
 
 ## Improvement plan — mechanical (`ready-for-agent`)
 
@@ -39,7 +40,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 
 | # | Title | Blocked by | State |
 |---|---|---|---|
-| [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging (**now `ready-for-agent`**; design in [ADR-0004](../decisions/ADR-0004-command-runner.md)) | — | open |
+| [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging (design in [ADR-0004](../decisions/ADR-0004-command-runner.md)) | — | ✅ closed (PR #51) |
 | [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment module `align(reads, ref) → bam` | #12 | open |
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
@@ -159,3 +160,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     `ready-for-agent`) and **#46–#50** (the other five modules, `ready-for-human`: none has an
     end-to-end test, so verification must be agreed first). ARCHITECTURE.md gained a glossary
     (sample / genome / batch), and its config-parsing section was corrected.
+  - **#12 built and merged** ([PR #51](https://github.com/RichStanton/GRACy/pull/51)): `toolrunner.py` +
+    `batch.py`; assembly stages 1–2 and their helpers migrated; per-sample failover with `FAILED` marker
+    and `batch_summary.txt`; harness `--with-failing-genome`. Golden and failover runs both pass;
+    76 tests. Found **#52** (prinseq exits 0 on bad input). Next: #42 (stage 3).

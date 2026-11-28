@@ -1,6 +1,9 @@
 import os
 import sys
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils"))
+from toolrunner import ToolRunner  # noqa: E402
+
 
 class sampleConfig:
     name = ""
@@ -18,6 +21,7 @@ class sampleConfig:
 
 confFile = sys.argv[1]
 installationDirectory = sys.argv[2]
+runner = ToolRunner(installationDirectory)
 
 configFile = open(confFile)
 projectName = ((configFile.readline().rstrip()).split('\t'))[1]
@@ -66,60 +70,27 @@ while True:
     header = configFile.readline()
     
 
-    #Qualiti filetering fastq 1
-    print("Quality filtering for file ",sample.reads1)
-    comand = installationDirectory+"src/conda/bin/prinseq-lite.pl -fastq " + sample.reads1 + " -out_format 3 -min_qual_mean " + str(sample.minQualMean)
-    if not sample.trimLeft == "no":
-        comand += " -trim_left " + str(sample.trimLeft)
-
-    if not sample.trimQualRight == "no":
-        comand += " -trim_qual_right " + str(sample.trimQualRight) + " -trim_qual_type mean "
-
-    if not sample.trimQualWindow == "no":
-        comand += " -trim_qual_window " + str(sample.trimQualWindow)
-
-    if not sample.trimQualStep == "no":
-        comand += " -trim_qual_step " + str(sample.trimQualStep)
-
-    if not sample.minLen == "no":
-        comand += " -min_len " + str(sample.minLen)
-
-    comand += " -out_good " + sample.name+"_hq_1 "
-    comand += " -out_bad badReads1 >" + sample.name+"_hq_1_filterStats.txt"
-
-
-    os.system(comand)
-
-
-
-
-    #Qualiti filetering fastq 2
-    print("Quality filtering for file ",sample.reads2)
-    comand = installationDirectory+"src/conda/bin/prinseq-lite.pl -fastq " + sample.reads2 + " -out_format 3 -min_qual_mean " + str(sample.minQualMean)
-    if not sample.trimLeft == "no":
-        comand += " -trim_left " + str(sample.trimLeft)
-
-    if not sample.trimQualRight == "no":
-        comand += " -trim_qual_right " + str(sample.trimQualRight) + " -trim_qual_type mean "
-
-    if not sample.trimQualWindow == "no":
-        comand += " -trim_qual_window " + str(sample.trimQualWindow)
-
-    if not sample.trimQualStep == "no":
-        comand += " -trim_qual_step " + str(sample.trimQualStep)
-
-    if not sample.minLen == "no":
-        comand += " -min_len " + str(sample.minLen)
-    
-
-    comand += " -out_good " + sample.name+"_hq_2 "
-    comand += " -out_bad badReads2 > "+ sample.name+"_hq_2_filterStats.txt "
-
-    os.system(comand)
+    # Quality-filter each mate file separately with prinseq, then re-pair the mates.
+    # Tools go through the command runner (#12), so a failing tool makes this script exit 1.
+    for mate, reads in (("1", sample.reads1), ("2", sample.reads2)):
+        print("Quality filtering for file ", reads)
+        args = ["-fastq", reads, "-out_format", "3", "-min_qual_mean", sample.minQualMean]
+        if not sample.trimLeft == "no":
+            args += ["-trim_left", sample.trimLeft]
+        if not sample.trimQualRight == "no":
+            args += ["-trim_qual_right", sample.trimQualRight, "-trim_qual_type", "mean"]
+        if not sample.trimQualWindow == "no":
+            args += ["-trim_qual_window", sample.trimQualWindow]
+        if not sample.trimQualStep == "no":
+            args += ["-trim_qual_step", sample.trimQualStep]
+        if not sample.minLen == "no":
+            args += ["-min_len", sample.minLen]
+        args += ["-out_good", sample.name + "_hq_" + mate, "-out_bad", "badReads" + mate]
+        runner.run("prinseq-lite.pl", *args, stdout=sample.name + "_hq_" + mate + "_filterStats.txt")
 
     #Sort paired reads in files
-    comand = installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts//assembly/utils/mergeQualFilteredMates.py " + sample.name+"_hq_1.fastq " + sample.name+"_hq_2.fastq"
-    os.system(comand)
+    runner.run("python3", installationDirectory + "src/scripts/assembly/utils/mergeQualFilteredMates.py",
+               sample.name + "_hq_1.fastq", sample.name + "_hq_2.fastq")
     
 
 

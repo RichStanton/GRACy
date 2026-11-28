@@ -289,7 +289,7 @@ All external bioinformatics tools are called via:
 ```python
 os.system("toolname arg1 arg2 ...")   # return code ignored
 ```
-- Return codes are never checked
+- Return codes are never checked, except in code migrated to `toolrunner.py` (see Shared Utilities)
 - User input is concatenated directly into shell strings (command injection risk)
 - The conda environment binary path is prepended to every tool call using `installDir`
 
@@ -313,6 +313,13 @@ INI parsing with `split("=")`, which the code does not do.)*
 `src/scripts/utils/biomodule.py` provides:
 - `reverseComplement(seq)` — BioPython-based reverse complement
 - `ambiguityCode(bases)` — IUPAC ambiguity code lookup
+
+`src/scripts/utils/toolrunner.py` (#12, [ADR-0004](../decisions/ADR-0004-command-runner.md)) runs
+bundled tools without a shell and raises `ToolError` on a non-zero exit: `ToolRunner.run()`,
+`run_pipeline()` (checks every stage of a pipe), a tool→conda-env table, `SampleLog` (one line per
+run in `logFile.log`, full output in `tools.log`) and `remove_files()` (`rm -f`). `batch.py` holds
+the per-sample failover pieces: the `FAILED` marker and `batch_summary.txt`. Migrated so far:
+assembly stages 1–2 and their helpers; the rest still use `os.system` (follow-ups #42–#50).
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called via `os.system()` with `sys.argv` argument passing (not imported as Python modules).
 

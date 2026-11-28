@@ -53,3 +53,8 @@ assembled genome changes. The run is reproducible since #37 fixed random read or
 needs ~9 GB of memory ([ADR-0003](../operations/decisions/ADR-0003-keep-jellyfish-1g-require-ram.md))
 and isn't run in CI, which runs only the fast `test_*.py` suite. If a change is *meant* to alter the
 genome, re-approve: confirm the new genome and replace the fingerprint file in the same PR.
+
+`--with-failing-genome` (#12) runs a two-sample batch whose first sample has reads truncated
+inside their first record. It checks that the bad sample is marked `FAILED` at stage 1 with no
+genome, that the good sample still matches the golden, and that `batch_summary.txt` reports
+1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes.

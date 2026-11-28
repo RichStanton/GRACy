@@ -1,5 +1,6 @@
 import sys
 import os
+import shutil
 
 read1 = sys.argv[1]
 read2 = sys.argv[2]
@@ -36,5 +37,6 @@ while True:
 outfile1.close()
 outfile2.close()
 
-os.system("mv temp1 "+read1)
-os.system("mv temp2 "+read2)
+# Raises (so this script exits 1) if the move fails, instead of silently keeping the old file (#12).
+shutil.move("temp1", read1)
+shutil.move("temp2", read2)

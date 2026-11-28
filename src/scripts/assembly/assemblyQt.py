@@ -21,6 +21,11 @@ from Bio import SeqIO
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# #12 / ADR-0004: tools fail loudly; a failed sample doesn't stop the batch.
+from toolrunner import ToolRunner, SampleLog, remove_files
+import batch
+import shutil
+import traceback
 
 
 class Ui_Form(object):
@@ -162,15 +167,28 @@ class Ui_Form(object):
 		workingDirectoryList = (self.confFiles[0].split("/"))[:-1]
 		workingDirectory = "/".join(workingDirectoryList)
 
-		os.chdir(workingDirectory)
-		for cFile in self.confFiles:
+		# One sample per conf file. The body below is the per-sample pipeline; the loop that runs
+		# it (after this function) gives each sample its own try/except, so a failure fails that
+		# sample and the batch moves on (ADR-0004 decision 2).
+		def assembleSample(cFile, ctx):
 			self.refreshTextArea((cFile.split("/"))[-1])
 			confFile = open(cFile)
+			ctx.files.append(confFile)
 			projectName = ((confFile.readline().rstrip()).split("\t"))[1]
-			os.system("mkdir -p "+projectName)
-			os.system("cp "+cFile+" "+projectName)
+			ctx.name = projectName
+			os.makedirs(projectName, exist_ok=True)
+			try:
+				shutil.copy(cFile, projectName)
+			except shutil.SameFileError:
+				pass   # the conf already lives in its sample folder
 			os.chdir(projectName)
+			ctx.sample_dir = os.getcwd()
+			remove_files(batch.MARKER_NAME)   # a re-run starts without the old FAILED marker
 			logFile = open('logFile.log','w')
+			ctx.files.append(logFile)
+			ctx.logFile = logFile
+			open('tools.log', 'w').close()
+			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, os.path.join(ctx.sample_dir, 'tools.log')))
 			read1 = ((confFile.readline().rstrip()).split("\t"))[1]
 			read2 = ((confFile.readline().rstrip()).split("\t"))[1]
 			read1_toFill = ((confFile.readline().rstrip()).split("\t"))[1]
@@ -185,6 +203,7 @@ class Ui_Form(object):
 
 			#***************************************************************
 			#**************** 1 Reads quality filtering ********************
+			ctx.stage = "1 (clean reads)"
 			#***************************************************************
 
 
@@ -219,22 +238,22 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/runQualityFiltering.py qualityFiltering.conf "+installationDirectory)
-				os.system("mkdir -p 1_cleanReads")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/runQualityFiltering.py", "qualityFiltering.conf", installationDirectory)
+				os.makedirs("1_cleanReads", exist_ok=True)
 				testFormat = open(projectName+"_hq_1.fastq")
 				header = testFormat.readline().rstrip()
 				testFormat.close()
 				time.sleep(1)
 				if " 1" in header:
-					os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py "+projectName+"_hq_1.fastq "+projectName+"_hq_2.fastq")
+					runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", projectName+"_hq_1.fastq", projectName+"_hq_2.fastq")
 				
-				os.system("mv "+projectName+"_hq_1.fastq ./1_cleanReads/qualityFiltered_1.fq")
-				os.system("mv "+projectName+"_hq_2.fastq ./1_cleanReads/qualityFiltered_2.fq")
+				shutil.move(projectName+"_hq_1.fastq", "./1_cleanReads/qualityFiltered_1.fq")
+				shutil.move(projectName+"_hq_2.fastq", "./1_cleanReads/qualityFiltered_2.fq")
 
 
 				now = datetime.datetime.now()
 				logFile.write("Quality filtering ended at "+now.strftime("%H:%M")+"\n\n")
-				os.system("rm -f badReads1.fastq badReads2.fastq *filterStats.txt *singletons.fastq paired_normalized.fq paired.fq qualityFiltering.conf")
+				remove_files("badReads1.fastq", "badReads2.fastq", "*filterStats.txt", "*singletons.fastq", "paired_normalized.fq", "paired.fq", "qualityFiltering.conf")
 				
 				self.logArea.append("Filtering completed for sample "+projectName+"!!")
 				self.logArea.repaint() 
@@ -254,13 +273,11 @@ class Ui_Form(object):
 					confFile.readline()
 				if os.path.isdir("./1_cleanReads/") == True:
 					if os.path.isfile("./1_cleanReads/qualityFiltered_1.fq") == False:
-						print("File ","./1_cleanReads/qualityFiltered_1.fq does not exist, now exiting....")
-						exit()
+						raise FileNotFoundError("quality filtering is off but ./1_cleanReads/qualityFiltered_1.fq does not exist")
 					if os.path.isfile("./1_cleanReads/qualityFiltered_2.fq") == False:
-						print("File ","./1_cleanReads/qualityFiltered_2.fq does not exist, now exiting....")
-						exit()
+						raise FileNotFoundError("quality filtering is off but ./1_cleanReads/qualityFiltered_2.fq does not exist")
 				else:
-					os.system("mkdir 1_cleanReads")
+					os.mkdir("1_cleanReads")
 					os.chdir("1_cleanReads")
 					
 				testFormat = open(read1)
@@ -268,17 +285,20 @@ class Ui_Form(object):
 				testFormat.close()
 				time.sleep(1)
 				if " 1" in header:
-					os.system("cp "+read1+" qualityFiltered_1.fq")
-					os.system("cp "+read2+" qualityFiltered_2.fq")
-					os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py qualityFiltered_1.fq qualityFiltered_2.fq")
+					shutil.copy(read1, "qualityFiltered_1.fq")
+					shutil.copy(read2, "qualityFiltered_2.fq")
+					runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "qualityFiltered_1.fq", "qualityFiltered_2.fq")
 				else:
-					os.system("ln -s "+read1+" qualityFiltered_1.fq")
-					os.system("ln -s "+read2+" qualityFiltered_2.fq")
+					# `ln -s` kept an existing link and carried on; keep that behaviour.
+					for src, dst in ((read1, "qualityFiltered_1.fq"), (read2, "qualityFiltered_2.fq")):
+						if not os.path.lexists(dst):
+							os.symlink(src, dst)
 					os.chdir("../")
 
 
 			#***************************************************************
 			#*********************** 2 Denovo assembly *********************
+			ctx.stage = "2 (de novo assembly)"
 			#***************************************************************
 			confFile.readline() #Read comment
 
@@ -294,13 +314,13 @@ class Ui_Form(object):
 				now = datetime.datetime.now()
 				logFile.write("De novo assembly started at "+now.strftime("%H:%M"))
 				print("\nPerforming denovo assembly.......")
-				os.system(installationDirectory+"src/conda/bin/interleave-reads.py 1_cleanReads/qualityFiltered_1.fq 1_cleanReads/qualityFiltered_2.fq -o paired.fq")
+				runner.run("interleave-reads.py", "1_cleanReads/qualityFiltered_1.fq", "1_cleanReads/qualityFiltered_2.fq", "-o", "paired.fq")
 				availableMemory = self.memoryCombo.currentText()
-				os.system(installationDirectory+"src/conda/bin/normalize-by-median.py  -k 17 -C 200 -M "+availableMemory+"e9 -p  -o - paired.fq > paired_normalized.fq")
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/splitIntervealed.py paired_normalized.fq")
-				os.system("mv newRead_1.fastq ./1_cleanReads/"+projectName+"_hq_1.fastq")
-				os.system("mv newRead_2.fastq ./1_cleanReads/"+projectName+"_hq_2.fastq")
-				os.system("rm -f paired_normalized.fq paired.fq")
+				runner.run("normalize-by-median.py", "-k", "17", "-C", "200", "-M", availableMemory+"e9", "-p", "-o", "-", "paired.fq", stdout="paired_normalized.fq")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/splitIntervealed.py", "paired_normalized.fq")
+				shutil.move("newRead_1.fastq", "./1_cleanReads/"+projectName+"_hq_1.fastq")
+				shutil.move("newRead_2.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq")
+				remove_files("paired_normalized.fq", "paired.fq")
 
 				
 				self.logArea.append("*  Running SPAdes....")
@@ -309,11 +329,11 @@ class Ui_Form(object):
 				
 				
 				now = datetime.datetime.now()
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/getBestAssembly.py ./1_cleanReads/"+projectName+"_hq_1.fastq ./1_cleanReads/"+projectName+"_hq_2.fastq assemblyStatistics.txt "+installationDirectory)
-				os.system("mkdir 2_spadesAssembly")
-				os.system("mv scaffolds.fasta ./2_spadesAssembly/")
-				os.system("rm numReads.txt subsample_1.fq subsample_2.fq null N50.txt")
-				os.system("mv assemblyStatistics.txt ./2_spadesAssembly")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/getBestAssembly.py", "./1_cleanReads/"+projectName+"_hq_1.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq", "assemblyStatistics.txt", installationDirectory)
+				os.makedirs("2_spadesAssembly", exist_ok=True)
+				shutil.move("scaffolds.fasta", "./2_spadesAssembly/scaffolds.fasta")
+				remove_files("numReads.txt", "subsample_1.fq", "subsample_2.fq", "null", "N50.txt")
+				shutil.move("assemblyStatistics.txt", "./2_spadesAssembly/assemblyStatistics.txt")
 				
 				self.logArea.append("De novo assembly completed on sample "+projectName+"!!")
 				self.logArea.append("Normalizing reads....")
@@ -333,13 +353,13 @@ class Ui_Form(object):
 				if os.path.isfile("./2_spadesAssembly/scaffolds.fasta") == False:
 					print("You chose not to run assembler but scaffolds.fasta file is not there. Now exiting......")
 					logFile.write("ERROR!\n You chose not to run assembler but scaffolds.fasta file is not there\n")
-					exit()
+					raise FileNotFoundError("de novo assembly is off but ./2_spadesAssembly/scaffolds.fasta is not there")
 			if os.path.isfile("./2_spadesAssembly/scaffolds.fasta") == False:
 				print("Something went wrong with the assembly. Now exiting......")
 				logFile.write("ERROR!\n Something went wrong with the assembly\n")
-				exit()
+				raise RuntimeError("de novo assembly produced no ./2_spadesAssembly/scaffolds.fasta")
 			else:
-				os.system("rm -rf ./2_spadesAssembly/corrected")
+				shutil.rmtree("./2_spadesAssembly/corrected", ignore_errors=True)
 				now = datetime.datetime.now()
 				logFile.write("De novo assembly ended at "+now.strftime("%H:%M")+"\n\n")
 
@@ -347,6 +367,7 @@ class Ui_Form(object):
 
 			#***************************************************************
 			#******************* 3 Scaffold Orientation ********************
+			ctx.stage = "3 (scaffolding)"
 			#***************************************************************
 			confFile.readline() #Read comment
 			performScaffolding = ((confFile.readline().rstrip()).split("\t"))[1]
@@ -459,6 +480,7 @@ class Ui_Form(object):
 
 			#***************************************************************
 			#********************** 4 Create Consensus *********************
+			ctx.stage = "4 (first consensus)"
 			#***************************************************************
 			confFile.readline() #Read comment
 			perform1stConsensusCalling = ((confFile.readline().rstrip()).split("\t"))[1]
@@ -730,6 +752,7 @@ class Ui_Form(object):
 
 			#***************************************************************
 			#********************** 5 Refine Consensus *********************
+			ctx.stage = "5 (refine assembly)"
 			#***************************************************************
 			confFile.readline() #Read comment
 			refineAssembly = ((confFile.readline().rstrip()).split("\t"))[1]
@@ -895,6 +918,7 @@ class Ui_Form(object):
 
 			#***************************************************************
 			#********************** 6 Create Consensus *********************
+			ctx.stage = "6 (final consensus)"
 			#***************************************************************
 			confFile.readline() #Read comment
 			perform1stConsensusCalling = ((confFile.readline().rstrip()).split("\t"))[1]
@@ -1266,10 +1290,32 @@ class Ui_Form(object):
 			
 			self.logArea.append("\n\nAll processes completed on sample "+projectName+"!!\n")
 			self.logArea.repaint()
-			
-			
-			
-			os.chdir("../")
+
+		results = []
+		for cFile in self.confFiles:
+			# Every sample starts from the batch folder, wherever a failed one left us (the stages
+			# move around with relative chdirs).
+			os.chdir(workingDirectory)
+			ctx = batch.SampleContext(os.path.basename(cFile))
+			try:
+				assembleSample(cFile, ctx)
+				results.append(batch.SampleResult(ctx.name, ok=True))
+			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+				self.logArea.repaint()
+			finally:
+				ctx.close()
+		os.chdir(workingDirectory)
+		summary = batch.format_summary(results)
+		batch.write_summary(workingDirectory, results)
+		print(summary)
+		msg = QMessageBox()
+		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setWindowTitle("Assembly finished")
+		msg.setText(summary)
+		msg.setStandardButtons(QMessageBox.Ok)
+		msg.exec_()
 
 
 

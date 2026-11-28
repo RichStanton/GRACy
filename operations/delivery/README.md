@@ -68,11 +68,14 @@ When Claude works unattended, autonomy is bounded by the triage-label gate:
 
 ## Tooling
 
-- **`gh` is authenticated** for this clone via `~/.config/gh/hosts.yml` (token scopes `repo`,
-  `project`; it lacks `read:org`, so `gh auth login` is bypassed by writing the config directly).
-  Always pass `-R RichStanton/GRACy` — default-repo resolution is ambiguous with `upstream` present.
-- **Pushes go through Claude's Linux `git`**, not the user's terminal (which authenticates as
-  `ikeddie`, no write access). See the journal's push-auth note.
+- **`gh` is authenticated as `RichStanton`** via `~/.config/gh/hosts.yml` (token scopes `repo`,
+  `workflow`, `read:org`, `gist`). `workflow` is needed to push changes under `.github/workflows/`.
+  Always pass `-R RichStanton/GRACy`, because default-repo resolution is ambiguous with `upstream` present.
+- **Pushes go through Claude's Linux `git`**, which gets its credentials from `gh`
+  (`credential.https://github.com.helper = !/usr/bin/gh auth git-credential` in `~/.gitconfig`). No
+  token is stored in `~/.git-credentials`. (Before 2026-11-28 pushes used a stored PAT for another
+  account; that token has been revoked.) The user's interactive terminal `git` may sign in as a
+  different account; if a push from there gets a 403, push from Claude's side.
 - **Run tests with the bundled interpreter**, headless: `QT_QPA_PLATFORM=offscreen
   src/conda/bin/python -m unittest discover -s tests`.
 

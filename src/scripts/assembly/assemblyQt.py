@@ -22,10 +22,11 @@ from Bio import SeqIO
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
 # #12 / ADR-0004: tools fail loudly; a failed sample doesn't stop the batch.
-from toolrunner import ToolRunner, SampleLog, remove_files
+from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 import batch
 import shutil
 import traceback
+import glob
 
 
 class Ui_Form(object):
@@ -116,12 +117,12 @@ class Ui_Form(object):
 
 
 
-	def bowtiePE(self,reference,read1,read2,numTh):
-		os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/conda/bin/bowtie2-build "+reference+" reference -q >/dev/null 2>&1")
-
-		os.system(installationDirectory+"src/conda/bin/bowtie2  -1 "+read1+" -2 "+read2+" -x reference -S test.sam -p "+numTh)
-		os.system(installationDirectory+"src/conda/bin/samtools view -bS -h test.sam > test.bam 2>/dev/null")
-		os.system(installationDirectory+"src/conda/bin/samtools sort -o test_sorted.bam test.bam >/dev/null 2>&1")
+	def bowtiePE(self,reference,read1,read2,numTh,runner):
+		# Through the command runner (#42), so a failed alignment fails the sample.
+		runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", reference, "reference", "-q")
+		runner.run("bowtie2", "-1", read1, "-2", read2, "-x", "reference", "-S", "test.sam", "-p", numTh)
+		runner.run("samtools", "view", "-bS", "-h", "test.sam", stdout="test.bam")
+		runner.run("samtools", "sort", "-o", "test_sorted.bam", "test.bam")
 
 
 
@@ -381,13 +382,14 @@ class Ui_Form(object):
 				
 				
 				
-				os.system("mkdir -p 3_scaffoldsOrientation")
+				os.makedirs("3_scaffoldsOrientation", exist_ok=True)
 
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/createCenterScaffold.py ./3_scaffoldsOrientation/")
-				os.system("cp "+installationDirectory+"data/merlinReference/merlinGenome_190000_200000_f.txt ./3_scaffoldsOrientation/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py ./3_scaffoldsOrientation/")
-				os.system("cp "+installationDirectory+"/src/scripts/assembly/utils/gapPrediction.py ./3_scaffoldsOrientation/")
-				os.system("cp "+installationDirectory+"data/merlinReference/hcmv_genomes.fasta* ./3_scaffoldsOrientation/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/createCenterScaffold.py", "./3_scaffoldsOrientation/")
+				shutil.copy(installationDirectory+"data/merlinReference/merlinGenome_190000_200000_f.txt", "./3_scaffoldsOrientation/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "./3_scaffoldsOrientation/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/gapPrediction.py", "./3_scaffoldsOrientation/")
+				for genomesFile in glob.glob(installationDirectory+"data/merlinReference/hcmv_genomes.fasta*"):
+					shutil.copy(genomesFile, "./3_scaffoldsOrientation/")
 				#os.system("cp "+installationDirectory+"src/scripts/assembly/utils/cap3 ./3_scaffoldsOrientation/")
 
 				os.chdir("3_scaffoldsOrientation")
@@ -398,12 +400,14 @@ class Ui_Form(object):
 				
 				
 				
-				self.bowtiePE("../2_spadesAssembly/scaffolds.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
-				os.system(installationDirectory+"src/conda/bin/picard CollectInsertSizeMetrics I=test_sorted.bam  O=insert_size_metrics.txt H=insert_size_histogram.pdf M=0.5")
-				os.system("head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1 >insert.size")
-				isize = open("insert.size")
-				insertSize = isize.readline().rstrip()
-				isize.close()
+				self.bowtiePE("../2_spadesAssembly/scaffolds.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
+				runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
+				# Was `head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1`: column 6 of line 8.
+				with open("insert_size_metrics.txt") as metrics:
+					metricLines = metrics.read().split("\n")
+				insertSize = metricLines[7].split("\t")[5].rstrip() if len(metricLines) > 7 and len(metricLines[7].split("\t")) > 5 else ""
+				if insertSize == "":
+					raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
 				print("insertSize",insertSize)
 				
 				self.logArea.append("*  Insert size = "+insertSize)
@@ -421,15 +425,15 @@ class Ui_Form(object):
 				
 
 
-				os.system(installationDirectory+"src/conda/bin/python createCenterScaffold.py "+projectName+" "+installationDirectory+" "+insertSize+" "+self.numThreadsCombo.currentText())
-				os.system("cp newFinalScaffold.fasta longestScaffold.fasta ")
+				runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, self.numThreadsCombo.currentText())
+				shutil.copy("newFinalScaffold.fasta", "longestScaffold.fasta")
 				
 				self.logArea.append("*  Filling gaps from existing sequences")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/python gapPrediction.py longestScaffold.fasta ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+installationDirectory)
+				runner.run("python3", "gapPrediction.py", "longestScaffold.fasta", "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", installationDirectory)
 
 				finalScaffoldFile = open("finalScaffold.fasta","w")
 				finalScaffoldFile.write(">finalScaffold\n")
@@ -449,9 +453,9 @@ class Ui_Form(object):
 					gfFile = open("gapfillerlib.txt","w")
 					gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
 					gfFile.close()
-					os.system(installationDirectory+"src/conda/bin/perl "+installationDirectory+"src/scripts/assembly/utils/GapFiller -q "+installationDirectory+" -l gapfillerlib.txt -s filledGenome.fasta -T "+self.numThreadsCombo.currentText())
-					os.system("mv finalScaffold.fasta finalScaffold.fasta_beforeGapfilling")
-					os.system("cp standard_output/standard_output.gapfilled.final.fa ./finalScaffold.fasta")
+					runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-q", installationDirectory, "-l", "gapfillerlib.txt", "-s", "filledGenome.fasta", "-T", self.numThreadsCombo.currentText())
+					shutil.move("finalScaffold.fasta", "finalScaffold.fasta_beforeGapfilling")
+					shutil.copy("standard_output/standard_output.gapfilled.final.fa", "./finalScaffold.fasta")
 
 				now = datetime.datetime.now()
 				
@@ -462,7 +466,7 @@ class Ui_Form(object):
 				
 				logFile.write("Scaffolding finishes at "+now.strftime("%H:%M"))
 				if self.intermediateFilesCombo.currentText() == "No":
-					os.system("rm -rf *.bam *.sam *.bt2 *txt *ap* cent* filled* hcmv* join* last* long* merlin* null *fastq sb* sequence* standard* temp* two* *.py found* new*")
+					remove_all("*.bam", "*.sam", "*.bt2", "*txt", "*ap*", "cent*", "filled*", "hcmv*", "join*", "last*", "long*", "merlin*", "null", "*fastq", "sb*", "sequence*", "standard*", "temp*", "two*", "*.py", "found*", "new*")
 				os.chdir("../")
 			else:
 				
@@ -474,7 +478,7 @@ class Ui_Form(object):
 				if os.path.isfile("./3_scaffoldsOrientation/finalScaffold.fasta") == False:
 					print("You chose not to run the scaffolding step but finalScaffold.fasta file is not there. Now exiting......")
 					logFile.write("You chose not to run the scaffolding step but finalScaffold.fasta file is not there. Now exiting......")
-					exit()
+					raise FileNotFoundError("scaffolding is off but ./3_scaffoldsOrientation/finalScaffold.fasta is not there")
 
 
 
@@ -521,7 +525,7 @@ class Ui_Form(object):
 				
 				
 
-				self.bowtiePE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 
 				
 				self.logArea.append("*  *  Extracting mapped reads")
@@ -592,7 +596,7 @@ class Ui_Form(object):
 				
 				
 				
-				self.bowtiePE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 				
 				self.logArea.append("*  *  Extracting mapped reads")
 				self.logArea.repaint()
@@ -660,7 +664,7 @@ class Ui_Form(object):
 				
 				
 				
-				self.bowtiePE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 				
 				self.logArea.append("*  *  Extracting mapped reads")
 				self.logArea.repaint()
@@ -955,7 +959,7 @@ class Ui_Form(object):
 					if "N" in newGenome2seq:
 						os.system("head -40000 ../1_cleanReads/qualityFiltered_1.fq >subsample_1.fastq")
 						os.system("head -40000 ../1_cleanReads/qualityFiltered_2.fq >subsample_2.fastq")
-						self.bowtiePE("newGenome2.fasta","subsample_1.fastq","subsample_2.fastq",self.numThreadsCombo.currentText())
+						self.bowtiePE("newGenome2.fasta","subsample_1.fastq","subsample_2.fastq",self.numThreadsCombo.currentText(),runner)
 						os.system(installationDirectory+"src/conda/bin/picard CollectInsertSizeMetrics I=test_sorted.bam  O=insert_size_metrics.txt H=insert_size_histogram.pdf M=0.5")
 						os.system("head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1 >insert.size")
 						isize = open("insert.size")
@@ -995,7 +999,7 @@ class Ui_Form(object):
 				
 				
 
-				self.bowtiePE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 				#self.bwaPE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
 				
 				self.logArea.append("*  *  Extracting mapped reads")
@@ -1065,7 +1069,7 @@ class Ui_Form(object):
 				
 				
 				
-				self.bowtiePE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 				#self.bwaPE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
 
 				self.logArea.append("*  *  Extracting mapped reads")
@@ -1134,7 +1138,7 @@ class Ui_Form(object):
 				
 				
 				
-				self.bowtiePE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 				#self.bwaPE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
 				self.logArea.append("*  *  Extracting mapped reads")
 				self.logArea.repaint()
@@ -1219,7 +1223,7 @@ class Ui_Form(object):
 				
 				
 				
-				self.bowtiePE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText())
+				self.bowtiePE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
 				#self.bwaPE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
 
 				self.logArea.append("*  *  Extracting mapped reads")

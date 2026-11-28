@@ -35,6 +35,7 @@ class HelperTestCase(unittest.TestCase):
         # and that interpreter must find the real helper scripts, so link src/scripts too.
         os.makedirs(os.path.join(self.inst, "src"))
         os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst, "src", "scripts"))
+        os.symlink(os.path.join(REPO, "data"), os.path.join(self.inst, "data"))
         self.tool("conda", "python", 'exec %s "$@"' % sys.executable)
 
     def tool(self, env, name, script):
@@ -124,6 +125,48 @@ class TestGetBestAssembly(HelperTestCase):
         # the next header line); N count 4 (includes the N in each header, as fold|grep -c did).
         self.assertEqual(rows[1:], ["0\t25\t10\t19\t4", "1\t25\t10\t19\t4"])
         self.assertFalse([d for d in os.listdir(self.work) if d.startswith("outputSpades")])
+
+
+class TestStage3Helpers(HelperTestCase):
+    """#42: the scaffolding helpers (run from inside 3_scaffoldsOrientation/)."""
+
+    def test_create_center_scaffold_exits_nonzero_when_bowtie2_fails(self):
+        self.tool("conda", "bowtie2-build", "pass")    # a python script (run via python3)
+        self.tool("conda", "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
+        ran_after = os.path.join(self.work, "ran_after_failure")
+        for later in ("samtools", "bam2fastq", "lastz"):
+            self.tool("conda", later, "touch %s" % ran_after)
+        proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2")
+        self.assertNotEqual(proc.returncode, 0, "bowtie2 failed but the helper reported success")
+        self.assertIn("bowtie2", proc.stderr)
+        self.assertFalse(os.path.exists(ran_after),
+                         "the helper carried on past the failed bowtie2 instead of stopping")
+
+    def test_gap_prediction_exits_nonzero_when_makeblastdb_fails(self):
+        self.tool("conda", "makeblastdb", 'echo "makeblastdb: cannot write database" >&2; exit 1')
+        scaffold = self.write("longestScaffold.fasta", ">s\nACGTACGTACGT\n")
+        self.write("hcmv_genomes.fasta", ">g1\nACGTACGTACGT\n")
+        proc = self.helper("gapPrediction.py", scaffold, "r_1.fq", "r_2.fq", self.inst + "/")
+        self.assertNotEqual(proc.returncode, 0, "makeblastdb failed but the helper reported success")
+        self.assertIn("makeblastdb", proc.stderr)
+
+    @unittest.skipUnless(os.path.exists(os.path.join(REPO, "src", "conda2", "bin", "python")),
+                         "Python 2 env (src/conda2) not installed")
+    def test_scaffold_builder_py2_exits_nonzero_when_nucmer_fails(self):
+        # scaffold_builder.py is Python 2 and can't import the runner; it checks os.system's
+        # result itself (ADR-0004 decision 7). It also wrapped everything in a bare `except:`
+        # that turned every error into exit 0.
+        self.tool("conda2", "nucmer", 'echo "nucmer: bad reference" >&2; exit 1')
+        ran_after = os.path.join(self.work, "show_coords_ran")
+        self.tool("conda2", "show-coords", "touch %s" % ran_after)
+        q = self.write("q.fasta", ">c1\nACGTACGTAC\n")
+        r = self.write("r.fasta", ">ref\nACGTACGTAC\n")
+        proc = subprocess.run(
+            [os.path.join(REPO, "src", "conda2", "bin", "python"),
+             os.path.join(UTILS, "scaffold_builder.py"), self.inst + "/", "-q", q, "-r", r, "-p", "sb2"],
+            cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertNotEqual(proc.returncode, 0, "nucmer failed but scaffold_builder reported success")
+        self.assertFalse(os.path.exists(ran_after), "carried on to show-coords after nucmer failed")
 
 
 if __name__ == "__main__":

@@ -134,7 +134,7 @@ class ToolRunner:
         for stage in stages:
             tool, args = stage[0], stage[1:]
             command = self.argv(tool) + [str(a) for a in args]
-            if tool in ("python2", "python3") and args and str(args[0]).endswith(".py"):
+            if tool in ("python2", "python3") and args and not str(args[0]).startswith("-"):
                 tool = "%s %s" % (tool, os.path.basename(str(args[0])))   # name the helper script
             if not os.path.isfile(command[0]):
                 raise ToolError(tool, command, None,
@@ -202,3 +202,19 @@ def remove_files(*patterns):
                 os.remove(path)
             except FileNotFoundError:
                 pass
+
+
+def remove_all(*patterns):
+    """Replacement for `rm -rf PATTERN ...`: delete matching files and folders; missing ones are
+    ignored."""
+    import glob
+    import shutil
+    for pattern in patterns:
+        for path in glob.glob(pattern) if glob.has_magic(pattern) else [pattern]:
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                try:
+                    os.remove(path)
+                except FileNotFoundError:
+                    pass

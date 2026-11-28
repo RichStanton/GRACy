@@ -91,5 +91,45 @@ class PlausibilityChecks(unittest.TestCase):
         self.assertFalse(bad, "a different sequence must not match the golden")
 
 
+class RunDirSelection(unittest.TestCase):
+    """Where a smoke run writes its outputs (#11 harness bugs found 2026-11-28)."""
+
+    def setUp(self):
+        import tempfile
+        self.h = _load_harness()
+        self.root = Path(tempfile.mkdtemp(prefix="smoke_rundir_"))
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(str(self.root))
+
+    def test_relative_run_dir_is_made_absolute(self):
+        # The pipeline chdirs into the conf's directory and reopens the conf by its path, so a
+        # relative --run-dir failed at once with "No such file or directory: .../merlin.conf".
+        import os
+        prev = os.getcwd()
+        os.chdir(str(self.root))
+        try:
+            run_dir = self.h.resolve_run_dir(Path("rel/run"), results_root=self.root)
+        finally:
+            os.chdir(prev)
+        self.assertTrue(run_dir.is_absolute(), run_dir)
+        self.assertEqual(run_dir, (self.root / "rel" / "run").resolve())
+        self.assertTrue(run_dir.is_dir(), "run dir must exist before the pipeline starts")
+
+    def test_default_run_dir_is_fresh_each_time(self):
+        # With no --run-dir every run reused tests/_results/smoke_assembly, so a run could pick
+        # up a previous run's intermediate files, despite the help text promising "a fresh dir".
+        (self.root / "smoke_assembly").mkdir()
+        (self.root / "smoke_assembly" / "stale.fasta").write_text(">old\nACGT\n")
+        first = self.h.resolve_run_dir(None, results_root=self.root)
+        second = self.h.resolve_run_dir(None, results_root=self.root)
+        self.assertNotEqual(first, second, "two runs must not share a run dir")
+        for run_dir in (first, second):
+            self.assertEqual(run_dir.parent, self.root.resolve(), run_dir)
+            self.assertTrue(run_dir.is_dir(), run_dir)
+            self.assertEqual(list(run_dir.iterdir()), [], "default run dir must start empty")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -135,6 +135,26 @@ def _load_assembly_module(installation_dir):
     return mod
 
 
+def resolve_run_dir(run_dir_arg, results_root=DEFAULT_RESULTS):
+    """Return the absolute, existing directory a smoke run writes into.
+
+    Absolute because the pipeline chdirs into the conf's directory and then reopens paths
+    relative to the original cwd, so a relative --run-dir broke at once.
+    With no --run-dir, a new empty directory per run (tests/_results/smoke_assembly_<time>_*),
+    so a run can never pick up a previous run's intermediate files.
+    """
+    if run_dir_arg is None:
+        import tempfile
+        import time
+        results_root = Path(results_root)
+        results_root.mkdir(parents=True, exist_ok=True)
+        prefix = "smoke_assembly_%s_" % time.strftime("%Y%m%d_%H%M%S")
+        return Path(tempfile.mkdtemp(prefix=prefix, dir=str(results_root))).resolve()
+    run_dir = Path(run_dir_arg).resolve()
+    run_dir.mkdir(parents=True, exist_ok=True)
+    return run_dir
+
+
 def render_conf(run_dir):
     """Write a run-local .conf from the fixture template, pointing at the testDataset reads."""
     text = CONF_TEMPLATE.read_text().replace("@READS@", str(READS_DIR))
@@ -221,8 +241,7 @@ def main(argv=None):
         print("FATAL: testDataset reads not found at %s" % READS_DIR, file=sys.stderr)
         return 2
 
-    run_dir = args.run_dir or (DEFAULT_RESULTS / "smoke_assembly")
-    run_dir.mkdir(parents=True, exist_ok=True)
+    run_dir = resolve_run_dir(args.run_dir)
     print("run dir   : %s" % run_dir)
     print("reads     : %s" % READS_DIR)
     print("running the assembly pipeline (this takes several minutes)...", flush=True)

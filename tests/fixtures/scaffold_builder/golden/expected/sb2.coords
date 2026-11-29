@@ -1,0 +1,6 @@
+/tmp/claude-1000/-home-richstanton-GRACy/481587cb-fd2f-476f-bc1f-de7dc635e76b/scratchpad/sb_inputs/case_golden/py2/../in/ref.fasta /tmp/claude-1000/-home-richstanton-GRACy/481587cb-fd2f-476f-bc1f-de7dc635e76b/scratchpad/sb_inputs/case_golden/py2/../in/query.fasta
+NUCMER
+
+    [S1]     [E1]  |     [S2]     [E2]  |  [LEN 1]  [LEN 2]  |  [% IDY]  | [TAGS]
+=====================================================================================
+       1    10000  |      418    10417  |    10000    10000  |   100.00  | merlinGenome_190000-200000	NODE_1_length_10897_cov_74.953353

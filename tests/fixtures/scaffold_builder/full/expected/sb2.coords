@@ -1,0 +1,26 @@
+/tmp/claude-1000/-home-richstanton-GRACy/481587cb-fd2f-476f-bc1f-de7dc635e76b/scratchpad/sb_inputs/case_full/py2/../in/ref.fasta /tmp/claude-1000/-home-richstanton-GRACy/481587cb-fd2f-476f-bc1f-de7dc635e76b/scratchpad/sb_inputs/case_full/py2/../in/query.fasta
+NUCMER
+
+    [S1]     [E1]  |     [S2]     [E2]  |  [LEN 1]  [LEN 2]  |  [% IDY]  | [TAGS]
+=====================================================================================
+       1   197384  |      476   197859  |   197384   197384  |    98.29  | merlinGenome	NODE_1_length_197859_cov_5.118483
+       1     1324  |   196142   194819  |     1324     1324  |    98.19  | merlinGenome	NODE_1_length_197859_cov_5.118483
+  194344   196142  |     1799        1  |     1799     1799  |    98.61  | merlinGenome	NODE_1_length_197859_cov_5.118483
+  233351   235646  |   197859   195564  |     2296     2296  |    98.17  | merlinGenome	NODE_1_length_197859_cov_5.118483
+  234593   235646  |        1     1054  |     1054     1054  |    98.58  | merlinGenome	NODE_1_length_197859_cov_5.118483
+  197388   197626  |    35963    35725  |      239      239  |    97.07  | merlinGenome	NODE_2_length_35966_cov_5.001026
+  197385   233347  |        1    35963  |    35963    35963  |    98.35  | merlinGenome	NODE_2_length_35966_cov_5.001026
+  233109   233350  |      242        1  |      242      242  |    98.76  | merlinGenome	NODE_2_length_35966_cov_5.001026
+  197039   197377  |      339        1  |      339      339  |    99.12  | merlinGenome	NODE_3_length_339_cov_5.195312
+  233358   233696  |        1      339  |      339      339  |    99.12  | merlinGenome	NODE_3_length_339_cov_5.195312
+  196081   196378  |      298        1  |      298      298  |    99.33  | merlinGenome	NODE_4_length_298_cov_5.902326
+  234357   234654  |        1      298  |      298      298  |    99.33  | merlinGenome	NODE_4_length_298_cov_5.902326
+  196485   196774  |        1      290  |      290      290  |    98.97  | merlinGenome	NODE_5_length_290_cov_3.637681
+  233961   234250  |      290        1  |      290      290  |    98.97  | merlinGenome	NODE_5_length_290_cov_3.637681
+  196712   196999  |        1      288  |      288      288  |    99.65  | merlinGenome	NODE_6_length_288_cov_4.429268
+  233736   234023  |      288        1  |      288      288  |    99.65  | merlinGenome	NODE_6_length_288_cov_4.429268
+  196298   196566  |      269        1  |      269      269  |    99.63  | merlinGenome	NODE_7_length_269_cov_5.198925
+  234169   234437  |        1      269  |      269      269  |    99.63  | merlinGenome	NODE_7_length_269_cov_5.198925
+  195259   195478  |        1      220  |      220      220  |    99.09  | merlinGenome	NODE_8_length_220_cov_3.072993
+  196930   197096  |      167        1  |      167      167  |   100.00  | merlinGenome	NODE_9_length_167_cov_3.404762
+  233639   233805  |        1      167  |      167      167  |   100.00  | merlinGenome	NODE_9_length_167_cov_3.404762

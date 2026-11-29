@@ -1,0 +1,19 @@
+/tmp/claude-1000/-home-richstanton-GRACy/481587cb-fd2f-476f-bc1f-de7dc635e76b/scratchpad/sb_inputs/case_var/py2/../in/ref.fasta /tmp/claude-1000/-home-richstanton-GRACy/481587cb-fd2f-476f-bc1f-de7dc635e76b/scratchpad/sb_inputs/case_var/py2/../in/query.fasta
+NUCMER
+
+    [S1]     [E1]  |     [S2]     [E2]  |  [LEN 1]  [LEN 2]  |  [% IDY]  | [TAGS]
+=====================================================================================
+       1    10000  |      389    10388  |    10000    10000  |    98.24  | merlinGenome_190000-200000	NODE_1_length_10756_cov_60.141320
+    5446     6131  |        1      686  |      686      686  |    98.83  | merlinGenome_190000-200000	NODE_2_length_686_cov_67.718699
+    4384     4926  |      543        1  |      543      543  |    98.71  | merlinGenome_190000-200000	NODE_3_length_543_cov_52.779661
+    6094     6367  |        1      274  |      274      274  |    99.27  | merlinGenome_190000-200000	NODE_4_length_274_cov_54.256158
+    6498     6763  |      266        1  |      266      266  |    98.87  | merlinGenome_190000-200000	NODE_5_length_266_cov_54.420513
+    6725     6988  |      264        1  |      264      264  |    99.62  | merlinGenome_190000-200000	NODE_6_length_264_cov_63.393782
+    5001     5258  |        1      258  |      258      258  |    98.45  | merlinGenome_190000-200000	NODE_7_length_258_cov_65.866310
+    6311     6555  |        1      245  |      245      245  |    99.59  | merlinGenome_190000-200000	NODE_8_length_245_cov_59.908046
+    7315     7525  |        1      211  |      211      211  |    97.16  | merlinGenome_190000-200000	NODE_9_length_211_cov_34.950000
+    7052     7258  |      207        1  |      207      207  |    99.03  | merlinGenome_190000-200000	NODE_10_length_207_cov_54.977941
+    4864     5039  |      176        1  |      176      176  |    98.86  | merlinGenome_190000-200000	NODE_11_length_176_cov_57.019048
+    7196     7366  |        1      171  |      171      171  |    99.42  | merlinGenome_190000-200000	NODE_12_length_171_cov_57.890000
+    5190     5341  |        1      152  |      152      152  |    99.34  | merlinGenome_190000-200000	NODE_13_length_152_cov_36.407407
+    6943     7085  |        1      143  |      143      143  |   100.00  | merlinGenome_190000-200000	NODE_14_length_143_cov_55.097222

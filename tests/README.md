@@ -59,6 +59,12 @@ inside their first record. It checks that the bad sample is marked `FAILED` at s
 genome, that the good sample still matches the golden, and that `batch_summary.txt` reports
 1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes.
 
+`tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
+against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
+(`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the Python 2 env,
+so it's only runnable until #17's second PR removes it; `test_scaffold_builder_py3.py` keeps the
+same comparison in CI using outputs recorded from the Python 2 original.
+
 `--variant-reads` (#44) assembles `merlinVar_*` (Merlin + 4,000 SNPs) instead of `merlin_*`. The
 plain reads yield 0 variants, so only this run exercises variant calling and consensus (stages 4
 and 6). Its genome carries ~3,900 SNPs vs Merlin and is checked against

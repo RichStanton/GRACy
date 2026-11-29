@@ -1,0 +1,37 @@
+Scaffold_builder version 2.2 log file
+
+Reference sequence: ../in/ref.fasta
+
+NODE_1_length_197859_cov_5.118483 maps to the beginning and end of the reference, suggesting that this reference is circular.
+
+Contigs mapped ambiguously: The contigs below map to the reference at least 2 times over  >= 95% of it's length, so it is not scaffolded.
+NODE_9_length_167_cov_3.404762
+NODE_6_length_288_cov_4.429268
+NODE_4_length_298_cov_5.902326
+NODE_5_length_290_cov_3.637681
+NODE_7_length_269_cov_5.198925
+NODE_3_length_339_cov_5.195312
+
+Final scaffolding:
+
+#contig					5'ref					3'ref					5'contig					3'contig					length
+NODE_1_length_197859_cov_5.118483_begin					1					197384					476					197859					197384
+NODE_2_length_35966_cov_5.001026					197385					233350					1					35963					35963
+NODE_1_length_197859_cov_5.118483_end					234593					235646					1					1054					1054
+
+Contigs that were not mapped to the reference by Nucmer
+
+Scaffolding statistics:
+					Assembly	Scaffold
+Total length	235696	433627
+Number of sequences	9	7
+Average length	26188.0	61946.0
+Longest contig	197859	431976
+N50	197859	431976
+Non-overlapping contig pairs	-	2
+Total length of gaps	-	1242
+Longest gap	-	1242
+Shortest gap	-	0
+Average gap size	-	621.0
+Overlapping contig pairs (>=80% id)	-	0
+Overlapping contig pairs (<80% id)	-	0

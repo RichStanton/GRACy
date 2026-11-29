@@ -1,0 +1,45 @@
+Scaffold_builder version 2.2 log file
+
+Reference sequence: ../in/ref.fasta
+
+NODE_1_length_10756_cov_60.141320 maps to the beginning and end of the reference, suggesting that this reference is circular.
+
+
+Contigs mapped entirely within a region where another contig has already been scaffolded are removed:
+
+NODE_3_length_543_cov_52.779661 (4384-4926) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_11_length_176_cov_57.019048 (4864-5039) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_7_length_258_cov_65.866310 (5001-5258) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_13_length_152_cov_36.407407 (5190-5341) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_2_length_686_cov_67.718699 (5446-6131) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_4_length_274_cov_54.256158 (6094-6367) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_8_length_245_cov_59.908046 (6311-6555) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_5_length_266_cov_54.420513 (6498-6763) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_6_length_264_cov_63.393782 (6725-6988) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_14_length_143_cov_55.097222 (6943-7085) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_10_length_207_cov_54.977941 (7052-7258) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_12_length_171_cov_57.890000 (7196-7366) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+NODE_9_length_211_cov_34.950000 (7315-7525) lies within the region of NODE_1_length_10756_cov_60.141320_end (1-10000)
+
+Final scaffolding:
+
+#contig					5'ref					3'ref					5'contig					3'contig					length
+NODE_1_length_10756_cov_60.141320_begin					1					10000					389					10388					10000
+NODE_1_length_10756_cov_60.141320_end					1					10000					389					10388					10000
+
+Contigs that were not mapped to the reference by Nucmer
+
+Scaffolding statistics:
+					Assembly	Scaffold
+Total length	14352	23596
+Number of sequences	14	14
+Average length	1025.0	1685.0
+Longest contig	10756	20000
+N50	10756	20000
+Non-overlapping contig pairs	-	0
+Total length of gaps	-	0
+Longest gap	-	0
+Shortest gap	-	0
+Average gap size	-	0
+Overlapping contig pairs (>=80% id)	-	0
+Overlapping contig pairs (<80% id)	-	1

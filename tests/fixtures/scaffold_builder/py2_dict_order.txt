@@ -1,0 +1,11 @@
+NODE_4_length_1148_cov_14.500000
+NODE_9_length_1333_cov_19.500000
+NODE_1_length_1037_cov_11.500000
+NODE_11_length_1407_cov_21.500000
+NODE_8_length_1296_cov_18.500000
+NODE_6_length_1222_cov_16.500000
+NODE_7_length_1259_cov_17.500000
+NODE_2_length_1074_cov_12.500000
+NODE_5_length_1185_cov_15.500000
+NODE_10_length_1370_cov_20.500000
+NODE_12_length_1444_cov_22.500000

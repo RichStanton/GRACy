@@ -31,7 +31,7 @@ runner.run("bam2fastq", "-o", "reads#.fastq", "all.bam")
 # SPAdes runs from its own env (src/condaSpades, SPAdes 4.x); see ADR-0002.
 runner.run("spades.py", "-1", "reads_1.fastq", "-2", "reads_2.fastq", "--cov-cutoff", "auto", "--careful", "-k", "51,61,71", "-o", "centerScaffold")
 #Following command replaced by the following
-runner.run("python2", installationDirectory+"src/scripts/assembly/utils/scaffold_builder.py", installationDirectory, "-q", "./centerScaffold/scaffolds.fasta", "-r", "merlinGenome_190000_200000_f.txt", "-p", "sb2")
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/scaffold_builder.py", installationDirectory, "-q", "./centerScaffold/scaffolds.fasta", "-r", "merlinGenome_190000_200000_f.txt", "-p", "sb2")
 #os.system(installationDirectory+"resources/Ragout/bin/ragout --overwrite center_recepie.rcp")
 
 

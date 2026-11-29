@@ -4,7 +4,16 @@
 # Please cite:   "Combining de novo and reference-guided assembly with Scaffold_builder", Source Code for Biology and Medicine 2013
 # crAss website: http://edwards.sdsu.edu/scaffold_builder/
 
-import string,os,sys
+import os,sys
+
+# Ported from Python 2 to Python 3 (#17, ADR-0005 decision 5). Output must stay byte-identical
+# to the Python 2 original, so Python 2 behaviour is kept explicitly where Python 3 differs:
+#   - integer division (`//`), Python 2 rounding and float printing (py2_round / py2_str);
+#   - dict iteration order where it decides output order (Py2Dict).
+# The comparison against the Python 2 original is tests/harness/compare_scaffold_builder.sh.
+from py2compat import Py2Dict, py2_round, py2_str
+sys.path.insert(0, os.path.join(sys.argv[1], "src", "scripts", "utils") if len(sys.argv) > 1 else ".")
+from toolrunner import ToolRunner  # noqa: E402
 
 ##########################
 #  Program Defaults
@@ -149,15 +158,15 @@ def needlemanWunsch(seqA,seqB,minimumIdentity):
 ##########################
 
 #Add the fasta to a hash
-def fasta2hash(fasta,my_hash={}):
-    for line in "".join(file(fasta).readlines()).split(">")[1:]:
+def fasta2hash(fasta,my_hash=Py2Dict()):
+    for line in "".join(open(fasta).readlines()).split(">")[1:]:
         line=line.split("\n")
         my_hash[line[0].split()[0].replace("|","")]="".join(line[1:]).upper()
     return my_hash
 
 # Return the reverse complement of a DNA sequence
 def reverseComplement(sequence):
-    complement = string.maketrans('ATCGN', 'TAGCN')
+    complement = str.maketrans('ATCGN', 'TAGCN')
     return sequence.upper().translate(complement)[::-1]
 
 #Reverse the sequence in the hash to sequences that mapped reversed
@@ -193,7 +202,7 @@ def beginEnd(coordHash):
 #Add the mummer result into a Hash Table
 def coord2hash(coords):
     coords=open(coords)
-    coordHash={}
+    coordHash=Py2Dict()
     for line in coords:
         line=line.replace("|","").split()
         #Result Important Line
@@ -300,7 +309,7 @@ def extendMapping(coordsList):
 #Output statistics
 def statistics():
     def lenght(fasta,c=0,sequences=0,longest=0,allLengths=[]):
-        for line in "".join(file(fasta).readlines()).split(">")[1:]:
+        for line in "".join(open(fasta).readlines()).split(">")[1:]:
             line=line.split("\n")
             currentLength=len("".join(line[1:]));c+=currentLength
             allLengths.append(currentLength)
@@ -315,8 +324,8 @@ def statistics():
         for i in list(set(Lenghts)):finalListLength+=[i]*Lenghts.count(i)*i
         finalListLength.sort()
 
-        if (len(finalListLength)%2)==0:median=(finalListLength[int(len(finalListLength)/2)-1]+finalListLength[int(len(finalListLength)/2)])/2
-        else:median=finalListLength[len(finalListLength)/2]
+        if (len(finalListLength)%2)==0:median=(finalListLength[int(len(finalListLength)/2)-1]+finalListLength[int(len(finalListLength)/2)])//2
+        else:median=finalListLength[len(finalListLength)//2]
         return median
         
     #assembly length
@@ -374,7 +383,7 @@ def writeOutput(finalScaffold):
     info+="\nScaffolding statistics:\n\t\t\t\t\tAssembly\tScaffold\n"
     info+="Total length\t"+str(statistic[0])+"\t"+str(statistic[1])+"\n"
     info+="Number of sequences\t"+str(statistic[2])+"\t"+str(statistic[3])+"\n"
-    info+="Average length\t"+str(round(statistic[0]/statistic[2],2))+"\t"+str(round(statistic[1]/statistic[3],2))+"\n"
+    info+="Average length\t"+py2_str(py2_round(float(statistic[0]//statistic[2]),2))+"\t"+py2_str(py2_round(float(statistic[1]//statistic[3]),2))+"\n"
     info+="Longest contig\t"+str(statistic[4])+"\t"+str(statistic[5])+"\n"
     info+="N50\t"+str(statistic[6])+"\t"+str(statistic[7])+"\n"
     info+="Non-overlapping contig pairs\t"+str("-")+"\t"+str(len(parameters["gaps"]))+"\n"
@@ -382,7 +391,7 @@ def writeOutput(finalScaffold):
     if len(parameters["gaps"])>0:
         info+="Longest gap\t"+str("-")+"\t"+str(max(parameters["gaps"]))+"\n"
         info+="Shortest gap\t"+str("-")+"\t"+str(min(parameters["gaps"]))+"\n"
-        info+="Average gap size\t"+str("-")+"\t"+str(round(float(sum(parameters["gaps"]))/len(parameters["gaps"]),2))+"\n"
+        info+="Average gap size\t"+str("-")+"\t"+py2_str(py2_round(float(sum(parameters["gaps"]))/len(parameters["gaps"]),2))+"\n"
     else:
         info+="Longest gap\t"+str("-")+"\t0\n"
         info+="Shortest gap\t"+str("-")+"\t0\n"
@@ -552,14 +561,10 @@ def run():
         parameters["-b"]=int(parameters["-b"])
         
         #Run Nucmer // Creates the folder to the aligments and overlaps
-        # Python 2: can't use the command runner, so check each exit status here and exit 1 on
-        # failure, which the caller's runner then reports (#42, ADR-0004 decision 7).
-        if os.system(installationDirectory+"src/conda2/bin/nucmer"+" "+parameters["-r"]+" "+parameters["-q"]) != 0:
-            sys.stderr.write("scaffold_builder: nucmer failed\n")
-            sys.exit(1)
-        if os.system(installationDirectory+"src/conda2/bin/show-coords"+" out.delta >"+parameters["-p"]+".coords") != 0:
-            sys.stderr.write("scaffold_builder: show-coords failed\n")
-            sys.exit(1)
+        # Through the command runner (#17): a failing tool raises, so this script exits 1.
+        runner = ToolRunner(installationDirectory)
+        runner.run("nucmer", parameters["-r"], parameters["-q"])
+        runner.run("show-coords", "out.delta", stdout=parameters["-p"]+".coords")
         os.remove("out.delta")
         if not os.path.isdir(parameters["-p"]+"_overlap_alignment"):
             os.mkdir(parameters["-p"]+"_overlap_alignment")

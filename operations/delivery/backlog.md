@@ -25,6 +25,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#33](https://github.com/RichStanton/GRACy/issues/33) | BUG-8: `varscan` silently no-ops without system `java` on PATH — SNP calling/consensus (`ready-for-human`) | — | ✅ closed (PR #36) |
 | [#37](https://github.com/RichStanton/GRACy/issues/37) | BUG-9: `mergeQualFilteredMates.py` writes reads in random set order → assembly not reproducible | — | ✅ closed (PR #38) |
 | [#52](https://github.com/RichStanton/GRACy/issues/52) | BUG-10: prinseq exits 0 on bad input; truncated FASTQ silently loses reads | — | open |
+| [#54](https://github.com/RichStanton/GRACy/issues/54) | Harden: `tabix -f` so a stale index can't make consensus skip variants (edge case; no observed impact) | — | ✅ closed (PR #55) |
 
 ## Improvement plan — mechanical (`ready-for-agent`)
 
@@ -51,15 +52,16 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 
 | # | Title | Blocked by | State |
 |---|---|---|---|
-| [#42](https://github.com/RichStanton/GRACy/issues/42) | Migrate assembly stage 3 (scaffolding) — `ready-for-agent` | #12 | open |
-| [#43](https://github.com/RichStanton/GRACy/issues/43) | Migrate assembly stage 4 (first consensus) — `ready-for-agent` | #12 | open |
-| [#44](https://github.com/RichStanton/GRACy/issues/44) | Migrate assembly stage 5 (refine assembly) — `ready-for-agent` | #12 | open |
+| [#42](https://github.com/RichStanton/GRACy/issues/42) | Migrate assembly stage 3 (scaffolding) — `ready-for-agent` | #12 | ✅ closed (PR #53) |
+| [#43](https://github.com/RichStanton/GRACy/issues/43) | Migrate assembly stage 4 (first consensus) — `ready-for-agent` | #12 | ✅ closed (PR #56) |
+| [#44](https://github.com/RichStanton/GRACy/issues/44) | Migrate assembly stage 5 (refine assembly) — `ready-for-agent` | #12 | ✅ closed (PR #57) |
 | [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | open |
 | [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering — `ready-for-human` (verification approach needed; delete dead `readsQualityCheck.py`) | #12 | open |
 | [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping — `ready-for-human` (verification approach needed) | #12 | open |
 | [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #12 | open |
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #12 | open |
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #12 | open |
+| [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
 
 ## Status
 
@@ -164,3 +166,12 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     `batch.py`; assembly stages 1–2 and their helpers migrated; per-sample failover with `FAILED` marker
     and `batch_summary.txt`; harness `--with-failing-genome`. Golden and failover runs both pass;
     76 tests. Found **#52** (prinseq exits 0 on bad input). Next: #42 (stage 3).
+- **2026-11-29** — **assembly stages 3–5 migrated** to the command runner and merged: #42 ([PR #53](https://github.com/RichStanton/GRACy/pull/53)),
+  #43 ([PR #56](https://github.com/RichStanton/GRACy/pull/56)), #44 ([PR #57](https://github.com/RichStanton/GRACy/pull/57)).
+  Fixed along the way: `scaffold_builder.py` hid every error behind a bare `except:` (exit 0);
+  `gapPrediction.py` mixed samtools warnings into BAM/coverage files. **#54** (`tabix -f`) merged
+  as hardening ([PR #55](https://github.com/RichStanton/GRACy/pull/55)); its first, overstated impact claim was corrected on the issue.
+  **Second golden** added: `--variant-reads` + `tests/expected/smoke_assembly_var.fingerprint`
+  (merlinVar, ~3,900 SNPs vs Merlin; the only run that exercises variant calling/consensus).
+  Filed **#58** (coverage-gap dataset: stage 5 gap-joining has no end-to-end coverage).
+  `master` @ `e3b1aa1`; 93 tests. Next: **#45** (stage 6, ~84 calls).

@@ -1,5 +1,6 @@
 import sys
 import os
+import shutil
 from Bio import SeqIO
 import biomodule as bm
 
@@ -11,8 +12,8 @@ def fuseSequences2(s1, s2):
 	toFuse = open("s2.fasta", "w")
 	toFuse.write(">s2\n"+s2+"\n")
 	toFuse.close()
-	os.system(installationDirectory+"src/conda/bin/makeblastdb -dbtype nucl -in s1.fasta  >/dev/null 2>&1")
-	os.system(installationDirectory+"src/conda/bin/blastn -query s2.fasta -db s1.fasta -outfmt 6 -dust no -soft_masking false -task blastn -out outputBlast.txt  >/dev/null 2>&1")
+	runner.run("makeblastdb", "-dbtype", "nucl", "-in", "s1.fasta")
+	runner.run("blastn", "-query", "s2.fasta", "-db", "s1.fasta", "-outfmt", "6", "-dust", "no", "-soft_masking", "false", "-task", "blastn", "-out", "outputBlast.txt")
 	blastFile = open("outputBlast.txt")
 
 	downstreamAlignment = []
@@ -39,8 +40,14 @@ def fuseSequences2(s1, s2):
 genomeToComplete = sys.argv[2]
 installationDirectory =  sys.argv[1]
 
+# Copied into 6_createConsensus/ and run from there: find the command runner through the
+# installation directory (#45, ADR-0004). A failing tool now stops this script with exit 1.
+sys.path.insert(0, installationDirectory + "src/scripts/utils")
+from toolrunner import ToolRunner  # noqa: E402
+runner = ToolRunner(installationDirectory)
+
 #attempt reconstruction 5' end
-os.system(installationDirectory+"src/conda/bin/lastz "+genomeToComplete+" "+installationDirectory+"/data/merlinReference/sequence_trl.fasta --format=general > outputLastz")
+runner.run("lastz", genomeToComplete, installationDirectory+"/data/merlinReference/sequence_trl.fasta", "--format=general", stdout="outputLastz")
 
 #get coordinates of best lastz alignment
 infile = open("outputLastz")
@@ -61,12 +68,14 @@ while True:
 
 
 #cutting the best alignment sequence from the genome to complete
-os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py "+genomeToComplete+" finalScaffold "+str(bestPos1)+" "+str(bestPos2)+" r")
-os.system("cp "+installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py .")
-os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py "+genomeToComplete+" finalScaffold 1 2000 f")
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", genomeToComplete, "finalScaffold", str(bestPos1), str(bestPos2), "r")
+shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py", ".")
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", genomeToComplete, "finalScaffold", "1", "2000", "f")
 
 
-os.system(installationDirectory+"/src/conda/bin/python joinScaffolds_careful.py join ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq finalScaffold_1_2000_f.txt r finalScaffold_"+str(bestPos1)+"_"+str(bestPos2)+"_r.txt r "+installationDirectory+"  8")
+# End reconstruction is best-effort: a crash is logged (stderr -> tools.log) and the
+# 'not reconstructed' branch below runs, as before (#45).
+runner.run_best_effort(sys.stderr, "end reconstruction (joinScaffolds_careful.py)", "python3", "joinScaffolds_careful.py", "join", "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", "finalScaffold_1_2000_f.txt", "r", "finalScaffold_"+str(bestPos1)+"_"+str(bestPos2)+"_r.txt", "r", installationDirectory, "8")
 for seq_record in SeqIO.parse(genomeToComplete, "fasta"):
 	genomeToCompleteSeq = str(seq_record.seq)
 if os.path.isfile("joined_finalScaffold_1_2000_f.txt_finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt") == True:
@@ -98,7 +107,7 @@ else:
 
 
 #attempt reconstruction of 3'end
-os.system(installationDirectory+"src/conda/bin/lastz newGenome1.fasta "+installationDirectory+"data/merlinReference/sequence_irs.fasta --format=general > outputLastz")
+runner.run("lastz", "newGenome1.fasta", installationDirectory+"data/merlinReference/sequence_irs.fasta", "--format=general", stdout="outputLastz")
 
 #get coordinates of best lastz alignment
 infile = open("outputLastz")
@@ -119,13 +128,15 @@ while True:
 
 
 #cutting the best alignment sequence from the genome to complete
-os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py newGenome1.fasta finalScaffold "+bestPos1+" "+bestPos2+" r")
-os.system("cp "+installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py .")
-os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py newGenome1.fasta finalScaffold "+str(len(genomeToCompleteSeq)-2000) +" "+ str(len(genomeToCompleteSeq)) + " f")
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newGenome1.fasta", "finalScaffold", bestPos1, bestPos2, "r")
+shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py", ".")
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newGenome1.fasta", "finalScaffold", str(len(genomeToCompleteSeq)-2000), str(len(genomeToCompleteSeq)), "f")
 
 for seq_record in SeqIO.parse("newGenome1.fasta", "fasta"):
 	genomeToCompleteSeq = str(seq_record.seq)
-os.system(installationDirectory+"/src/conda/bin/python  joinScaffolds_careful.py join ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq finalScaffold_"+str(len(genomeToCompleteSeq)-2000) + "_" + str(len(genomeToCompleteSeq))+"_f.txt f finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt f  "+installationDirectory+ " 8")
+# End reconstruction is best-effort: a crash is logged (stderr -> tools.log) and the
+# 'not reconstructed' branch below runs, as before (#45).
+runner.run_best_effort(sys.stderr, "end reconstruction (joinScaffolds_careful.py)", "python3", "joinScaffolds_careful.py", "join", "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", "finalScaffold_"+str(len(genomeToCompleteSeq)-2000)+"_"+str(len(genomeToCompleteSeq))+"_f.txt", "f", "finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt", "f", installationDirectory, "8")
 if os.path.isfile("joined_finalScaffold_"+str(len(genomeToCompleteSeq)-2000) + "_" + str(len(genomeToCompleteSeq))+"_f.txt_finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt") == True:
 	print("3' end successfully reconstructed!")
 	

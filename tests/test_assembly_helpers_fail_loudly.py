@@ -207,5 +207,25 @@ class TestStage5Helpers(HelperTestCase):
         self.assertEqual(len(starts), 2, starts)
 
 
+class TestStage6Helpers(HelperTestCase):
+    """#45: final-consensus helpers."""
+
+    def test_complete_genome2_stops_when_lastz_fails(self):
+        self.tool("conda", "lastz", 'echo "lastz: bad target" >&2; exit 1')
+        # the pipeline copies biomodule.py into the stage folder before running this helper
+        shutil.copy(os.path.join(REPO, "src", "scripts", "utils", "biomodule.py"), self.work)
+        self.write("finalScaffold.fasta", ">finalScaffold\n" + "ACGT" * 2000 + "\n")
+        # ...and runs its own copy from there (python3 completeGenome2.py ...), so do the same
+        shutil.copy(os.path.join(UTILS, "completeGenome2.py"), self.work)
+        proc = subprocess.run([sys.executable, "completeGenome2.py", self.inst + "/", "finalScaffold.fasta", "0"],
+                              cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              universal_newlines=True)
+        self.assertNotEqual(proc.returncode, 0, "lastz failed but the helper reported success")
+        self.assertIn("lastz", proc.stderr)
+        # Its next step copies joinScaffolds_careful.py here: it must not get that far.
+        self.assertFalse(os.path.exists(os.path.join(self.work, "joinScaffolds_careful.py")),
+                         "carried on past the failed lastz")
+
+
 if __name__ == "__main__":
     unittest.main()

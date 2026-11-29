@@ -946,12 +946,12 @@ class Ui_Form(object):
 				
 				
 				
-				os.system("mkdir 6_createConsensus")
-				os.system("cp 5_refineAssembly/finalScaffold.fasta ./6_createConsensus")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py ./6_createConsensus")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/revComp.py ./6_createConsensus/")
-				os.system("cp "+installationDirectory+"src/scripts/assembly/utils/completeGenome2.py ./6_createConsensus/")
-				os.system("cp "+installationDirectory+"src/scripts/utils/biomodule.py ./6_createConsensus/")
+				os.makedirs("6_createConsensus", exist_ok=True)
+				shutil.copy("5_refineAssembly/finalScaffold.fasta", "./6_createConsensus")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "./6_createConsensus")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/revComp.py", "./6_createConsensus/")
+				shutil.copy(installationDirectory+"src/scripts/assembly/utils/completeGenome2.py", "./6_createConsensus/")
+				shutil.copy(installationDirectory+"src/scripts/utils/biomodule.py", "./6_createConsensus/")
 				#os.system("cp "+installationDirectory+"src/scripts/utils/biomodule.py ./6_createConsensus/")
 
 
@@ -961,32 +961,39 @@ class Ui_Form(object):
 			#		os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq")
 
 				#Attempts five and three prime ends reconstruction
-				os.system(installationDirectory+"src/conda/bin/python completeGenome2.py "+installationDirectory+"  finalScaffold.fasta 0")
+				runner.run("python3", "completeGenome2.py", installationDirectory, "finalScaffold.fasta", "0")
 				if os.path.isfile("newGenome2.fasta") == True:
 					for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 						newGenome2seq = str(seq_record.seq)
 						break
 					
 					if "N" in newGenome2seq:
-						os.system("head -40000 ../1_cleanReads/qualityFiltered_1.fq >subsample_1.fastq")
-						os.system("head -40000 ../1_cleanReads/qualityFiltered_2.fq >subsample_2.fastq")
+						# Was `head -40000 reads > subsample` (the first 10,000 reads of each mate).
+						for mateReads, subsample in (("../1_cleanReads/qualityFiltered_1.fq", "subsample_1.fastq"), ("../1_cleanReads/qualityFiltered_2.fq", "subsample_2.fastq")):
+							with open(mateReads) as fullReads, open(subsample, "w") as subReads:
+								for lineNumber, readLine in enumerate(fullReads):
+									if lineNumber >= 40000:
+										break
+									subReads.write(readLine)
 						self.bowtiePE("newGenome2.fasta","subsample_1.fastq","subsample_2.fastq",self.numThreadsCombo.currentText(),runner)
-						os.system(installationDirectory+"src/conda/bin/picard CollectInsertSizeMetrics I=test_sorted.bam  O=insert_size_metrics.txt H=insert_size_histogram.pdf M=0.5")
-						os.system("head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1 >insert.size")
-						isize = open("insert.size")
-						insertSize = isize.readline().rstrip()
-						isize.close()
+						runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
+						# Was `head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1`: column 6 of line 8.
+						with open("insert_size_metrics.txt") as metrics:
+							metricLines = metrics.read().split("\n")
+						insertSize = metricLines[7].split("\t")[5].rstrip() if len(metricLines) > 7 and len(metricLines[7].split("\t")) > 5 else ""
+						if insertSize == "":
+							raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
 						print(insertSize)
 						gfFile = open("gapfillerlib.txt","w")
 						gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
 						gfFile.close()
-						os.system(installationDirectory+"src/conda/bin/perl "+installationDirectory+"src/scripts/assembly/utils/GapFiller -q "+installationDirectory+" -l gapfillerlib.txt -s newGenome2.fasta -T "+self.numThreadsCombo.currentText())
-						os.system("cp ./standard_output/standard_output.gapfilled.final.fa newGenome2.fasta")
+						runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-q", installationDirectory, "-l", "gapfillerlib.txt", "-s", "newGenome2.fasta", "-T", self.numThreadsCombo.currentText())
+						shutil.copy("./standard_output/standard_output.gapfilled.final.fa", "newGenome2.fasta")
 						for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 							newGenome2seq = str(seq_record.seq)
 							break
 					
-					os.system("mv finalScaffold.fasta finalScaffold_noEnds.fasta")
+					shutil.move("finalScaffold.fasta", "finalScaffold_noEnds.fasta")
 					fs = open("finalScaffold.fasta","w")
 					fs.write(">finalScaffold\n"+newGenome2seq)
 					fs.close()
@@ -1002,7 +1009,7 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/python extractSeqByRange.py finalScaffold.fasta finalScaffold 1 15001 f")
+				runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", "1", "15001", "f")
 				
 				self.logArea.append("*  *  Aligning reads to the assembly")
 				self.logArea.repaint()
@@ -1019,7 +1026,7 @@ class Ui_Form(object):
 				
 				
 
-				os.system(installationDirectory+"src/conda/bin/samtools view -bF 4 test_sorted.bam >mapped.bam 2>/dev/null")
+				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
 
 				
 				self.logArea.append("*  *  Adding group names")
@@ -1029,42 +1036,44 @@ class Ui_Form(object):
 				
 
 
-				os.system(installationDirectory+"src/conda/bin/picard AddOrReplaceReadGroups I=mapped.bam O=rg_added_sorted.bam SO=coordinate RGID=id RGLB=library RGPL=Ilumina RGPU=machine RGSM=Consensus")# >/dev/null 2>&1")
+				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
 				
 				self.logArea.append("*  *  Deduplicating")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard MarkDuplicates I=rg_added_sorted.bam O=dedupped.bam  CREATE_INDEX=true VALIDATION_STRINGENCY=SILENT M=output.metrics >/dev/null 2>&1")
+				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
 				
 				self.logArea.append("*  *  Calling polymorphisms")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard CreateSequenceDictionary R=finalScaffold_1_15001_f.txt >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools faidx finalScaffold_1_15001_f.txt")
+				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
+				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_1_15001_f.txt")
+				runner.run("samtools", "faidx", "finalScaffold_1_15001_f.txt")
 				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_1_15001_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
 				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_1_15001_f.txt -o output.vcf dedupped.bam")
 				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_1_15001_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools mpileup -f finalScaffold_1_15001_f.txt dedupped.bam > pileup.txt")
-				os.system(installationDirectory+"src/conda/bin/varscan mpileup2cns pileup.txt --variants --output-vcf 1 --strand-filter 0 > output.vcf")
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/varscanFilter.py -i output.vcf -o output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/perl "+installationDirectory+"src/scripts/assembly/utils/vcf-sort output_filtered.vcf >temp.vcf ; mv temp.vcf output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/bgzip -c output_filtered.vcf > output_filtered.vcf.gz 2>/dev/null")
-				os.system(installationDirectory+"src/conda/bin/tabix -f output_filtered.vcf.gz >/dev/null 2>&1")
+				runner.run("samtools", "mpileup", "-f", "finalScaffold_1_15001_f.txt", "dedupped.bam", stdout="pileup.txt")
+				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
+				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
+				shutil.move("temp.vcf", "output_filtered.vcf")
+				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
+				runner.run("tabix", "-f", "output_filtered.vcf.gz")
 				
 				self.logArea.append("*  *  Creating consensus")
 				self.logArea.repaint()
 				
 				
 				
-				os.system("cat finalScaffold_1_15001_f.txt | "+installationDirectory+"src/conda2/bin/bcftools consensus output_filtered.vcf.gz > finalScaffold_1_15001_f.txt_con.fasta 2>/dev/null")
-				os.system("mv output.vcf output_firstPortion.vcf")
-				os.system("mv output_filtered.vcf  output_firstPortion_filtered.vcf")
-				os.system("rm -f test*")
-				os.system("rm -f *.dict")
+				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_1_15001_f.txt", stdout="finalScaffold_1_15001_f.txt_con.fasta")
+				shutil.move("output.vcf", "output_firstPortion.vcf")
+				shutil.move("output_filtered.vcf", "output_firstPortion_filtered.vcf")
+				remove_files("test*")
+				remove_files("*.dict")
 
 
 				
@@ -1073,7 +1082,7 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/python extractSeqByRange.py finalScaffold.fasta finalScaffold 15001 "+str(assemblyLength -10000 )+" f")
+				runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", "15001", str(assemblyLength -10000 ), "f")
 				
 				self.logArea.append("*  *  Aligning reads to the assembly")
 				self.logArea.repaint()
@@ -1088,37 +1097,39 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/samtools view -bF 4 test_sorted.bam >mapped.bam 2>/dev/null")
+				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
 				
 				self.logArea.append("*  *  Adding group names")
 				self.logArea.repaint()
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard AddOrReplaceReadGroups I=mapped.bam O=rg_added_sorted.bam SO=coordinate RGID=id RGLB=library RGPL=Ilumina RGPU=machine RGSM=Consensus >/dev/null 2>&1")
+				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
 				
 				self.logArea.append("*  *  Deduplicating")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard MarkDuplicates I=rg_added_sorted.bam O=dedupped.bam  CREATE_INDEX=true VALIDATION_STRINGENCY=SILENT M=output.metrics >/dev/null 2>&1")
+				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
 				
 				self.logArea.append("*  *  Calling polymorphisms")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard CreateSequenceDictionary R=finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools faidx finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
+				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
+				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
+				runner.run("samtools", "faidx", "finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
 				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
 				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt -o output.vcf dedupped.bam")
 				#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/getMajorAllele.py output.vcf output_filtered.vcf >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools mpileup -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt dedupped.bam > pileup.txt")
-				os.system(installationDirectory+"src/conda/bin/varscan mpileup2cns pileup.txt --variants --output-vcf 1 --strand-filter 0 > output.vcf")
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/varscanFilter.py -i output.vcf -o output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/perl "+installationDirectory+"src/scripts/assembly/utils/vcf-sort output_filtered.vcf >temp.vcf ; mv temp.vcf output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/bgzip -c output_filtered.vcf > output_filtered.vcf.gz 2>/dev/null")
-				os.system(installationDirectory+"src/conda/bin/tabix -f output_filtered.vcf.gz >/dev/null 2>&1")
+				runner.run("samtools", "mpileup", "-f", "finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt", "dedupped.bam", stdout="pileup.txt")
+				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
+				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
+				shutil.move("temp.vcf", "output_filtered.vcf")
+				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
+				runner.run("tabix", "-f", "output_filtered.vcf.gz")
 				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
 				#os.system(installationDirectory+"resources/bgzip -c output.vcf_filtered.vcf > output.vcf_filtered.vcf.gz 2>/dev/null")
 				#os.system(installationDirectory+"resources/tabix output.vcf_filtered.vcf.gz >/dev/null 2>&1")
@@ -1128,11 +1139,11 @@ class Ui_Form(object):
 				
 				
 				
-				os.system("cat finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt | "+installationDirectory+"src/conda2/bin/bcftools consensus output_filtered.vcf.gz > finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt_con.fasta 2>/dev/null")
-				os.system("mv output.vcf output_secondPortion.vcf")
-				os.system("mv output_filtered.vcf  output_filtered_secondPortion.vcf")
-				os.system("rm -f test*")
-				os.system("rm -f *.dict")
+				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt", stdout="finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt_con.fasta")
+				shutil.move("output.vcf", "output_secondPortion.vcf")
+				shutil.move("output_filtered.vcf", "output_filtered_secondPortion.vcf")
+				remove_files("test*")
+				remove_files("*.dict")
 
 
 
@@ -1142,7 +1153,7 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/python extractSeqByRange.py finalScaffold.fasta finalScaffold "+str(assemblyLength - 10000 )+" 2000000 f")
+				runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", str(assemblyLength - 10000 ), "2000000", "f")
 				
 				self.logArea.append("*  *  Aligning reads to the assembly")
 				self.logArea.repaint()
@@ -1156,38 +1167,40 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/samtools view -bF 4 test_sorted.bam >mapped.bam 2>/dev/null")
+				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
 				
 				self.logArea.append("*  *  Adding group names")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard AddOrReplaceReadGroups I=mapped.bam O=rg_added_sorted.bam SO=coordinate RGID=id RGLB=library RGPL=Ilumina RGPU=machine RGSM=Consensus >/dev/null 2>&1")
+				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
 				
 				self.logArea.append("*  *  Deduplicating")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard MarkDuplicates I=rg_added_sorted.bam O=dedupped.bam  CREATE_INDEX=true VALIDATION_STRINGENCY=SILENT M=output.metrics >/dev/null 2>&1")
+				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
 				
 				self.logArea.append("*  *  Calling polymorphisms")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard CreateSequenceDictionary R=finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools faidx finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt")
+				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
+				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt")
+				runner.run("samtools", "faidx", "finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt")
 				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
 				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt -o output.vcf dedupped.bam")
 				#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/getMajorAllele.py output.vcf output_filtered.vcf >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools mpileup -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt dedupped.bam > pileup.txt")
-				os.system(installationDirectory+"src/conda/bin/varscan mpileup2cns pileup.txt --variants --output-vcf 1 --strand-filter 0 > output.vcf")
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/varscanFilter.py -i output.vcf -o output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/perl "+installationDirectory+"src/scripts/assembly/utils/vcf-sort output_filtered.vcf >temp.vcf ; mv temp.vcf output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/bgzip -c output_filtered.vcf > output_filtered.vcf.gz 2>/dev/null")
-				os.system(installationDirectory+"src/conda/bin/tabix -f output_filtered.vcf.gz >/dev/null 2>&1")
+				runner.run("samtools", "mpileup", "-f", "finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt", "dedupped.bam", stdout="pileup.txt")
+				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
+				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
+				shutil.move("temp.vcf", "output_filtered.vcf")
+				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
+				runner.run("tabix", "-f", "output_filtered.vcf.gz")
 				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
 				#os.system(installationDirectory+"resources/filterVCF.py output.vcf >/dev/null 2>&1")
 				#os.system(installationDirectory+"resources/bgzip -c output.vcf_filtered.vcf > output.vcf_filtered.vcf.gz 2>/dev/null")
@@ -1198,11 +1211,11 @@ class Ui_Form(object):
 				
 				
 				
-				os.system("cat finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt | "+installationDirectory+"src/conda2/bin/bcftools consensus output_filtered.vcf.gz > finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt_con.fasta 2>/dev/null")
-				os.system("mv output.vcf output_thirdPortion.vcf")
-				os.system("mv output_filtered.vcf  output_filtered_thirdPortion.vcf")
-				os.system("rm -f test*")
-				os.system("rm -f *.dict")
+				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt", stdout="finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt_con.fasta")
+				shutil.move("output.vcf", "output_thirdPortion.vcf")
+				shutil.move("output_filtered.vcf", "output_filtered_thirdPortion.vcf")
+				remove_files("test*")
+				remove_files("*.dict")
 
 
 
@@ -1242,47 +1255,49 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/samtools view -bF 4 test_sorted.bam >mapped.bam 2>/dev/null")
+				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
 				
 				self.logArea.append("*  *  Adding group names")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard AddOrReplaceReadGroups I=mapped.bam O=rg_added_sorted.bam SO=coordinate RGID=id RGLB=library RGPL=Ilumina RGPU=machine RGSM=Consensus >/dev/null 2>&1")
+				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
 				
 				self.logArea.append("*  *  Deduplicating")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard MarkDuplicates I=rg_added_sorted.bam O=dedupped.bam  CREATE_INDEX=true VALIDATION_STRINGENCY=SILENT M=output.metrics >/dev/null 2>&1")
+				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
 				
 				self.logArea.append("*  *  Calling polymorphisms")
 				self.logArea.repaint()
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/picard CreateSequenceDictionary R="+projectName+"_genome.fasta >/dev/null 2>&1")
-				os.system(installationDirectory+"src/conda/bin/samtools faidx "+projectName+"_genome.fasta")
-				os.system(installationDirectory+"src/conda/bin/samtools view -b -h -F 1024 dedupped.bam > dedupped_nodup.bam")
-				os.system(installationDirectory+"src/conda/bin/bam2fastq -o deduppedReads#.fastq --aligned --no-unaligned --force dedupped_nodup.bam")
-				os.system(installationDirectory+"src/conda/bin/samtools mpileup -f "+projectName+"_genome.fasta dedupped.bam > pileup.txt")
-				os.system(installationDirectory+"src/conda/bin/varscan mpileup2cns pileup.txt --variants --output-vcf 1 --strand-filter 0 > output.vcf")
-				os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/varscanFilter.py -i output.vcf -o output_filtered.vcf -1 deduppedReads_1.fastq -g 1 -2 deduppedReads_2.fastq -r "+projectName+"_genome.fasta -p "+installationDirectory )
-				os.system(installationDirectory+"src/conda/bin/perl "+installationDirectory+"src/scripts/assembly/utils/vcf-sort output_filtered.vcf >temp.vcf ; mv temp.vcf output_filtered.vcf")
-				os.system(installationDirectory+"src/conda/bin/bgzip -c output_filtered.vcf > output_filtered.vcf.gz 2>/dev/null")
-				os.system(installationDirectory+"src/conda/bin/tabix -f output_filtered.vcf.gz >/dev/null 2>&1")
+				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
+				runner.run("picard", "CreateSequenceDictionary", "R="+projectName+"_genome.fasta")
+				runner.run("samtools", "faidx", projectName+"_genome.fasta")
+				runner.run("samtools", "view", "-b", "-h", "-F", "1024", "dedupped.bam", stdout="dedupped_nodup.bam")
+				runner.run("bam2fastq", "-o", "deduppedReads#.fastq", "--aligned", "--no-unaligned", "--force", "dedupped_nodup.bam")
+				runner.run("samtools", "mpileup", "-f", projectName+"_genome.fasta", "dedupped.bam", stdout="pileup.txt")
+				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
+				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf", "-1", "deduppedReads_1.fastq", "-g", "1", "-2", "deduppedReads_2.fastq", "-r", projectName+"_genome.fasta", "-p", installationDirectory)
+				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
+				shutil.move("temp.vcf", "output_filtered.vcf")
+				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
+				runner.run("tabix", "-f", "output_filtered.vcf.gz")
 				self.logArea.append("*  *  Creating consensus")
 				self.logArea.repaint()
 				
 				
 				
-				os.system("cat "+projectName+"_genome.fasta | "+installationDirectory+"src/conda2/bin/bcftools consensus output_filtered.vcf.gz > "+projectName+"_genome.fasta_con.fasta 2>/dev/null")
-				os.system("mv output.vcf completeGenome.vcf")
-				os.system("mv output_filtered.vcf  completeGenome_filtered.vcf")
-				os.system("rm -f test*")
-				os.system("rm -f *.dict")
+				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin=projectName+"_genome.fasta", stdout=projectName+"_genome.fasta_con.fasta")
+				shutil.move("output.vcf", "completeGenome.vcf")
+				shutil.move("output_filtered.vcf", "completeGenome_filtered.vcf")
+				remove_files("test*")
+				remove_files("*.dict")
 
 
 
@@ -1292,7 +1307,7 @@ class Ui_Form(object):
 				self.logArea.repaint()
 				
 				
-				os.system("cp "+projectName+"_genome.fasta_con.fasta "+workingDirectory+"/"+projectName+"_genome.fasta")
+				shutil.copy(projectName+"_genome.fasta_con.fasta", workingDirectory+"/"+projectName+"_genome.fasta")
 				now = datetime.datetime.now()
 				logFile.write("Second consensus calling ended at "+now.strftime("%H:%M")+"\n\n")
 				os.chdir("../")
@@ -1300,7 +1315,7 @@ class Ui_Form(object):
 				if os.path.isfile("./6_createConsensus/"+projectName+"_genome.fasta")==False:
 					print("You chose not to run the consensus call step but "+projectName+"_genome.fasta  file is not there. Now exiting......")
 					logFile.write("You chose not to run the consensus call step but "+projectName+"_genome.fasta  file is not there. Now exiting......")
-					exit()
+					raise FileNotFoundError("final consensus is off but ./6_createConsensus/"+projectName+"_genome.fasta is not there")
 
 			
 			self.logArea.append("\n\nAll processes completed on sample "+projectName+"!!\n")

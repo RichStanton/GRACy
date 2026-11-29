@@ -49,7 +49,11 @@ golden fingerprint:
 
 ```bash
 bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint
+bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smoke_assembly_var.fingerprint
 ```
+
+The second (merlinVar: Merlin + 4,000 SNPs) is the only run that exercises variant calling and
+consensus; run both for any change to the assembly pipeline.
 
 ## Autonomous (AFK) execution
 

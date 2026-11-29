@@ -183,5 +183,29 @@ class TestStage4Helpers(HelperTestCase):
         self.assertIn("jellyfish", proc.stderr)
 
 
+class TestStage5Helpers(HelperTestCase):
+    """#44: refine-assembly helpers."""
+
+    def test_mask_low_coverage_sorts_ranges_numerically(self):
+        # Replaces `sort -k1n,1n Nranges.txt`. A coverage gap (missing pileup rows) at ~9000 is
+        # found after a low-coverage run at ~10500, so the ranges start out of order, and 9000
+        # vs 10500 sorts differently as numbers and as text.
+        length = 15000
+        self.write("ref.fasta", ">finalScaffold\n" + "A" * length + "\n")
+        rows = []
+        for pos in range(1, length + 1):
+            if 9000 <= pos <= 9200:
+                continue                                   # no reads at all
+            depth = 1 if 10500 <= pos <= 10600 else 10     # low coverage
+            rows.append("finalScaffold\t%d\tA\t%d\t%s\t%s" % (pos, depth, "." * depth, "I" * depth))
+        self.write("pileup.txt", "\n".join(rows) + "\n")
+        proc = self.helper("maskLowCoverage.py", "ref.fasta", "pileup.txt")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        with open(os.path.join(self.work, "Nranges.txt")) as fh:
+            starts = [int(l.split("\t")[0]) for l in fh.read().splitlines()]
+        self.assertEqual(starts, sorted(starts))
+        self.assertEqual(len(starts), 2, starts)
+
+
 if __name__ == "__main__":
     unittest.main()

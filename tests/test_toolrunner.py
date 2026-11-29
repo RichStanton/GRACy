@@ -280,5 +280,49 @@ class TestRemoveAll(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(work)), ["keep.fasta"])
 
 
+class TestBestEffort(RunnerTestCase):
+    """Steps whose failure the pipeline already handles (e.g. per-range scaffold joining, #44)."""
+
+    def test_failure_is_logged_and_reported_not_raised(self):
+        self.inst.tool("conda", "joiner", 'echo "IndexError: list index out of range" >&2; exit 1')
+        note = os.path.join(self.work, "log.txt")
+        with open(note, "w") as fh:
+            ok = self.runner({"joiner": ("conda", "joiner")}).run_best_effort(
+                fh, "joining range 4000-4500", "joiner", "join", "a.fa")
+        self.assertFalse(ok)
+        with open(note) as fh:
+            text = fh.read()
+        self.assertIn("joining range 4000-4500 failed", text)
+        self.assertIn("joiner exited 1", text)
+
+    def test_success_returns_true(self):
+        self.inst.tool("conda", "joiner", "exit 0")
+        with open(os.path.join(self.work, "log.txt"), "w") as fh:
+            self.assertTrue(self.runner({"joiner": ("conda", "joiner")}).run_best_effort(
+                fh, "joining", "joiner"))
+
+    def test_unknown_tool_still_raises(self):
+        # a programming error is never "best effort"
+        with open(os.path.join(self.work, "log.txt"), "w") as fh:
+            with self.assertRaises(toolrunner.UnknownToolError):
+                self.runner({}).run_best_effort(fh, "joining", "nope")
+
+
+class TestConcatFiles(unittest.TestCase):
+    """`cat a b > c` replacement (#44): like cat, a missing input is reported and skipped."""
+
+    def test_concatenates_in_order_and_skips_missing_inputs(self):
+        work = tempfile.mkdtemp(prefix="cat_")
+        self.addCleanup(shutil.rmtree, work)
+        a, b, out = (os.path.join(work, n) for n in ("a.fa", "b.fa", "out.fa"))
+        with open(a, "w") as fh:
+            fh.write(">a\nAC\n")
+        with open(b, "w") as fh:
+            fh.write(">b\nGT\n")
+        toolrunner.concat_files(out, a, os.path.join(work, "missing.fa"), b)
+        with open(out) as fh:
+            self.assertEqual(fh.read(), ">a\nAC\n>b\nGT\n")
+
+
 if __name__ == "__main__":
     unittest.main()

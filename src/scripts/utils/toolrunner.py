@@ -124,6 +124,22 @@ class ToolRunner:
         """
         return self.run_pipeline([tool] + list(args), stdout=stdout, stdin=stdin)
 
+    def run_best_effort(self, note, what, tool, *args, stdout=None, stdin=None):
+        """Run a step the pipeline already copes with failing (it has its own fallback).
+
+        Returns True on success. On a ToolError, writes "<what> failed: <reason>" to `note`
+        (an open log file) and returns False instead of raising. Unknown tool names still raise.
+        """
+        try:
+            self.run(tool, *args, stdout=stdout, stdin=stdin)
+            return True
+        except ToolError as exc:
+            reason = ("%s exited %s" % (exc.tool, exc.returncode) if exc.returncode is not None
+                      else "%s not installed" % exc.tool)
+            note.write("\n%s failed: %s; continuing with the fallback\n%s\n" % (what, reason, exc.stderr_tail))
+            note.flush()
+            return False
+
     def run_pipeline(self, *stages, stdout=None, stdin=None):
         """Run `stages` connected by pipes, like `a | b | c`, without a shell.
 
@@ -218,3 +234,16 @@ def remove_all(*patterns):
                     os.remove(path)
                 except FileNotFoundError:
                     pass
+
+
+def concat_files(dest, *sources):
+    """Replacement for `cat SRC ... > DEST`. Like cat, a missing source is reported on stderr and
+    skipped, and the others are still written."""
+    import shutil
+    with open(dest, "wb") as out:
+        for src in sources:
+            try:
+                with open(src, "rb") as fh:
+                    shutil.copyfileobj(fh, out)
+            except FileNotFoundError:
+                sys.stderr.write("concat_files: %s: No such file or directory\n" % src)

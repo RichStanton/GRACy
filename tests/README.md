@@ -58,3 +58,9 @@ genome, re-approve: confirm the new genome and replace the fingerprint file in t
 inside their first record. It checks that the bad sample is marked `FAILED` at stage 1 with no
 genome, that the good sample still matches the golden, and that `batch_summary.txt` reports
 1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes.
+
+`--variant-reads` (#44) assembles `merlinVar_*` (Merlin + 4,000 SNPs) instead of `merlin_*`. The
+plain reads yield 0 variants, so only this run exercises variant calling and consensus (stages 4
+and 6). Its genome carries ~3,900 SNPs vs Merlin and is checked against
+`tests/expected/smoke_assembly_var.fingerprint`:
+`bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smoke_assembly_var.fingerprint`.

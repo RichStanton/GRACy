@@ -153,9 +153,9 @@ class TestStage3Helpers(HelperTestCase):
     def test_scaffold_builder_exits_nonzero_when_nucmer_fails(self):
         # scaffold_builder.py wrapped everything in a bare `except:` that turned every error into
         # exit 0 (#42). Since #17 it runs on Python 3 and through the command runner.
-        self.tool("conda2", "nucmer", 'echo "nucmer: bad reference" >&2; exit 1')
+        self.tool("condaLegacy", "nucmer", 'echo "nucmer: bad reference" >&2; exit 1')
         ran_after = os.path.join(self.work, "show_coords_ran")
-        self.tool("conda2", "show-coords", "touch %s" % ran_after)
+        self.tool("condaLegacy", "show-coords", "touch %s" % ran_after)
         q = self.write("q.fasta", ">c1\nACGTACGTAC\n")
         r = self.write("r.fasta", ">ref\nACGTACGTAC\n")
         proc = subprocess.run(

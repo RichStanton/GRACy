@@ -164,12 +164,12 @@ class PortReproducesPython2Outputs(unittest.TestCase):
                 data, name = gzip.decompress(data), name[:-3]
             open(os.path.join(work, "in", name), "wb").write(data)
         inst = os.path.join(work, "inst")
-        os.makedirs(os.path.join(inst, "src", "conda2", "bin"))
+        os.makedirs(os.path.join(inst, "src", "condaLegacy", "bin"))
         os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(inst, "src", "scripts"))
         tools = {"nucmer": "touch out.delta",
                  "show-coords": "cat %s" % os.path.join(src, "expected", "sb2.coords")}
         for name, body in tools.items():
-            path = os.path.join(inst, "src", "conda2", "bin", name)
+            path = os.path.join(inst, "src", "condaLegacy", "bin", name)
             open(path, "w").write("#!/bin/sh\n%s\n" % body)
             os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         run_dir = os.path.join(work, "py3")

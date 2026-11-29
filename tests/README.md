@@ -61,9 +61,13 @@ genome, that the good sample still matches the golden, and that `batch_summary.t
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
-(`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the Python 2 env,
-so it's only runnable until #17's second PR removes it; `test_scaffold_builder_py3.py` keeps the
+(`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the old Python 2 env
+(`src/conda2`), so it only runs on installs that still have it; `test_scaffold_builder_py3.py` keeps the
 same comparison in CI using outputs recorded from the Python 2 original.
+
+`tests/harness/compare_legacy_env.sh <merlinVar run dir>` (#17) runs each tool that moved from
+`src/conda2` to `src/condaLegacy` (bcftools consensus, lofreq call-parallel, nucmer/show-coords,
+ragout) from both envs on real inputs and requires identical output; it also needs `src/conda2`.
 
 `--variant-reads` (#44) assembles `merlinVar_*` (Merlin + 4,000 SNPs) instead of `merlin_*`. The
 plain reads yield 0 variants, so only this run exercises variant calling and consensus (stages 4

@@ -21,8 +21,8 @@
 set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 C="$R/src/conda/bin"
-C2="$R/src/conda2/bin"
-PY="$C/python"; PY2="$C2/python"; PERL="$C/perl"
+CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
+PY="$C/python"; PERL="$C/perl"
 seg=0; lib=0; missbin=0; wrap=0; ok=0
 
 run () {  # run <env> <name> <cmd...>   — <cmd> is exactly how to load the tool
@@ -76,12 +76,12 @@ run conda normalize     "$PY" "$C/normalize-by-median.py" --help
 run conda spades.py     "$PY" "$C/spades.py" --version              # wrapper only
 run conda spades-core   "$C"/../share/spades-*/bin/spades-core      # the binary that runs assembly
 
-echo "=== conda2 (Python-2 / Ragout env) ==="
-run conda2 bcftools     "$C2/bcftools" --version
-run conda2 lofreq       "$C2/lofreq" version
-run conda2 nucmer       "$C2/nucmer" --version
-run conda2 show-coords  "$C2/show-coords"
-run conda2 ragout       "$PY2" "$C2/ragout" --help
+echo "=== condaLegacy (Python 3.6; ex-conda2 tools, ADR-0005) ==="
+run legacy bcftools     "$CL/bcftools" --version
+run legacy lofreq       "$CL/lofreq" version
+run legacy nucmer       "$CL/nucmer" --version
+run legacy show-coords  "$CL/show-coords"
+run legacy ragout       "$CL/python" "$CL/ragout" --help
 
 echo
 echo "SUMMARY: ok=$ok  SEGFAULT=$seg  MISSING-LIB=$lib  MISSING-BIN=$missbin  BROKEN-WRAPPER=$wrap"

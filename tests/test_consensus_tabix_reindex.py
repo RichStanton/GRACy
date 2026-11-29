@@ -28,7 +28,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSEMBLY = os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")
 TABIX = os.path.join(REPO, "src", "conda", "bin", "tabix")
 BGZIP = os.path.join(REPO, "src", "conda", "bin", "bgzip")
-BCFTOOLS = os.path.join(REPO, "src", "conda2", "bin", "bcftools")
+BCFTOOLS = os.path.join(REPO, "src", "condaLegacy", "bin", "bcftools")
 
 VCF = ("##fileformat=VCFv4.2\n##contig=<ID={contig},length=20>\n"
        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n{contig}\t3\t.\tA\tG\t.\tPASS\t.\n")
@@ -52,7 +52,7 @@ class TabixCallsReindex(unittest.TestCase):
 
 
 @unittest.skipUnless(all(os.path.exists(p) for p in (TABIX, BGZIP, BCFTOOLS)),
-                     "bundled tabix/bgzip (src/conda) and bcftools (src/conda2) not installed")
+                     "bundled tabix/bgzip (src/conda) and bcftools (src/condaLegacy) not installed")
 class StaleIndexSkipsVariants(unittest.TestCase):
 
     def setUp(self):

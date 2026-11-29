@@ -92,3 +92,28 @@ helper programs by bare name.
   EOL) remain. A follow-up issue moves both to a supported Python and current tool versions (step 2).
 - The goldens may be re-approved once, for Ragout 2.3, under the decision-7 bar.
 - `src/conda2` stays on existing machines until users delete it.
+
+## Addendum — 2026-11-29, during PR 2
+
+**The exact pins solved** (no loosening): python 3.6.15, ragout 2.3, mummer 3.23, bcftools 1.11 (the
+same build as in conda2), lofreq 2.1.3.1 (py36 build). One unpinned dependency differs: htslib 1.17
+(conda2 had 1.11).
+
+**`compare_legacy_env.sh` found one difference: lofreq `call-parallel`.** Plain `lofreq call` was
+identical in both envs (98,193 tests, same records), so the C code and htslib 1.17 are not the
+cause. The difference was in lofreq's own Python wrapper, `lofreq2_call_pparallel.py` (text
+identical in both envs): its region-splitting stop condition
+`biggest_length < total_length/(BIN_PER_THREAD*num_threads)` floors under Python 2 but not under
+Python 3, so the genome is split differently and the dynamic SNV quality threshold moved
+**48 → 51** (deterministic; the 24 variant records were identical on merlinVar). Changing that one
+division to `//` under Python 3 reproduced the old env exactly (threshold 48, identical records).
+
+**Decision (maintainer):** patch the wrapper at install time, restoring Python 2 behaviour exactly.
+`src/scripts/utils/patch_condalegacy.sh` changes the two occurrences of that expression to `//`. It is
+idempotent and fails loudly if the expected code isn't found (e.g. a different lofreq version), and
+`install.sh` runs it on fresh and existing installs. With it, all four tools compare identical.
+
+**Related, pre-existing, not changed here:** `call-parallel` undercounts its tests in **both** envs:
+the threshold is 48–56 depending on the thread count, while plain `lofreq call` on the same data uses
+69. So the SNP-calling module's results can depend on the threads chosen in the GUI. This is filed
+as its own issue (SNP calling, alongside #48), because fixing it changes results.

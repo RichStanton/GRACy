@@ -369,69 +369,35 @@ fi
 
 
 
-if  test -f "./src/conda2/bin/conda"; then
-	echo "Miniconda2 already installed"
+# The tools that used to live in a Python 2 env (src/conda2, Miniconda2) now live in a dedicated
+# Python 3.6 env, src/condaLegacy (#17, ADR-0005). Versions are held exactly, except Ragout, which
+# has no Python 3 build before 2.3. It is created by the base conda, like src/condaSpades, and
+# outside the first-install branch above, so re-running install.sh on an existing install adds it.
+# An old src/conda2 is left in place; it is no longer used and can be deleted.
+if test -x "./src/condaLegacy/bin/ragout"; then
+	echo "condaLegacy env already installed"
+elif test -f "./src/conda/bin/conda"; then
+	echo "Installing ragout, mummer, bcftools and lofreq (dedicated env, condaLegacy). Please wait...."
+	./src/conda/bin/conda create -p ./src/condaLegacy -c conda-forge -c bioconda -y \
+		python=3.6 ragout=2.3 mummer=3.23 bcftools=1.11 lofreq=2.1.3.1 >> installation.log
+	echo "Checking condaLegacy installation...."
+	for tool in ragout nucmer show-coords bcftools lofreq; do
+		if test -x "./src/condaLegacy/bin/$tool"; then
+			echo "$tool was successfully installed"
+		else
+			echo "$tool was not installed. Please check file installation.log for details"
+		fi
+	done
+	if test -d "./src/conda2"; then
+		echo "Note: src/conda2 (the old Python 2 env) is no longer used and can be deleted."
+	fi
 else
-
-
-	cd src
-	if ! test -f "Miniconda2-latest-Linux-x86_64.sh"; then
-		echo "Downloading Miniconda2 installer...."
-		wget -q https://repo.anaconda.com/miniconda/Miniconda2-latest-Linux-x86_64.sh
-	fi
-	bash Miniconda2-latest-Linux-x86_64.sh -b -p ./conda2 >> installation.log
-	cd ../
-	if  test -f "./src/conda2/bin/conda"; then
-	echo "Miniconda2 successfully installed"
-
-	./src/conda2/bin/conda config --set notify_outdated_conda false
-
-	echo "Installing ragout. Please wait...."
-	./src/conda2/bin/conda install -c bioconda -y  ragout=2.2 >> installation.log
-	echo "Checking ragout installation...."
-	./src/conda2/bin/conda list > condaList
-	if grep -Fq ragout condaList; then
-		echo "ragout was successfully installed"
-	else
-		echo "ragout was not installed. Please check file installation.log for details"
-	fi
-
-
-	echo "Installing mummer. Please wait...."
-	./src/conda2/bin/conda install -c bioconda -y  mummer >> installation.log
-	echo "Checking mummer installation...."
-	./src/conda2/bin/conda list > condaList
-	if grep -Fq mummer condaList; then
-		echo "mummer was successfully installed"
-	else
-		echo "mummer was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing bcftools. Please wait...."
-	./src/conda2/bin/conda install -c bioconda -y  bcftools >> installation.log
-	./src/conda2/bin/conda install -c conda-forge -y openblas >> installation.log
-	echo "Checking bcftools installation...."
-	./src/conda2/bin/conda list > condaList
-	if grep -Fq bcftools condaList; then
-		echo "bcftools was successfully installed"
-	else
-		echo "bcftools was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing lofreq. Please wait...."
-	./src/conda2/bin/conda install -c bioconda -y  lofreq >> installation.log
-	echo "Checking lofreq installation...."
-	./src/conda2/bin/conda list > condaList
-	if grep -Fq lofreq condaList; then
-		echo "lofreq was successfully installed"
-	else
-		echo "lofreq was not installed. Please check file installation.log for details"
-	fi
-
-	else
-	echo "miniconda2 and all its packages were not installed. Please check file installation.log for details"
-
-	fi
+	echo "condaLegacy env not installed: the base env (src/conda) is missing. Please check installation.log"
+fi
+# lofreq's call-parallel wrapper needs one Python 2 division restored under Python 3 (ADR-0005).
+# Applied on fresh and existing installs alike; harmless to repeat.
+if test -f "./src/condaLegacy/bin/lofreq2_call_pparallel.py"; then
+	bash ./src/scripts/utils/patch_condalegacy.sh "$(pwd)" || echo "lofreq call-parallel could not be patched. Please check the message above"
 fi
 
 #Check if a c compiler is installed. If not:

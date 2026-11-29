@@ -46,7 +46,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
 | [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental); **rescoped 2026-11-28** to calls left after the runner migrations | #12 | open |
-| [#17](https://github.com/RichStanton/GRACy/issues/17) | Collapse the Python 2 env (Ragout on Py3) | #11 | open |
+| [#17](https://github.com/RichStanton/GRACy/issues/17) | Replace the Python 2 env with `condaLegacy` (Py 3.6); **now `ready-for-agent`**, design in [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md) | — | open |
+| [#61](https://github.com/RichStanton/GRACy/issues/61) | Move all envs to a supported Python and current tool versions (step 2) — `ready-for-human` | #17 | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 
@@ -62,6 +63,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #12 | open |
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #12 | open |
 | [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
+| [#60](https://github.com/RichStanton/GRACy/issues/60) | Refactor: one per-portion consensus function (stages 4 & 6); delete dead `completeGenome.py` / `joinScaffolds_trivial.py` — `ready-for-agent` | — | open |
 
 ## Status
 
@@ -180,3 +182,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     stages that way. Both goldens pass. Not covered end to end: stage 5 gap-joining and stage 6 end-gap
     GapFiller (#58). Dead helpers still holding `os.system`: `completeGenome.py`, `joinScaffolds_trivial.py`.
     `master` @ `60d8321`; 94 tests. Next: #46–#50 (other modules; each needs a verification approach).
+  - **#17 designed** in a grill session → [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md): replace `conda2` with a
+    dedicated Py 3.6 `condaLegacy`, every version held except Ragout 2.2 → 2.3; faithful port of
+    `scaffold_builder.py` (byte-identical vs Py2); `compare_legacy_env.sh`; golden bar agreed in advance
+    (Merlin 0 subs/indels; merlinVar same SNP set outside repeat regions); two PRs. #17 → `ready-for-agent`.
+    Filed **#60** (consensus refactor + dead helpers) and **#61** (step 2: supported Python + current versions).

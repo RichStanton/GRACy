@@ -55,7 +55,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#42](https://github.com/RichStanton/GRACy/issues/42) | Migrate assembly stage 3 (scaffolding) — `ready-for-agent` | #12 | ✅ closed (PR #53) |
 | [#43](https://github.com/RichStanton/GRACy/issues/43) | Migrate assembly stage 4 (first consensus) — `ready-for-agent` | #12 | ✅ closed (PR #56) |
 | [#44](https://github.com/RichStanton/GRACy/issues/44) | Migrate assembly stage 5 (refine assembly) — `ready-for-agent` | #12 | ✅ closed (PR #57) |
-| [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | open |
+| [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | ✅ closed (PR #59) |
 | [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering — `ready-for-human` (verification approach needed; delete dead `readsQualityCheck.py`) | #12 | open |
 | [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping — `ready-for-human` (verification approach needed) | #12 | open |
 | [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #12 | open |
@@ -175,3 +175,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   (merlinVar, ~3,900 SNPs vs Merlin; the only run that exercises variant calling/consensus).
   Filed **#58** (coverage-gap dataset: stage 5 gap-joining has no end-to-end coverage).
   `master` @ `e3b1aa1`; 93 tests. Next: **#45** (stage 6, ~84 calls).
+  - **#45 merged** ([PR #59](https://github.com/RichStanton/GRACy/pull/59)): stage 6 + `completeGenome2.py`. **The assembly module
+    is fully on the command runner**: `assemblyQt.py` has no `os.system` calls; a guard test keeps all six
+    stages that way. Both goldens pass. Not covered end to end: stage 5 gap-joining and stage 6 end-gap
+    GapFiller (#58). Dead helpers still holding `os.system`: `completeGenome.py`, `joinScaffolds_trivial.py`.
+    `master` @ `60d8321`; 94 tests. Next: #46–#50 (other modules; each needs a verification approach).

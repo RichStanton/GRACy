@@ -76,6 +76,21 @@ if [ -x "$WORKDIR/condaSpades/bin/spades.py" ]; then
 else
   printf "  %-7s %-22s (dedicated env)\n" "FAIL" "spades"; fail=$((fail+1))
 fi
+# The ex-conda2 tools live in their own Python 3.6 env (src/condaLegacy; #17, ADR-0005):
+$CONDA create -p "$WORKDIR/condaLegacy" -c conda-forge -c bioconda -y python=3.6 ragout=2.3 mummer=3.23 bcftools=1.11 lofreq=2.1.3.1 >> "$LOG" 2>&1
+mkdir -p "$WORKDIR/src" && ln -sfn "$WORKDIR/condaLegacy" "$WORKDIR/src/condaLegacy"
+if bash "$REPO/src/scripts/utils/patch_condalegacy.sh" "$WORKDIR" >> "$LOG" 2>&1; then
+  printf "  %-7s %-22s (condaLegacy)\n" "PASS" "lofreq-patch"; pass=$((pass+1))
+else
+  printf "  %-7s %-22s (condaLegacy)\n" "FAIL" "lofreq-patch"; fail=$((fail+1))
+fi
+for t in ragout nucmer show-coords bcftools lofreq; do
+  if [ -x "$WORKDIR/condaLegacy/bin/$t" ]; then
+    printf "  %-7s %-22s (condaLegacy)\n" "PASS" "$t"; pass=$((pass+1))
+  else
+    printf "  %-7s %-22s (condaLegacy)\n" "FAIL" "$t"; fail=$((fail+1))
+  fi
+done
 check picard      -c bioconda -y picard=2.21
 check lastz       -c bioconda -y lastz=1.0.4
 check perl-perl4-corelibs -c bioconda -y perl-perl4-corelibs

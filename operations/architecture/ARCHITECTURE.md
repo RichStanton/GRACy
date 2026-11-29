@@ -4,7 +4,7 @@
 
 **GRACy** (Genome Research Assistant for CytomegaloVirus) is a desktop bioinformatics pipeline application for end-to-end HCMV (Human Cytomegalovirus) genome analysis. It wraps ~25 command-line bioinformatics tools in a two-layer GUI (Tkinter launcher + PyQt5 module windows) and orchestrates them via `os.system()` calls. The application targets Linux HPC environments and wet-lab scientists who are not command-line proficient.
 
-**Tech stack:** Python 3 (+ Python 2 legacy env), Tkinter, PyQt5, BioPython, Matplotlib, BLAST, Bowtie2, BWA, SPAdes, Lofreq, VarScan, Trim-galore, Jellyfish, Samtools, Seqtk, Fastuniq.
+**Tech stack:** Python 3 (no Python 2 since #17), Tkinter, PyQt5, BioPython, Matplotlib, BLAST, Bowtie2, BWA, SPAdes, Lofreq, VarScan, Trim-galore, Jellyfish, Samtools, Seqtk, Fastuniq.
 
 **Platform:** Linux only (no Windows/macOS support despite partial `sys.platform` checks).
 
@@ -333,13 +333,18 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 **Installation (`install.sh`):**
 1. Checks for existing Miniconda3; installs if absent (from bundled `.sh` in `src/`)
 2. Creates conda env with pinned versions of all bioinformatics tools
-3. Creates a second conda env (Python 2) solely for RAGOUT scaffolding tool
+3. Creates two dedicated conda envs with the base conda: `src/condaSpades` (SPAdes 4.x; ADR-0002) and
+   `src/condaLegacy` (Python 3.6: ragout 2.3, mummer 3.23, bcftools 1.11, lofreq 2.1.3.1, with a
+   one-line lofreq patch; ADR-0005). These are re-created by re-running `install.sh` if missing.
 4. Rewrites shebang line of `GRACy.py` to point to the local conda Python
 5. Sets `INSTALLATION_DIRECTORY` env var
 
-**Conda environments:**
-- `gracy_env` (Python 3) — all tools except RAGOUT
-- `gracy_env2` (Python 2, EOL) — RAGOUT only
+**Conda environments** (each tool's env is one entry in `src/scripts/utils/toolrunner.py`'s table):
+- `src/conda` (Python 3.7, pinned; ADR-0001): most tools, and the `python3` that runs GRACy's scripts
+- `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
+- `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, held at their old versions
+  (ADR-0005). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
+- Python 3.6/3.7 are themselves end of life; moving to current versions is #61.
 
 **Runtime:**
 ```bash
@@ -379,7 +384,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | No shared command-runner — conda tool path hand-typed at ~605 sites | Throughout | Medium |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at ~28 sites, no shared module | Throughout | Medium |
 | Positional, schema-less config parsing, duplicated | `assembly.conf` handling | Medium |
-| Python 2 EOL conda env (RAGOUT now supports Python 3) | `install.sh` | Medium |
+| ~~Python 2 EOL conda env~~ (replaced by `condaLegacy`, #17 / ADR-0005; Python 3.6/3.7 still EOL → #61) | `install.sh` | Done / Low |
 | Repo bloat — `.git` is 332 MB (Miniconda installers ~117 MB + old `webin-cli` jars tracked) | `src/Miniconda*.sh`, `dbsubmission/utils/*.jar` | Medium |
 | Committed `GRACy.py` is a build artifact with a stale hardcoded HPC path (lines 1–2) | `GRACy.py` | Low–Med |
 | macOS `.DS_Store` / `._*` AppleDouble files committed | Throughout | Low |

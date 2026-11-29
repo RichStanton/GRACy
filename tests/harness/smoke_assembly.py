@@ -16,7 +16,7 @@ because this golden is what proves that refactor preserved behaviour. When #14 l
 
 Heavy + manual (like tests/harness/verify_install.sh): a full run shells out to bowtie2,
 SPAdes, samtools, picard, bcftools on ~130 MB of reads and takes many minutes. It needs the
-bundled toolchain (`src/conda` + `src/conda2`) installed. It is NOT part of `unittest
+bundled toolchain (`src/conda`, `src/condaSpades`, `src/condaLegacy`) installed. It is NOT part of `unittest
 discover`; the fast guard `tests/test_smoke_assembly_harness.py` unit-tests the pure checks
 below without running the pipeline.
 

@@ -23,7 +23,7 @@ This is a fork of the [original GRACy by salvocamiolo](https://github.com/salvoc
 bash install.sh
 ```
 
-This runs once. It installs two bundled Conda environments (`src/conda/` and `src/conda2/`) containing all required tools. After installation, `GRACy.py` is updated with the correct paths for your system.
+This runs once. It installs the bundled Conda environments (`src/conda/`, plus `src/condaSpades/` and `src/condaLegacy/` for tools that need their own) containing all required tools. Re-running it on an existing install adds any env that is missing. After installation, `GRACy.py` is updated with the correct paths for your system.
 
 ---
 
@@ -87,7 +87,8 @@ A small test dataset (synthetic HCMV reads) is in `testDataset/reads/`. Use with
 ## Known Issues
 
 - Paths with spaces in project names or file paths will cause pipeline failures (shell quoting issue)
-- The Python 2 conda environment (`src/conda2/`) is retained for Ragout compatibility; this may be removed in a future update
+- GRACy no longer uses Python 2. If you installed before this change, the old `src/conda2/` folder is unused and can be deleted.
+- The bundled environments still run on end-of-life Python 3 versions (3.6/3.7) with older tool versions; moving to current ones is tracked in #61
 - No Windows or macOS support
 
 ---

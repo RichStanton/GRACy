@@ -15,7 +15,9 @@ same class of problem, without changing how any tool is invoked.
 
 import os
 
-_BIN_DIRS = (("src", "conda", "bin"), ("src", "conda2", "bin"))
+# condaLegacy replaced the Python 2 conda2 env (#17, ADR-0005); Ragout finds its helper programs
+# (e.g. Sibelia) by bare name, so its bin must be on PATH too.
+_BIN_DIRS = (("src", "conda", "bin"), ("src", "condaLegacy", "bin"))
 
 
 def _bin_dirs(installation_directory):

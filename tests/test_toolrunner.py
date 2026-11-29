@@ -125,16 +125,24 @@ class TestToolResolution(RunnerTestCase):
         r = toolrunner.ToolRunner("/opt/gracy/")
         self.assertEqual(r.argv("samtools"), ["/opt/gracy/src/conda/bin/samtools"])
         self.assertEqual(r.argv("python3"), ["/opt/gracy/src/conda/bin/python"])
-        self.assertEqual(r.argv("python2"), ["/opt/gracy/src/conda2/bin/python"])
-        self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/conda2/bin/bcftools"])
+        self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/condaLegacy/bin/bcftools"])
+        for tool in ("ragout", "nucmer", "show-coords", "lofreq"):     # the ex-conda2 tools (#17)
+            self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaLegacy/bin/" + tool])
         self.assertEqual(r.argv("spades.py"), ["/opt/gracy/src/condaSpades/bin/python",
                                                "/opt/gracy/src/condaSpades/bin/spades.py"])
+
+    def test_python2_is_gone(self):
+        # #17 / ADR-0005: no Python 2 anywhere; scaffold_builder.py runs on python3.
+        with self.assertRaises(toolrunner.UnknownToolError):
+            toolrunner.ToolRunner("/opt/gracy/").argv("python2")
+        envs = {spec[0] for spec in toolrunner.TOOLS.values()}
+        self.assertNotIn("conda2", envs)
 
     def test_default_table_covers_every_bundled_tool_the_pipeline_calls(self):
         # Every `src/<env>/bin/<tool>` that live code calls must be in the table, in the same env,
         # so migrating a call can never silently switch environment.
         import re
-        pattern = re.compile(r'src/(conda|conda2|condaSpades)/bin/([A-Za-z0-9_.+-]+)')
+        pattern = re.compile(r'src/(conda|condaLegacy|condaSpades)/bin/([A-Za-z0-9_.+-]+)')
         used = set()
         for dirpath, _, files in os.walk(os.path.join(REPO, "src", "scripts")):
             for f in files:
@@ -148,7 +156,7 @@ class TestToolResolution(RunnerTestCase):
         r = toolrunner.ToolRunner("/x/")
         for env, binary in sorted(used):
             if binary == "python":
-                continue   # interpreters are named python3 / python2 (checked above)
+                continue   # the interpreter is named python3 (checked above)
             if env == "condaSpades" and binary == "spades.py":
                 continue   # checked above
             with self.subTest(tool=binary):

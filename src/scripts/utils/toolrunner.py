@@ -23,18 +23,19 @@ STDERR_TAIL_LINES = 20
 
 # Tool name -> (conda env under src/, binary name[, script run by that env's python]).
 # One table, so moving a tool between envs (#17, ADR-0002-style upgrades) is a one-line change.
-# Interpreters are named explicitly: python3 (src/conda, Py 3.7) and python2 (src/conda2, Py 2.7).
+# The interpreter is named explicitly: python3 (src/conda, Py 3.7). There is no Python 2 (#17).
 _CONDA = ("bam2fastq bedtools bgzip blastn blat bowtie2 bowtie2-build bwa cap3 cd-hit-est cutadapt "
           "exonerate fastq_to_fasta fastuniq interleave-reads.py java jellyfish lastz makeblastdb "
           "normalize-by-median.py perl picard prinseq-lite.pl samtools seqtk tabix tblastn "
           "trim_galore varscan").split()
-_CONDA2 = "bcftools lofreq nucmer ragout show-coords".split()
+# Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
+# (#17, ADR-0005): ragout 2.3, mummer 3.23, bcftools 1.11, lofreq 2.1.3.1.
+_LEGACY = "bcftools lofreq nucmer ragout show-coords".split()
 
 TOOLS = {name: ("conda", name) for name in _CONDA}
-TOOLS.update({name: ("conda2", name) for name in _CONDA2})
+TOOLS.update({name: ("condaLegacy", name) for name in _LEGACY})
 TOOLS.update({
     "python3": ("conda", "python"),
-    "python2": ("conda2", "python"),
     # SPAdes 4.x lives in its own env and is run by that env's python (ADR-0002).
     "spades.py": ("condaSpades", "python", "spades.py"),
 })
@@ -150,7 +151,7 @@ class ToolRunner:
         for stage in stages:
             tool, args = stage[0], stage[1:]
             command = self.argv(tool) + [str(a) for a in args]
-            if tool in ("python2", "python3") and args and not str(args[0]).startswith("-"):
+            if tool == "python3" and args and not str(args[0]).startswith("-"):
                 tool = "%s %s" % (tool, os.path.basename(str(args[0])))   # name the helper script
             if not os.path.isfile(command[0]):
                 raise ToolError(tool, command, None,

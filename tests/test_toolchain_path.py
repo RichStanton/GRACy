@@ -9,7 +9,7 @@ needed to *find* them. But some bundled wrappers shell out to bare command names
 pipeline carries on and applies an empty VCF. Silent wrong output, in the assembly module's
 consensus steps (assemblyQt.py 532/599/666/1005) as well as SNP calling.
 
-The fix is for the application to prepend its own `src/conda/bin` and `src/conda2/bin` to PATH
+The fix is for the application to prepend its own `src/conda/bin` and `src/condaLegacy/bin` to PATH
 before shelling out to anything. These tests fail if that stops happening.
 
 The runtime guard below is the one that matters: it runs the real varscan wrapper.
@@ -50,7 +50,7 @@ class TestEnsureToolPath(unittest.TestCase):
         self.toolpath.ensure_tool_path(REPO + "/")
         parts = os.environ["PATH"].split(os.pathsep)
         self.assertEqual(parts[0], os.path.join(REPO, "src", "conda", "bin"))
-        self.assertEqual(parts[1], os.path.join(REPO, "src", "conda2", "bin"))
+        self.assertEqual(parts[1], os.path.join(REPO, "src", "condaLegacy", "bin"))
 
     def test_preserves_existing_path(self):
         os.environ["PATH"] = "/usr/bin:/bin"

@@ -46,8 +46,9 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
 | [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental); **rescoped 2026-11-28** to calls left after the runner migrations | #12 | open |
-| [#17](https://github.com/RichStanton/GRACy/issues/17) | Replace the Python 2 env with `condaLegacy` (Py 3.6); **now `ready-for-agent`**, design in [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md) | — | open |
+| [#17](https://github.com/RichStanton/GRACy/issues/17) | Replace the Python 2 env with `condaLegacy` (Py 3.6); **now `ready-for-agent`**, design in [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md) | — | ✅ closed (PRs #62, #64) |
 | [#61](https://github.com/RichStanton/GRACy/issues/61) | Move all envs to a supported Python and current tool versions (step 2) — `ready-for-human` | #17 | open |
+| [#63](https://github.com/RichStanton/GRACy/issues/63) | SNP calling: lofreq call-parallel's quality threshold depends on thread count (undercounts tests) — `ready-for-human` | — | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 
@@ -187,3 +188,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     `scaffold_builder.py` (byte-identical vs Py2); `compare_legacy_env.sh`; golden bar agreed in advance
     (Merlin 0 subs/indels; merlinVar same SNP set outside repeat regions); two PRs. #17 → `ready-for-agent`.
     Filed **#60** (consensus refactor + dead helpers) and **#61** (step 2: supported Python + current versions).
+  - **#17 done**: no Python 2 left. PR #62 ported `scaffold_builder.py` (byte-identical to the Py2
+    original); PR #64 replaced `conda2` with `condaLegacy` (Py 3.6, exact pins solved; bcftools,
+    mummer, ragout 2.2→2.3 identical; lofreq identical after a one-line install-time patch of its own
+    wrapper). Both goldens unchanged with `conda2` hidden; fresh install PASS=37 FAIL=0. Filed **#63**
+    (call-parallel threshold depends on thread count; pre-existing). `master` @ `6bee4eb`; 109 tests.

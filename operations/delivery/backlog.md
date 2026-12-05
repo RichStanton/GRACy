@@ -59,11 +59,16 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#43](https://github.com/RichStanton/GRACy/issues/43) | Migrate assembly stage 4 (first consensus) — `ready-for-agent` | #12 | ✅ closed (PR #56) |
 | [#44](https://github.com/RichStanton/GRACy/issues/44) | Migrate assembly stage 5 (refine assembly) — `ready-for-agent` | #12 | ✅ closed (PR #57) |
 | [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | ✅ closed (PR #59) |
-| [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering — `ready-for-human` (verification approach needed; delete dead `readsQualityCheck.py`) | #12 | open |
-| [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping — `ready-for-human` (verification approach needed) | #12 | open |
-| [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #12 | open |
-| [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #12 | open |
-| [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #12 | open |
+| [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering — `ready-for-human` (verification approach needed; delete dead `readsQualityCheck.py`) | #69 | open |
+| [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping — `ready-for-human` (verification approach needed) | #66 | open |
+| [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #68 | open |
+| [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #67 | open |
+| [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #70 | open |
+| [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | open |
+| [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | open |
+| [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | open |
+| [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | open |
+| [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA — `ready-for-human` | — | open |
 | [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
 | [#60](https://github.com/RichStanton/GRACy/issues/60) | Refactor: one per-portion consensus function (stages 4 & 6); delete dead `completeGenome.py` / `joinScaffolds_trivial.py` — `ready-for-agent` | — | open |
 
@@ -194,3 +199,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     mummer, ragout 2.2→2.3 identical; lofreq identical after a one-line install-time patch of its own
     wrapper). Both goldens unchanged with `conda2` hidden; fresh install PASS=37 FAIL=0. Filed **#63**
     (call-parallel threshold depends on thread count; pre-existing). `master` @ `6bee4eb`; 109 tests.
+- **2026-12-05** — **smoke tests before the module migrations:** each of #46–#50 is now blocked by a
+  smoke-test + golden issue recorded on today's code: **#66** genotyping, **#67** annotation, **#68** SNP
+  calling, **#69** reads filtering, **#70** ENA submission (no network; `ready-for-human`: how to
+  intercept `java`). Shared approach: drive the real Qt module offscreen like `smoke_assembly.py`,
+  multi-file fingerprint golden, determinism check, biological sanity check.

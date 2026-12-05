@@ -5,10 +5,11 @@
 # the installed tools *load and run* on this machine. It exists because "installed" is not
 # "runnable": the #11 smoke test found tools that install fine but then fail at run time —
 #   * khmer   -> ImportError: libgomp.so.1 missing        (fixed: install libgomp, see #11)
-#   * SPAdes  -> spades-core/spades-hammer segfault (#30)  on WSL2 / modern glibc
-#   * varscan -> bare `java` not on PATH -> silent no-op (#33)
+#   * SPAdes  -> spades-core/spades-hammer segfaulted on WSL2 / modern glibc (fixed: SPAdes 4.2.0 in
+#                its own env, src/condaSpades, #30 / ADR-0002)
+#   * varscan -> bare `java` not on PATH -> silent no-op (fixed: #33)
 #
-# For every tool the pipeline shells out to (the src/conda[2]/bin/<tool> calls in src/scripts),
+# For every tool the pipeline runs (toolrunner.TOOLS: src/conda, src/condaLegacy, src/condaSpades),
 # it runs a minimal load-level invocation (--version/--help, or the interpreter for a script)
 # and classifies the result. Load-level only: it catches segfaults, missing shared libraries,
 # missing binaries, and broken wrappers — NOT data-dependent runtime bugs. No data, no network,
@@ -22,12 +23,22 @@ set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 C="$R/src/conda/bin"
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
+CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
 PY="$C/python"; PERL="$C/perl"
 seg=0; lib=0; missbin=0; wrap=0; ok=0
 
 run () {  # run <env> <name> <cmd...>   — <cmd> is exactly how to load the tool
   local env="$1" name="$2"; shift 2
-  if [ ! -e "$1" ]; then printf "  %-7s %-20s MISSING-BIN\n" "$env" "$name"; missbin=$((missbin+1)); return; fi
+  # Every path in the command must exist, not just the first word: for a script run by an
+  # interpreter, the interpreter's "can't open file" exit would otherwise count as loaded (#65).
+  local a
+  for a in "$@"; do
+    case "$a" in
+      "$R"/*) if [ ! -e "$a" ]; then
+                printf "  %-7s %-20s MISSING-BIN: %s\n" "$env" "$name" "${a#"$R"/}"; missbin=$((missbin+1)); return
+              fi ;;
+    esac
+  done
   local out rc
   out=$(timeout 90 "$@" </dev/null 2>&1); rc=$?
   if echo "$out" | grep -qiE "segmentation fault|core dumped" || [ "$rc" = 139 ] || [ "$rc" = 134 ]; then
@@ -73,8 +84,12 @@ run conda trim_galore   "$PERL" "$C/trim_galore" --version
 run conda prinseq       "$PERL" "$C/prinseq-lite.pl" --version
 run conda interleave    "$PY" "$C/interleave-reads.py" --help
 run conda normalize     "$PY" "$C/normalize-by-median.py" --help
-run conda spades.py     "$PY" "$C/spades.py" --version              # wrapper only
-run conda spades-core   "$C"/../share/spades-*/bin/spades-core      # the binary that runs assembly
+
+echo "=== condaSpades (SPAdes 4.2.0, ADR-0002) ==="
+run spades spades.py    "$CS/python" "$CS/spades.py" --version      # as toolrunner runs it
+# The binary that runs the assembly. It takes a config file and segfaults with no arguments at all,
+# so it's given one that doesn't exist: it loads, reports the file can't be read, and exits 2.
+run spades spades-core  "$CS/spades-core" no-such-config.info
 
 echo "=== condaLegacy (Python 3.6; ex-conda2 tools, ADR-0005) ==="
 run legacy bcftools     "$CL/bcftools" --version
@@ -85,5 +100,4 @@ run legacy ragout       "$CL/python" "$CL/ragout" --help
 
 echo
 echo "SUMMARY: ok=$ok  SEGFAULT=$seg  MISSING-LIB=$lib  MISSING-BIN=$missbin  BROKEN-WRAPPER=$wrap"
-echo "(known: spades-core SEGFAULT -> #30; varscan BROKEN-WRAPPER without PATH java -> #33)"
 [ $((seg+lib+missbin+wrap)) -eq 0 ]

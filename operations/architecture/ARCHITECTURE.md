@@ -111,9 +111,9 @@ User runs: ./GRACy.py
                     ├─ Reads INSTALLATION_DIRECTORY from sys.argv[1]
                     │   (set by install.sh shebang rewrite)
                     │
-                    └─ 6 clickable module buttons, each calls:
-                       os.system("python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>")
-                       (each spawns a SEPARATE Python process)
+                    └─ 6 clickable module buttons, each starts (no shell, #16; utils/launcher.py):
+                       [<installDir>/src/conda/bin/python, <installDir>/src/scripts/<module>/<module>Qt.py, <installDir>]
+                       (each a SEPARATE Python process; finished ones reaped every 5 s)
 ```
 
 **Critical design point:** Each module runs as an independent child process. There is no shared in-memory state between modules — they communicate via files on disk. The `installDir` path is passed as `sys.argv[1]` to every child so they can locate bundled databases and reference files.
@@ -294,13 +294,11 @@ def vp_start_gui():
 
 ### External Tool Invocation
 
-All external bioinformatics tools are called via:
-```python
-os.system("toolname arg1 arg2 ...")   # return code ignored
-```
-- Return codes are never checked, except in code migrated to `toolrunner.py` (see Shared Utilities)
-- User input is concatenated directly into shell strings (command injection risk)
-- The conda environment binary path is prepended to every tool call using `installDir`
+*(Updated 2026-12-05.)* Originally every tool was called with `os.system("toolname arg1 arg2 ...")`:
+return codes ignored, user input concatenated into shell strings. Since #12 and #42–#50, every module
+calls tools through `toolrunner.py` (argument lists, no shell, a failing tool raises; see Shared
+Utilities), and since #16 the launcher starts modules the same way. No `os.system` call remains in
+`src/`. The tool's conda env comes from the runner's table, under `installDir`.
 
 ### Configuration Parsing
 
@@ -340,8 +338,8 @@ goes in that folder, and a failed sample gets no result files there (reads filte
 leaves it out of `summaryTable.txt`). `shellfree.py` replaces the `| awk` mean depth and `| wc -l`
 stages of old pipes with values identical to what the modules read back. `textsort.py` replaces
 `sort -kNrn,Nrn` exactly (ties by the locale's collation, as GNU sort): annotation picks each locus's
-model from the first sorted tblastn hit. No module uses `os.system` any more; the launcher
-(`src/.GRACy_main.py`) still starts each module with it (#16).
+model from the first sorted tblastn hit. `launcher.py` (#16) starts the modules from the launcher
+(`src/.GRACy_main.py`) without a shell, reports a launch that can't start, and reaps closed modules.
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 
@@ -396,8 +394,8 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 
 | Issue | Location | Severity | Status (2026-11-29) |
 |-------|---------|---------|---------|
-| Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed in every module** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly). Only the launcher's module starts remain → #16 |
-| Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | Assembly is shell-free (argument lists only, ADR-0004). The rest → #46–#50, then #16 |
+| Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
+| Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | Open → #14 |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |

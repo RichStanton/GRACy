@@ -23,6 +23,8 @@ import os
 # `installationDirectory` is defined by the header install.sh prepends to GRACy.py.
 sys.path.insert(0, os.path.join(installationDirectory, "src", "scripts", "utils"))
 from toolpath import ensure_tool_path
+from launcher import ModuleLauncher, MODULES, LaunchError
+from tkinter import messagebox
 
 ensure_tool_path(installationDirectory)
 
@@ -59,23 +61,38 @@ def destroy_Toplevel1():
 class Toplevel1:
 	def __init__(self, top=None):
 
+		# Modules start without a shell (#16): an install path with a space used to break every button.
+		modules = ModuleLauncher(installationDirectory)
+
+		def launch(name):
+			try:
+				modules.launch(MODULES[name])
+			except LaunchError as exc:
+				messagebox.showerror("GRACy", str(exc))
+
+		def reapModules():
+			modules.reap()   # collect closed modules, so they don't linger as zombies
+			top.after(5000, reapModules)
+
+		top.after(5000, reapModules)
+
 		def launchQC():
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/readsFiltering/readsFilteringQt.py "+installationDirectory+" &")
+			launch("readsFiltering")
 
 		def denovoAssembly():
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/assemblyQt.py "+installationDirectory+" &")
+			launch("assembly")
 
 		def genotyping():
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/genotyping/genotypingQt.py "+installationDirectory+" &")
+			launch("genotyping")
 
 		def annotation():
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/annotation/annotationQt.py "+installationDirectory+" &")
+			launch("annotation")
 
 		def snpAnalysis():
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/snpCallingQt.py "+installationDirectory+" &")
+			launch("snpCalling")
 
 		def dbSubmission():
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/dbsubmission/dbsubmissionQt.py "+installationDirectory+" &")
+			launch("dbsubmission")
 
 
 

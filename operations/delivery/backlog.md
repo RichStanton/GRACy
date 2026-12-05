@@ -65,7 +65,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #67 | open |
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #70 | open |
 | [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | open |
-| [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | open |
+| [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | ✅ closed (PR #71) |
 | [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | open |
 | [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | open |
 | [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA — `ready-for-human` | — | open |
@@ -204,3 +204,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   calling, **#69** reads filtering, **#70** ENA submission (no network; `ready-for-human`: how to
   intercept `java`). Shared approach: drive the real Qt module offscreen like `smoke_assembly.py`,
   multi-file fingerprint golden, determinism check, biological sanity check.
+  - **#67 merged** ([PR #71](https://github.com/RichStanton/GRACy/pull/71)): annotation smoke test + golden (`tests/expected/smoke_annotation.manifest`,
+    order-independent; Merlin internal stops exactly {UL128}, confirmed by the maintainer), shared
+    driver `tests/harness/module_smoke.py`, and the Merlin GFF + CDS fixture for #68
+    (`tests/fixtures/snpcalling/`). #49 is now unblocked. `master` @ `d5fc22d`; 129 tests.

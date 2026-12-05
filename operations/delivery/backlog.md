@@ -67,7 +67,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #70 | open |
 | [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | open |
 | [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | ✅ closed (PR #71) |
-| [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | open |
+| [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | ✅ closed (PR #72) |
 | [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | open |
 | [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA — `ready-for-human` | — | open |
 | [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
@@ -209,3 +209,6 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
     order-independent; Merlin internal stops exactly {UL128}, confirmed by the maintainer), shared
     driver `tests/harness/module_smoke.py`, and the Merlin GFF + CDS fixture for #68
     (`tests/fixtures/snpcalling/`). #49 is now unblocked. `master` @ `d5fc22d`; 129 tests.
+  - **#68 merged** ([PR #72](https://github.com/RichStanton/GRACy/pull/72)): SNP-calling smoke test + golden (`tests/expected/smoke_snpcalling.manifest`;
+    merlin 0 SNVs, merlinVar 3,893/3,893 of a nucmer truth set; threads pinned at 4). #48 is now
+    unblocked. Found **#73** (the SNP table never reaches the output folder). `master` @ `bded834`; 139 tests.

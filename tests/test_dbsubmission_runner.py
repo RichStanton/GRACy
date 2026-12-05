@@ -161,6 +161,16 @@ class SourceGuard(unittest.TestCase):
         self.assertIn("batch.write_summary(workingDirectory, results)", self.src)
         self.assertIn('ctx.marker_name = sampleName+"_FAILED"', self.src)
 
+    def test_sample_accession_set_only_from_the_matching_row_91(self):
+        # #91: it was set on every reads-table row before the `if sampleAlias == sampleName:` test, so
+        # with existing samples the last row's accession won. It must be inside that block.
+        lines = self.src.splitlines()
+        i = next(n for n, l in enumerate(lines) if "self.sampleAccession[sampleName] = sampleAccessionField" in l)
+        match = max(n for n, l in enumerate(lines[:i]) if "if sampleAlias == sampleName:" in l)
+        indent = lambda l: len(l) - len(l.lstrip("\t"))
+        self.assertGreater(indent(lines[i]), indent(lines[match]))
+        self.assertTrue(all(indent(l) > indent(lines[match]) for l in lines[match + 1:i] if l.strip()))
+
     def test_curl_is_a_bundled_tool(self):
         self.assertEqual(toolrunner.ToolRunner("/x/").argv("curl"), ["/x/src/conda/bin/curl"])
 

@@ -157,16 +157,16 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   fingerprints every file in each mode's working folder plus the call log. Sanity: no dialog; the
   expected files; the XMLs parse and carry the table values; the manifests carry the right study and
   sample, with FASTQs symlinked to the inputs; the exact expected calls (URL, `-test`, user, masked
-  password); `accessionNumbersTable.txt`. Known bug **#91**: in `existing` mode every sample gets the
-  reads table's last sample accession. The harness notes it rather than failing, and the golden pins
-  it, so fixing #91 means re-recording.
+  password); `accessionNumbersTable.txt`. **#91** (found by this test, fixed): in `existing` mode every
+  sample got the reads table's last sample accession. The table must now hold each sample's own; the
+  golden was re-recorded for the fix, and only `existing/accessionNumbersTable.txt` changed.
   Since the command-runner migration (#50), curl and webin-cli run from the install tree
   (`src/conda/bin/curl` is stubbed too). `<sample>_logFile.txt`, `<sample>_tools.log`,
   `project_logFile.txt`, `project_tools.log` and `batch_summary.txt` are listed but left out of the
   fingerprint (the golden predates them; the summary is checked instead), and the one dialog must be
   the end-of-batch summary. The sentinel check covers the new logs: the password is a runner secret
   (`<hidden>`). `--with-failing-sample` puts `broken` first, with its own rows in run-time copies of the
-  sample and reads tables (sampleB stays last, for #91) and FASTQs that don't exist. Webin-cli rejects
+  sample and reads tables (sampleB stays last, as when #91 was found) and FASTQs that don't exist. Webin-cli rejects
   it, so it must fail alone in stage "reads submission" (tool java), with webin's `ERROR` lines in
   `broken_FAILED`. Its accession table row must keep its sample accession with no run or experiment.
   The summary must say 2 of 3, and the others must still match the golden (broken's row and calls are

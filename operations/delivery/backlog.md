@@ -45,7 +45,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment module `align(reads, ref) → bam` | #12 | open |
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
-| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → `subprocess.run([...], shell=False)` (incremental); **rescoped 2026-11-28** to calls left after the runner migrations | #12 | open |
+| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → no shell; **rescoped 2026-12-05** to the launcher's six module starts (install paths with spaces broke every button; fixed: `launcher.py`, Popen argument list, reaping, error dialog) — `ready-for-agent` | #12 | open (PR pending) |
 | [#17](https://github.com/RichStanton/GRACy/issues/17) | Replace the Python 2 env with `condaLegacy` (Py 3.6); **now `ready-for-agent`**, design in [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md) | — | ✅ closed (PRs #62, #64) |
 | [#61](https://github.com/RichStanton/GRACy/issues/61) | Move all envs to a supported Python and current tool versions (step 2) — `ready-for-human` | #17 | open |
 | [#63](https://github.com/RichStanton/GRACy/issues/63) | SNP calling: lofreq call-parallel's quality threshold depends on thread count (undercounts tests) — `ready-for-human` | — | open |

@@ -13,6 +13,7 @@ installationDirectory = sys.argv[4]
 # installation directory (#42, ADR-0004). Tool failures now stop this script with exit 1.
 sys.path.insert(0, installationDirectory + "src/scripts/utils")
 from toolrunner import ToolRunner  # noqa: E402
+from alignment import bowtie2_index, align_pe  # noqa: E402
 runner = ToolRunner(installationDirectory)
 
 
@@ -83,13 +84,11 @@ while a < len(seq2fill)-1:
                 t.write(">"+item+"\n"+foundSequences[item]+"\n")
             t.close()
             print("Aligning the reads to the found sequences....")
-            runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", "foundSequences.fasta", "found")
-            runner.run("bowtie2", "--local", "-x", "found", "-1", read1, "-2", read2, "-S", "alignment.sam")
-            print("Converting sam to bam....")
-            # (was `> alignment.bam 2>&1`, which mixed samtools' warnings into the BAM)
-            runner.run("samtools", "view", "-bS", "-h", "-F", "4", "alignment.sam", stdout="alignment.bam")
-            print("sorting bam....")
-            runner.run("samtools", "sort", "-o", "alignment_sorted.bam", "alignment.bam")
+            bowtie2_index(runner, installationDirectory, "foundSequences.fasta", "found")
+            # The shared chain (#13). The BAM keeps mapped reads only (-F 4). (Was `> alignment.bam 2>&1`,
+            # which mixed samtools' warnings into the BAM.)
+            align_pe(runner, "found", read1, read2, "alignment", bowtie2_args=["--local"], view_args=["-F", "4"],
+                     progress=lambda step: print({"view": "Converting sam to bam....", "sort": "sorting bam...."}[step]) if step != "done" else None)
             print("Calculating coverage....")
             # (was `> coverage.txt 2>&1`, which mixed samtools' warnings into the coverage table)
             runner.run("samtools", "depth", "alignment_sorted.bam", stdout="coverage.txt")

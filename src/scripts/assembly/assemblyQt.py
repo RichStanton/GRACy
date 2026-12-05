@@ -23,6 +23,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # #12 / ADR-0004: tools fail loudly; a failed sample doesn't stop the batch.
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
+from alignment import bowtie2_index, align_pe
 import batch
 import shutil
 import traceback
@@ -133,11 +134,9 @@ class Ui_Form(object):
 
 
 	def bowtiePE(self,reference,read1,read2,numTh,runner):
-		# Through the command runner (#42), so a failed alignment fails the sample.
-		runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", reference, "reference", "-q")
-		runner.run("bowtie2", "-1", read1, "-2", read2, "-x", "reference", "-S", "test.sam", "-p", numTh)
-		runner.run("samtools", "view", "-bS", "-h", "test.sam", stdout="test.bam")
-		runner.run("samtools", "sort", "-o", "test_sorted.bam", "test.bam")
+		# Through the command runner (#42), so a failed alignment fails the sample; the shared chain (#13).
+		bowtie2_index(runner, installationDirectory, reference, "reference", quiet=True)
+		align_pe(runner, "reference", read1, read2, "test", threads=numTh)
 
 
 

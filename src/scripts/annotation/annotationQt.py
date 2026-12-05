@@ -25,6 +25,13 @@ import time
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# Tools run through the command runner (#49, ADR-0004): a failure raises and fails that genome.
+from toolrunner import ToolRunner, SampleLog, remove_files, remove_all, concat_files
+from textsort import sort_file_numeric_desc
+import batch
+import glob
+import shutil
+import traceback
 
 
 class Ui_Form(object):
@@ -150,9 +157,11 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
+		outputFolder = os.path.abspath(outputFolder)
+		os.makedirs(outputFolder, exist_ok=True)
+		workingDirectory = os.getcwd()
 
-
-		for file2Annotate in self.confFiles:
+		def annotateGenome(file2Annotate, ctx):
 
 			file2AnnotateName = (file2Annotate.split("/"))[-1]
 			self.refreshTextArea(file2AnnotateName)
@@ -171,9 +180,24 @@ class Ui_Form(object):
 			warnFile = open(suffixName+"_annotationWarnings.txt","w") #To change from the command line
 			cdsFile = open(suffixName+"_cds.fasta","w") #To change from the command line
 			protFile = open(suffixName+"_proteins.fasta","w") #To change from the command line
+			ctx.files += [gffFile, warnFile, cdsFile, protFile]
+			# All genomes share the output folder, so the FAILED marker is named per genome. The logs
+			# are written there directly (they survive a failure); the annotation files are moved
+			# there only when the genome succeeds.
+			ctx.name = suffixName
+			ctx.sample_dir = outputFolder
+			ctx.marker_name = suffixName+"_FAILED"
+			remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
+			logFile = open(os.path.join(outputFolder, suffixName+"_logFile.txt"), "w")
+			ctx.files.append(logFile)
+			ctx.logFile = logFile
+			toolsLog = os.path.join(outputFolder, suffixName+"_tools.log")
+			open(toolsLog, "w").close()
+			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+			ctx.stage = "gene models"
 
 
-			os.system("rm -f "+installationDirectory+"src/scripts/annotation/proteinDB/._*")
+			remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
 			for seq_record in SeqIO.parse(genomeName,"fasta"):
 				genomeSeq = str(seq_record.seq)
@@ -202,14 +226,16 @@ class Ui_Form(object):
 				
 				
 
-				os.system(installationDirectory+"src/conda/bin/makeblastdb -dbtype nucl -in "+genomeName)
-				os.system(installationDirectory+"src/conda/bin/tblastn -query "+installationDirectory +
-							"src/scripts/annotation/proteinDB/"+f+" -db "+genomeName+" -outfmt 6 -max_intron_length 350000 | sort -k 12rn,12rn  > preOutputBlast.txt")
-				time.sleep(1)
-				os.system("head -20 preOutputBlast.txt > preOutputBlast2.txt")
-				time.sleep(1)
-				os.system("sort -k 3rn,3rn -k12rn,12rn preOutputBlast2.txt > outputBlast.txt")
-				os.system("rm preOutputBlast.txt preOutputBlast2.txt -f ")
+				logFile.write("\nLocus "+locus+"\n")
+				runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
+				runner.run("tblastn", "-query", installationDirectory+"src/scripts/annotation/proteinDB/"+f,
+						   "-db", genomeName, "-outfmt", "6", "-max_intron_length", "350000", stdout="preOutputBlast.txt")
+				# Was `tblastn | sort -k 12rn,12rn`, `head -20`, `sort -k 3rn,3rn -k12rn,12rn` (with
+				# a 1 s sleep around head). Tied hits break as GNU sort breaks them (textsort), since
+				# the first line picks the model.
+				sort_file_numeric_desc("preOutputBlast.txt", "preOutputBlast2.txt", [12], head=20)
+				sort_file_numeric_desc("preOutputBlast2.txt", "outputBlast.txt", [3, 12])
+				remove_files("preOutputBlast.txt", "preOutputBlast2.txt")
 				blastFile = open("outputBlast.txt")
 				bestCoverage = 0
 				blastLine = blastFile.readline().rstrip()
@@ -250,7 +276,8 @@ class Ui_Form(object):
 				
 				
 				
-				os.system(installationDirectory+"src/conda/bin/exonerate --model protein2genome tempFasta.fasta "+genomeName+" --showtargetgff -s 0 -n 1 --forcegtag --minintron 35 --maxintron 10000  >outputExonerate")
+				runner.run("exonerate", "--model", "protein2genome", "tempFasta.fasta", genomeName, "--showtargetgff", "-s", "0", "-n", "1",
+						   "--forcegtag", "--minintron", "35", "--maxintron", "10000", stdout="outputExonerate")
 
 
 
@@ -625,7 +652,8 @@ class Ui_Form(object):
 					#  ***************************************************************************
 
 
-					os.system(installationDirectory+"src/conda/bin/exonerate --model protein2genome tempFasta.fasta "+genomeName+" --showtargetgff -s 0 -n 1 --refine full --forcegtag --minintron 35 --maxintron 10000 >outputExonerate")
+					runner.run("exonerate", "--model", "protein2genome", "tempFasta.fasta", genomeName, "--showtargetgff", "-s", "0", "-n", "1",
+							   "--refine", "full", "--forcegtag", "--minintron", "35", "--maxintron", "10000", stdout="outputExonerate")
 
 					#Check Exonerate output *****************************************************************
 					#Check the proteins gave a match in the target genome
@@ -1156,7 +1184,8 @@ class Ui_Form(object):
 
 
 
-			os.system("rm tempFasta.fasta outputExonerate outputBlast.txt -f")
+			remove_files("tempFasta.fasta", "outputExonerate", "outputBlast.txt")
+			ctx.stage = "proteins"
 
 
 			#Annotate lncRNA
@@ -1309,19 +1338,40 @@ class Ui_Form(object):
 			
 
 			outfile.close()
-			os.system("mv temp140875.gff "+suffixName+"_annotation.gff")
+			os.replace("temp140875.gff", suffixName+"_annotation.gff")
 		
 			infileGFF.close()
 
-			os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"/src/scripts/annotation/lncRNA_annotation.py -f "+installationDirectory+"/src/scripts/annotation/proteinDB/lncRNAs.fasta -i "+ file2Annotate+" -o lncRNA140875 -c "+installationDirectory+"/src/conda/")
-			os.system("cat "+suffixName+"_cds.fasta lncRNA140875_lncrna_seqs.fasta > temp_cds.fasta")
-			os.system("cat "+suffixName+"_annotation.gff lncRNA140875_lncrna_gff3.gff > temp_gff.gff" )
-			os.system("mv temp_cds.fasta "+suffixName+"_cds.fasta")
+			ctx.stage = "lncRNA"
+			runner.run("python3", installationDirectory+"src/scripts/annotation/lncRNA_annotation.py",
+					   "-f", installationDirectory+"src/scripts/annotation/proteinDB/lncRNAs.fasta",
+					   "-i", file2Annotate, "-o", "lncRNA140875", "-d", installationDirectory)
+			concat_files("temp_cds.fasta", suffixName+"_cds.fasta", "lncRNA140875_lncrna_seqs.fasta")
+			concat_files("temp_gff.gff", suffixName+"_annotation.gff", "lncRNA140875_lncrna_gff3.gff")
+			os.replace("temp_cds.fasta", suffixName+"_cds.fasta")
 
-			os.system("mv temp_gff.gff "+suffixName+"_annotation.gff")
+			os.replace("temp_gff.gff", suffixName+"_annotation.gff")
 
-			os.system("rm -rf lncRNA140875* outputBlast.txt tempFasta.fasta")
-			os.system("mv "+suffixName+"* "+outputFolder)
+			remove_all("lncRNA140875*", "outputBlast.txt", "tempFasta.fasta")
+			ctx.stage = "outputs"
+			for path in sorted(glob.glob(suffixName+"*")):   # was `mv <genome>* <outputFolder>`
+				shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
+
+		results = []
+		for file2Annotate in self.confFiles:
+			# Every genome starts from the batch's folder, and one failed genome never stops the batch.
+			os.chdir(workingDirectory)
+			ctx = batch.SampleContext((file2Annotate.split("/"))[-1])
+			try:
+				annotateGenome(file2Annotate, ctx)
+				results.append(batch.SampleResult(ctx.name, ok=True))
+			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+				self.logArea.append("\n\nGenome "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+				self.logArea.repaint()
+			finally:
+				ctx.close()
+		os.chdir(workingDirectory)
 
 
 
@@ -1330,6 +1380,15 @@ class Ui_Form(object):
 	
 		self.logArea.append("\n\nAnnotations completed!\n")
 		self.logArea.repaint()
+		summary = batch.format_summary(results)
+		batch.write_summary(outputFolder, results)
+		print(summary)
+		msg = QMessageBox()
+		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setWindowTitle("Annotation finished")
+		msg.setText(summary)
+		msg.setStandardButtons(QMessageBox.Ok)
+		msg.exec_()
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate

@@ -71,7 +71,12 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   compared in canonical form (GFF lines and FASTA records sorted), because the module writes genes in
   `os.listdir()` order, which depends on the filesystem. `--twice` checks determinism; `--record`
   writes a new manifest (only when the checks pass). It also produced the Merlin GFF + CDS fixture
-  in `tests/fixtures/snpcalling/` that the SNP-calling smoke test (#68) uses as input.
+  in `tests/fixtures/snpcalling/` that the SNP-calling smoke test (#68) uses as input. Since the
+  command-runner migration (#49), `<genome>_logFile.txt`, `<genome>_tools.log` and
+  `batch_summary.txt` are left out of the fingerprint (the golden predates them; the summary is
+  checked instead). `--with-failing-sample` puts `broken.fasta` (not FASTA) first: makeblastdb
+  rejects it, so it must fail alone in stage "gene models" with `broken.fasta_FAILED` and no
+  annotation files, the summary must say 2 of 3, and the two real genomes must still match the golden.
 
 - **SNP calling** (#68): `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`
   (~1 min). It runs the merlin and merlinVar reads against the Merlin reference, using the Merlin GFF +

@@ -166,8 +166,12 @@ class Checks(unittest.TestCase):
         self.sample = self.run / "merlin"
         self.refine = self.sample / "5_refineAssembly"
         self.refine.mkdir(parents=True)
-        (self.sample / "logFile.log").write_text("Assembly sequence refining ended at 12:00")
-        (self.refine / "notRefined.txt").write_text("")
+        # #99: a gap left open is listed in notRefined.txt and under logFile.log's warning
+        not_closed = "19690-20705 (joinScaffolds_careful.py and joinScaffolds.py both failed)\n"
+        (self.sample / "logFile.log").write_text(
+            "WARNING! The following ranges were not closed during the assembly refining step:\n"
+            + not_closed + "Assembly sequence refining ended at 12:00")
+        (self.refine / "notRefined.txt").write_text(not_closed)
         # stage-5 input: Merlin with 300 bp missing at the start, so its coordinates are offset
         self.stage4 = self.ref[300:]
         self.genome = self.ref                                      # A closed, B as it was
@@ -194,13 +198,13 @@ class Checks(unittest.TestCase):
         self.lay_out()
         self.assertEqual(h.parse_join_attempts((self.sample / "tools.log").read_text()), self.attempts)
 
-    def test_expected_outcome_passes_with_reports_and_the_known_bug_note(self):
+    def test_expected_outcome_passes_with_reports(self):
         problems, notes = self.lay_out()
         self.assertEqual(problems, [])
         text = "\n".join(notes)
         self.assertIn("A closed by joinScaffolds.py", text)
         self.assertIn("B left open", text)
-        self.assertIn("#99", text)
+        self.assertIn("B reported as not closed", text)
 
     def test_window_coordinates_follow_the_stage4_genome(self):
         # attempts at Merlin coordinates, 2.3 kb from the stage-4 ones (offset 300 + 2,000): no match
@@ -257,10 +261,20 @@ class Checks(unittest.TestCase):
         problems, _ = self.lay_out()
         self.assertTrue(any("B" in p and "2 times" in p for p in problems), problems)
 
-    def test_known_bug_note_turns_into_news_when_99_is_fixed(self):
-        (self.refine / "notRefined.txt").write_text("19690\t20705\n")
-        _, notes = self.lay_out()
-        self.assertTrue(any("notRefined.txt is no longer empty" in n for n in notes), notes)
+    def test_b_not_reported_fails_check_4(self):
+        """#99: before the fix, notRefined.txt was never written, so nothing said B stayed open."""
+        (self.refine / "notRefined.txt").write_text("")
+        (self.sample / "logFile.log").write_text("Assembly sequence refining ended at 12:00")
+        problems, _ = self.lay_out()
+        self.assertTrue(any("B" in p and "notRefined.txt" in p for p in problems), problems)
+        self.assertTrue(any("B" in p and "logFile.log" in p for p in problems), problems)
+
+    def test_a_reported_as_not_closed_fails_check_3(self):
+        line = "9721-10690 (joinScaffolds_careful.py and joinScaffolds.py both failed)\n"
+        with open(str(self.refine / "notRefined.txt"), "a") as fh:
+            fh.write(line)
+        problems, _ = self.lay_out()
+        self.assertTrue(any("A" in p and "not closed" in p for p in problems), problems)
 
 
 class Golden(unittest.TestCase):

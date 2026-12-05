@@ -718,6 +718,8 @@ class Ui_Form(object):
 							runner.run_best_effort(logFile, "joinScaffolds.py on range "+line, "python3", "joinScaffolds.py", "join", read1_toFill, read2_toFill, "finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt", "f", "finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt", "f", installationDirectory, self.numThreadsCombo.currentText())
 							if os.path.isfile("joined_finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==False:
 								print("Both alogrithms failed on range,",line)
+								# The gap is left open: record it for logFile.log's warning below (#99).
+								notRefined.write(fields[0]+"-"+fields[1]+" (joinScaffolds_careful.py and joinScaffolds.py both failed)\n")
 								print("Now performing 30 steps of joinScaffold trivial in both directions and recording the output")
 								#os.system("mv joinScaffold_trivialSeq.fasta finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_greedy.fasta ")
 								#os.system(installationDirectory+"src/conda/bin/python revComp.py joinScaffold_trivialSeq.fasta >temp.fasta; mv temp.fasta joinScaffold_trivialSeq.fasta")
@@ -741,6 +743,7 @@ class Ui_Form(object):
 								newRef.close()
 
 
+				notRefined.close()
 				noRef = []
 				infile2 = open("notRefined.txt")
 				while True:

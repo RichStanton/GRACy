@@ -201,13 +201,12 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   2. `joinScaffolds_careful.py` ran for a gap at each window, within ±2 kb once placed in the
      stage-5 input;
   3. A is closed: a `joined_*` file, and 1,900–2,100 bp with no N between Merlin's flanks;
-  4. B is left open: no `joined_*` file;
+  4. B is left open and reported: no `joined_*` file, and it's listed in `notRefined.txt` and under
+     `logFile.log`'s "not closed" warning (#99), where A must not be;
   5. every flank appears once.
 
   The flanks are 200 bp of Merlin, 500–700 bp out from each window. Closer in, the genome correctly
   isn't Merlin: the fill reads' SNPs remain at A, and B's Ns spill a few bp past it.
-- **Known bug #99:** a gap left open is never reported. The run prints a note for it; when #99 is
-  fixed the note says so, and it becomes a hard check.
 - **Golden** `tests/expected/smoke_assembly_gap.fingerprint`, from three identical runs: 235,645 bp
   with 1,020 N (B).
 - The run takes ~8 min and ~9 GB, so **run it alone**. It is **required for any change to stage 5,

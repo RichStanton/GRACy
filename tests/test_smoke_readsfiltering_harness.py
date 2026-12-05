@@ -5,6 +5,9 @@ Thresholds were fixed before the first real run was examined:
   host removal (a 10 kb Merlin window, 4.2% of the genome) removes 2-8% of reads;
   renaming is applied (sampleA/sampleB, never the original names);
   Merlin alignment of the original reads: >= 95% of the genome covered, >= 90% of reads mapping.
+#76 (fixed before its first real run): the "original reads" rows describe the raw reads, so the original
+reads mapping to Merlin exceed the filtered reads mapping by >= 90% of the reads removed as host (the
+host is a Merlin window); the filtered rows exist; every percentage uses its own count's denominator.
 """
 
 import shutil
@@ -29,22 +32,33 @@ ROWS = ["Original reads", "Number Reads after host reads removal", "Percentage R
         "Number Reads after deduplication", "Percentage Reads after deduplication",
         "Merlin coverage for original reads", "Number Original reads mapping to Merlin",
         "Percentage Original reads mapping to Merlin", "Number of bases covered by original reads",
-        "Percentage of bases covered by original reads"]
+        "Percentage of bases covered by original reads",
+        "Merlin coverage for reads after host reads removal and adaptor trimming",
+        "Number of reads after host reads removal and adaptor trimming mapping to Merlin",
+        "Percentage of reads after host reads removal and adaptor trimming mapping to Merlin",
+        "Number of bases covered by reads after host reads removal and adaptor trimming",
+        "Percentage of bases covered by reads after host reads removal and adaptor trimming",
+        "Merlin coverage for deduplicated reads", "Number of deduplicated reads mapping to Merlin",
+        "Percentage of deduplicated reads mapping to Merlin", "Number of bases covered by deduplicated reads",
+        "Percentage of bases covered by deduplicated reads"]
+ORIGINAL_MAPPED, FILTERED_MAPPED, DEDUP_MAPPING_PCT = 8, 13, 19
 
 
-def table(samples):
-    """samples: {name: [values in ROWS order]} -> summaryTable.txt text (the module's layout)."""
+def table(samples, rows=ROWS):
+    """samples: {name: [values in rows order]} -> summaryTable.txt text (the module's layout)."""
     names = list(samples)
     out = "Statistics\t" + "".join(n + "\t" for n in names) + "\n"
-    for i, row in enumerate(ROWS):
+    for i, row in enumerate(rows):
         out += row + "\t" + "".join(str(samples[n][i]) + "\t" for n in names) + "\n"
     return out
 
 
 def good():
-    # As the module writes it: the "Percentage of bases covered" row is really a FRACTION (0.99),
-    # unlike every other Percentage row (0-100). Breadth is judged from the base count instead.
-    return [100000, 95800, 95.8, 95700, 95.7, 95000, 95.0, 50.0, 99000, 99.0, 235000, 0.99]
+    # 4,200 reads removed as host, all of them Merlin reads: the original reads map 4,200 more.
+    return [100000, 95800, "95.80", 95700, "95.70", 95000, "95.00",
+            50.0, 99900, "99.90", 235000, "99.73",      # original reads (denominator 100,000)
+            48.0, 95700, "100.00", 235000, "99.73",     # after host removal + trimming (95,700)
+            47.5, 95000, "100.00", 235000, "99.73"]     # deduplicated (95,000)
 
 
 class SummaryTable(unittest.TestCase):
@@ -84,8 +98,31 @@ class SummaryTable(unittest.TestCase):
         low[10] = 212000                                 # 90% of Merlin's 235,646 bases covered
         self.assertTrue(any("covered" in p for p in self.check({"sampleA": low, "sampleB": good()})))
         low = good()
-        low[9] = 85.0                                    # 85% of reads mapping
+        low[8], low[9] = 85000, "85.00"                  # 85% of reads mapping
         self.assertTrue(any("mapping" in p for p in self.check({"sampleA": low, "sampleB": good()})))
+
+    def test_original_rows_must_describe_the_original_reads(self):
+        """#76: the old module aligned the filtered reads and called them original."""
+        old = good()
+        old[ORIGINAL_MAPPED], old[ORIGINAL_MAPPED + 1] = 95700, "95.70"
+        self.assertTrue(any("original" in p for p in self.check({"sampleA": old, "sampleB": good()})))
+
+    def test_filtered_rows_are_required(self):
+        rows = [r for r in ROWS if "adaptor trimming mapping" not in r]
+        values = [v for r, v in zip(ROWS, good()) if "adaptor trimming mapping" not in r]
+        (self.d / "summaryTable.txt").write_text(table({"sampleA": values, "sampleB": values}, rows))
+        problems = self.h.check_summary(self.d / "summaryTable.txt", self.h.SAMPLE_NAMES)
+        self.assertTrue(any("missing" in p for p in problems), problems)
+
+    def test_each_percentage_uses_its_own_count(self):
+        """#76: the deduplicated reads' mapping percentage divided by the ORIGINAL read count."""
+        old = good()
+        old[DEDUP_MAPPING_PCT] = "95.00"                 # 95,000 / 100,000 instead of / 95,000
+        self.assertTrue(any("Percentage of deduplicated reads mapping" in p
+                            for p in self.check({"sampleA": old, "sampleB": good()})))
+        bad = good()
+        bad[2] = "95.79"
+        self.assertTrue(any("host reads removal" in p for p in self.check({"sampleA": bad, "sampleB": good()})))
 
     def test_renaming_must_be_applied(self):
         self.assertTrue(any("sample" in p for p in self.check({"merlin": good(), "merlinVar": good()})))
@@ -179,7 +216,7 @@ class RunnerFilesAndFailover(unittest.TestCase):
         for s in ok:
             (self.d / (s + "_nh_tr_1.fastq")).write_text("@r\nA\n+\nI\n")
         for s in failed:
-            (self.d / (s + "_FAILED")).write_text("GRACy: this sample FAILED (now)\nstage: host removal\ntool: bowtie2\n")
+            (self.d / (s + "_FAILED")).write_text("GRACy: this sample FAILED (now)\nstage: " + self.h.FAILED_STAGE + "\ntool: bowtie2\n")
         (self.d / "batch_summary.txt").write_text("%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
 
     def test_batch_outcome(self):

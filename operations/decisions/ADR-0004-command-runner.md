@@ -105,3 +105,27 @@ A module `src/scripts/utils/toolrunner.py` (Python 3.7; reuses `toolpath.py`) pr
 - The GUI still freezes during a run, and there's no Cancel button. That's **#14**, not this
   runner.
 - Logs grow (`tools.log`); nothing is silenced any more.
+
+## Addendum — 2026-12-05: stderr failure patterns for tools that exit 0 on error (#52)
+
+**Finding.** prinseq-lite 0.20.4 ends every error with an explicit `exit(0)` (its `printError`
+routine). That isn't documented, and 0.20.4 is the last release. On a FASTQ with a malformed record
+part-way through, it prints `ERROR: The number of bases and quality scores are not the same …` to
+stderr, **keeps only the reads before that record**, and exits 0. Decision 1 ("a non-zero exit
+raises") couldn't see that, so assembly stage 1 carried on with a silently reduced read set.
+
+PRINSEQ++ 1.2.4, the maintained rewrite, was checked as an alternative and is no better: it exits 0
+and keeps a read whose quality line is shorter than its sequence, and it segfaults on non-FASTQ
+input.
+
+**Decision.** `toolrunner.STDERR_FAILURES` maps a tool name to a regex that marks a failure in its
+stderr. A matching stage raises `ToolError` even with exit 0. The error carries the matched line as
+`stderr_failure`: the summary says "<tool> reported an error (exit 0)", and the marker shows the
+line. It's checked for every stage of `run()` and `run_pipeline()`.
+- **Kept narrow:** only tools known to exit 0 on failure are listed. Today that's `prinseq-lite.pl`,
+  with `^ERROR:` at the start of a line. Exit codes stay the rule for everything else, so ordinary
+  stderr chatter can never fail a run.
+
+**Limit.** A file cut off exactly at a line break makes prinseq drop the incomplete last record
+**without** an `ERROR:` line. No stderr check can see that. An input-structure check before processing
+is the follow-up for that case: #86.

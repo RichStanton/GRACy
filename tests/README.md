@@ -57,7 +57,9 @@ genome, re-approve: confirm the new genome and replace the fingerprint file in t
 `--with-failing-genome` (#12) runs a two-sample batch whose first sample has reads truncated
 inside their first record. It checks that the bad sample is marked `FAILED` at stage 1 with no
 genome, that the good sample still matches the golden, and that `batch_summary.txt` reports
-1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes.
+1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes. Since
+#52, the marker must show prinseq's own `ERROR:` line: prinseq exits 0, and the runner now reads its
+stderr. Before, prinseq "succeeded" and the next helper failed instead.
 
 **Module smoke tests** (#66–#70) guard the other modules before their migration to the command runner
 (#46–#50). They share `tests/harness/module_smoke.py`: drive the real Qt module headless, fingerprint

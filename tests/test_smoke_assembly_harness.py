@@ -163,12 +163,22 @@ class FailingSampleMode(unittest.TestCase):
         if genome:
             (self.run_dir / (self.h.FAILING_PROJECT + "_genome.fasta")).write_text(">x\nACGT\n")
 
-    GOOD_MARKER = "stage: 1 (clean reads)\ntool: python3 runQualityFiltering.py\nexit code: 1\n"
+    # #52: prinseq (inside the helper) now fails on the bad reads itself, with its own message.
+    GOOD_MARKER = ("stage: 1 (clean reads)\ntool: python3 runQualityFiltering.py\nexit code: 1\n"
+                   "stderr (last lines):\ntoolrunner.ToolError: prinseq-lite.pl failed (exit 0, but it reported an "
+                   "error: ERROR: The number of bases and quality scores are not the same for sequence \"x\".)\n")
     GOOD_SUMMARY = "1 of 2 samples completed.\nFailed:\n  badsample: python3 runQualityFiltering.py exited 1 in stage 1 (clean reads) (see ...)\n"
 
     def test_check_failover_accepts_the_expected_outcome(self):
         self._lay_out(self.GOOD_MARKER, self.GOOD_SUMMARY)
         self.assertEqual(self.h.check_failover(self.run_dir), [])
+
+    def test_check_failover_requires_prinseq_to_be_the_tool_that_failed(self):
+        """#52: before, prinseq "succeeded" and the next helper (mergeQualFilteredMates.py) failed."""
+        merge = "stage: 1 (clean reads)\ntool: python3 runQualityFiltering.py\nexit code: 1\n" \
+                "stderr (last lines):\ntoolrunner.ToolError: python3 mergeQualFilteredMates.py failed (exit 1)\n"
+        self._lay_out(merge, self.GOOD_SUMMARY)
+        self.assertTrue(any("prinseq" in p for p in self.h.check_failover(self.run_dir)))
 
     def test_check_failover_rejects_missing_marker_genome_or_wrong_summary(self):
         self._lay_out(None, "2 of 2 samples completed.\n", genome=True)

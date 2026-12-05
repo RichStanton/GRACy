@@ -401,7 +401,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | ~~macOS `.DS_Store` / `._*` files committed~~ | Throughout | — | Done (#8) |
 | ~~No test suite~~ | Repo root | — | Done: unittest suite in CI (#11) + two end-to-end goldens (Merlin, merlinVar), failover mode (`tests/README.md`) |
 | ~~`>null` redirects write a literal file `null`~~ | Throughout | — | Done (#10) |
-| prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | Open → #52 |
+| prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break still loses its last record silently → #86 (input FASTQ check) |
 | SNP calling: lofreq `call-parallel` threshold depends on thread count | `snpCallingQt.py` | Medium | Open → #63 |
 | Linux-only despite partial `sys.platform == "win32"` checks | Throughout | Low |
 

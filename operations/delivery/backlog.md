@@ -67,7 +67,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #68 | open |
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #67 | open |
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #70 | open |
-| [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | open |
+| [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | ✅ closed (PR #77) |
 | [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | ✅ closed (PR #71) |
 | [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | ✅ closed (PR #72) |
 | [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | ✅ closed (PR #74) |

@@ -19,7 +19,7 @@ be skipped unless PyQt5 is importable.
 | Location | Holds | Tracked? |
 |---|---|---|
 | `tests/` | unittest regression tests, one per fix, each naming its issue in the docstring | yes |
-| `tests/harness/` | reusable **verification scripts** too heavy for unittest (e.g. `verify_install.sh`, the full toolchain-install reproducer; `smoke_assembly.{sh,py}`, the #11 end-to-end pipeline run) | yes |
+| `tests/harness/` | reusable **verification scripts** too heavy for unittest (e.g. `verify_install.sh`, the full toolchain-install reproducer; `verify_toolchain.sh`, a seconds-long check that every tool in all three envs loads (guarded by `test_verify_toolchain.py`); `smoke_assembly.{sh,py}`, the #11 end-to-end pipeline run) | yes |
 | `tests/fixtures/` | small committed **inputs** a test needs (e.g. `smoke_assembly.conf.template`) | yes |
 | `tests/expected/` | **golden / known-good outputs** to diff against (e.g. `smoke_assembly.fingerprint`, the #11 end-to-end baseline) | yes |
 | `testDataset/` | pipeline sample reads for smoke runs — lives at the repo root, referenced by path in the app | yes |

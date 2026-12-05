@@ -55,11 +55,11 @@ and isn't run in CI, which runs only the fast `test_*.py` suite. If a change is 
 genome, re-approve: confirm the new genome and replace the fingerprint file in the same PR.
 
 `--with-failing-genome` (#12) runs a two-sample batch whose first sample has reads truncated
-inside their first record. It checks that the bad sample is marked `FAILED` at stage 1 with no
-genome, that the good sample still matches the golden, and that `batch_summary.txt` reports
-1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes. Since
-#52, the marker must show prinseq's own `ERROR:` line: prinseq exits 0, and the runner now reads its
-stderr. Before, prinseq "succeeded" and the next helper failed instead.
+inside their first record. It checks that the bad sample is marked `FAILED` with no genome, that
+the good sample still matches the golden, and that `batch_summary.txt` reports 1 of 2. Run it with
+`--golden` whenever per-sample failover, the command runner or the input check changes. Since #86
+the input check catches the bad reads before any tool reads them: the marker must name stage
+"input check" and its message. (From #52 to #86, prinseq's own `ERROR:` line failed it in stage 1.)
 
 **Module smoke tests** (#66–#70) guard the other modules before their migration to the command runner
 (#46–#50). They share `tests/harness/module_smoke.py`: drive the real Qt module headless, fingerprint
@@ -90,8 +90,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   bowtie2 emits tied reads in varying order). Since the command-runner migration (#48), `<sample>_logFile.txt`,
   `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
   them; the summary is checked instead). `--with-failing-sample` puts `broken` (1,000 merlin pairs,
-  one quality line cut short) first: trim_galore rejects it, so it must fail alone in stage "quality
-  filtering" with `broken_FAILED` and no VCF/BAM/tables, the summary must say 2 of 3, and merlin and
+  one quality line cut short) first: the input check rejects it (#86; before, trim_galore did), so it
+  must fail alone in stage "input check" with `broken_FAILED` and no VCF/BAM/tables, the summary must say 2 of 3, and merlin and
   merlinVar must still match the golden.
   Since #82/#73 each sample also delivers `<sample>_alignment_sorted.bam.bai` (fingerprinted as
   `samtools idxstats`, since its bytes follow the BAM's) and `<sample>_snpTable.txt`. The BAM is the one
@@ -116,8 +116,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   changed stream byte can't hide. Since the command-runner migration (#46), `<sample>_logFile.txt`,
   `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
   them; the summary is checked instead). `--with-failing-sample` puts `broken` (1,000 merlin pairs,
-  one quality line cut short) first: bowtie2 rejects it, so it must fail alone at its first bowtie2 run, stage
-  "Merlin alignment (original reads)" (host removal before #76), with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
+  one quality line cut short) first: the input check rejects it (#86; before, bowtie2 did at its first run),
+  so it must fail alone in stage "input check", with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
   3, and sampleA/sampleB must still match the golden. The golden was re-recorded for #75 (summary
   percentages rounded to 2 decimals, breadth as 0–100): only `summaryTable.txt` changed, and its 14
   percentages were checked against the counts. It was re-recorded again for #76: the original-reads
@@ -137,8 +137,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs. Since the
   command-runner migration (#47), the runner's `HH:MM:SS OK tool` log lines, `<sample>_1_tools.log`
   and `batch_summary.txt` are left out of the fingerprint (the golden predates them; the summary is
-  checked instead). `--with-failing-sample` adds a sample bowtie2 rejects (one quality line cut
-  short): it must fail alone in stage "reference coverage" with `broken_1_FAILED` and no IDCard, the
+  checked instead). `--with-failing-sample` adds a sample the input check rejects (one quality line cut
+  short; #86, before which bowtie2 did): it must fail alone in stage "input check" with `broken_1_FAILED` and no IDCard, the
   summary must say 2 of 3, and the other two must still match the golden.
 
 - **ENA submission** (#70): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`

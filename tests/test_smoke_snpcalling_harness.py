@@ -122,7 +122,9 @@ class RunnerFilesAndFailover(unittest.TestCase):
         for s in ok:
             (self.d / (s + "_SNPs.vcf")).write_text("##fileformat=VCFv4.0\n")
         for s in failed:
-            (self.d / (s + "_FAILED")).write_text("GRACy: this sample FAILED (now)\nstage: quality filtering\ntool: trim_galore\n")
+            (self.d / (s + "_FAILED")).write_text(
+                "GRACy: this sample FAILED (now)\nstage: input check\nerror: FastqError: broken_1.fastq: "
+                "record 501 has a quality line of length 140 but a sequence of length 150\n")
         (self.d / "batch_summary.txt").write_text("%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
 
     def test_batch_outcome(self):
@@ -132,6 +134,14 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.assertTrue(self.h.check_batch(self.d, good, []))
         (self.d / (self.h.BROKEN + "_SNPs.vcf")).write_text("partial\n")
         self.assertTrue(any("output" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
+
+    def test_the_input_check_must_catch_the_broken_sample(self):
+        """#86: before, trim_galore rejected it at quality filtering."""
+        good = list(self.h.SAMPLES)
+        self.write(good, [self.h.BROKEN])
+        (self.d / (self.h.BROKEN + "_FAILED")).write_text(
+            "GRACy: this sample FAILED (now)\nstage: quality filtering\ntool: trim_galore\n")
+        self.assertTrue(any("input check" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
 
 
 

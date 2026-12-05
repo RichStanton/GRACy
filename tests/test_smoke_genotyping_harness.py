@@ -90,8 +90,8 @@ class Sanity(unittest.TestCase):
 
 
 class FailingSample(unittest.TestCase):
-    """#47: --with-failing-sample adds a sample that bowtie2 rejects (a quality line shorter than its
-    read), to show per-sample failover."""
+    """#47: --with-failing-sample adds a sample with a quality line shorter than its read, to show
+    per-sample failover. Since #86 the input check rejects it (before, bowtie2 did)."""
 
     def setUp(self):
         self.h = load()
@@ -114,7 +114,8 @@ class FailingSample(unittest.TestCase):
             (self.d / (s + "_1_IDCard.txt")).write_text("rl5a\n")
         for s in failed:
             (self.d / (s + "_1_FAILED")).write_text(
-                "GRACy: this sample FAILED (now)\nstage: reference coverage\ntool: bowtie2\nexit code: 134\n")
+                "GRACy: this sample FAILED (now)\nstage: input check\nerror: FastqError: broken_1.fastq: "
+                "record 501 has a quality line of length 140 but a sequence of length 150\n")
         (self.d / "batch_summary.txt").write_text(
             "%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
 
@@ -131,6 +132,14 @@ class FailingSample(unittest.TestCase):
         self.write_outputs(["merlin", "merlinVar"], ["broken"])
         self.assertTrue(any("IDCard" in p for p in
                             self.h.check_batch(self.d, ["merlin", "merlinVar"], ["broken"])))  # failed but has a result
+
+    def test_the_input_check_must_catch_the_broken_sample(self):
+        """#86: before, bowtie2 rejected it in stage "reference coverage"."""
+        self.write_outputs(["merlin", "merlinVar"], ["broken"])
+        (self.d / "broken_1_FAILED").write_text(
+            "GRACy: this sample FAILED (now)\nstage: reference coverage\ntool: bowtie2\nexit code: 134\n")
+        self.assertTrue(any("input check" in p for p in
+                            self.h.check_batch(self.d, ["merlin", "merlinVar"], ["broken"])))
 
 
 class Fingerprint(unittest.TestCase):

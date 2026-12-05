@@ -19,10 +19,9 @@ percentage is its own count over its own denominator (rounded to 2 decimals, #75
 
 Since the command-runner migration (#46) the module also writes <sample>_logFile.txt,
 <sample>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the batch
-summary is checked instead. --with-failing-sample puts a sample bowtie2 rejects first (`broken`:
-1,000 merlin pairs with one quality line cut short): it must fail alone in stage "Merlin alignment
-(original reads)", its first bowtie2 run (host removal before #76)
-(broken_FAILED, no reads, plots or summaryTable column), the summary must say 2 of 3, and sampleA
+summary is checked instead. --with-failing-sample puts a sample the input check rejects first (`broken`:
+1,000 merlin pairs with one quality line cut short; #86, before which bowtie2 rejected it at its first
+run): it must fail alone in stage "input check" (broken_FAILED, no reads, plots or summaryTable column), the summary must say 2 of 3, and sampleA
 and sampleB must still match the golden.
 """
 
@@ -146,13 +145,15 @@ def write_recoding_table(folder, failing=False):
 # --- Per-sample failover (#46) -----------------------------------------------------------------
 BROKEN = "broken"
 BROKEN_READS, BROKEN_RECORD = 1000, 500     # pairs taken from merlin; record whose quality is cut
-FAILED_STAGE, FAILED_TOOL = "Merlin alignment (original reads)", "bowtie2"   # #76: first bowtie2 run; was host removal
+FAILED_STAGE = "input check"   # #86: caught before any tool reads the reads
+FAILED_ERROR = ("error: FastqError: broken_1.fastq: record 501 has a quality line of length 140 "
+                "but a sequence of length 150")
 
 
 def write_broken_sample(folder):
     """broken_{1,2}.fastq: the first 1,000 merlin pairs with one quality line 10 characters short of
-    its read. bowtie2 aborts on it ("more read characters than quality values"), so the sample
-    fails at its first bowtie2 run: the original reads' Merlin alignment (#76; was host removal)."""
+    its read. The input check rejects it before any tool reads it, so the sample fails in stage
+    "input check" (#86; before, bowtie2 aborted on it at the original reads' Merlin alignment)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     pair = []
@@ -168,7 +169,7 @@ def write_broken_sample(folder):
 
 
 def check_batch(out_dir, ok, failed):
-    """Problems with the batch outcome: the summary's count, a FAILED marker naming stage and tool
+    """Problems with the batch outcome: the summary's count, a FAILED marker naming the stage and the input check's message
     and no outputs for each failed sample, no marker for the others. [] if as expected."""
     out_dir = Path(out_dir)
     problems = []
@@ -182,8 +183,8 @@ def check_batch(out_dir, ok, failed):
         text = marker.read_text() if marker.is_file() else ""
         if not text:
             problems.append("%s: no FAILED marker" % s)
-        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
-            problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
+        elif "stage: %s\n" % FAILED_STAGE not in text or FAILED_ERROR not in text:
+            problems.append("%s: marker doesn't name stage %r and the input check's message (#86)" % (s, FAILED_STAGE))
         extra = sorted(q.name for q in out_dir.glob(s + "_*")
                        if not q.name.endswith(("_FAILED", "_logFile.txt", "_tools.log")))
         if extra:
@@ -286,7 +287,7 @@ def main(argv=None):
     p.add_argument("--outputs", type=Path, nargs="+", default=None,
                    help="check existing output folder(s) from an earlier run instead of running again")
     p.add_argument("--with-failing-sample", action="store_true",
-                   help="put a sample bowtie2 rejects first: it must fail alone, the others still match (#46)")
+                   help="put a sample the input check rejects first: it must fail alone, the others still match (#46, #86)")
     args = p.parse_args(argv)
     failing = args.with_failing_sample
     failed = [BROKEN] if failing else []

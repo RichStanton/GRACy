@@ -20,9 +20,9 @@ nucmer + show-snps -C of the merlinVar golden genome vs Merlin) with <= 5% of ca
 
 Since the command-runner migration (#48) the module also writes <sample>_logFile.txt,
 <sample>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the batch
-summary is checked instead. --with-failing-sample puts a sample trim_galore rejects first (`broken`:
-1,000 merlin pairs with one quality line cut short): it must fail alone in stage "quality filtering"
-(broken_FAILED, no VCF/BAM/tables), the summary must say 2 of 3, and merlin and merlinVar must still
+summary is checked instead. --with-failing-sample puts a sample the input check rejects first (`broken`:
+1,000 merlin pairs with one quality line cut short; #86, before which trim_galore rejected it): it must
+fail alone in stage "input check" (broken_FAILED, no VCF/BAM/tables), the summary must say 2 of 3, and merlin and merlinVar must still
 match the golden.
 """
 
@@ -226,12 +226,15 @@ def fingerprints(out_dir, skip=()):
 # --- Per-sample failover (#48) -----------------------------------------------------------------
 BROKEN = "broken"
 BROKEN_READS, BROKEN_RECORD = 1000, 500     # pairs taken from merlin; record whose quality is cut
-FAILED_STAGE, FAILED_TOOL = "quality filtering", "trim_galore"
+FAILED_STAGE = "input check"   # #86: caught before any tool reads the reads
+FAILED_ERROR = ("error: FastqError: broken_1.fastq: record 501 has a quality line of length 140 "
+                "but a sequence of length 150")
 
 
 def write_broken_sample(folder):
     """broken_{1,2}.fastq: the first 1,000 merlin pairs with one quality line 10 characters short of
-    its read. cutadapt (inside trim_galore) rejects it, so the sample fails at quality filtering."""
+    its read. The input check rejects it before any tool reads it, so the sample fails in stage
+    "input check" (#86; before, cutadapt inside trim_galore rejected it at quality filtering)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     pair = []
@@ -247,7 +250,7 @@ def write_broken_sample(folder):
 
 
 def check_batch(out_dir, ok, failed):
-    """Problems with the batch outcome: the summary's count, a FAILED marker naming stage and tool
+    """Problems with the batch outcome: the summary's count, a FAILED marker naming the stage and the input check's message
     and no outputs for each failed sample, no marker for the others. [] if as expected."""
     out_dir = Path(out_dir)
     problems = []
@@ -261,8 +264,8 @@ def check_batch(out_dir, ok, failed):
         text = marker.read_text() if marker.is_file() else ""
         if not text:
             problems.append("%s: no FAILED marker" % s)
-        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
-            problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
+        elif "stage: %s\n" % FAILED_STAGE not in text or FAILED_ERROR not in text:
+            problems.append("%s: marker doesn't name stage %r and the input check's message (#86)" % (s, FAILED_STAGE))
         extra = sorted(q.name for q in out_dir.glob(s + "_*")
                        if not q.name.endswith(("_FAILED", "_logFile.txt", "_tools.log")))
         if extra:
@@ -284,7 +287,7 @@ def main(argv=None):
     p.add_argument("--outputs", type=Path, nargs="+", default=None,
                    help="check existing output folder(s) from an earlier run instead of running again")
     p.add_argument("--with-failing-sample", action="store_true",
-                   help="put a sample trim_galore rejects first: it must fail alone, the others still match (#48)")
+                   help="put a sample the input check rejects first: it must fail alone, the others still match (#48, #86)")
     p.add_argument("--no-dedup", action="store_true",
                    help="Deduplication = No (#82); compare with tests/expected/smoke_snpcalling_nodedup.manifest")
     args = p.parse_args(argv)

@@ -95,7 +95,12 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   bases covered" row is really a fraction) and ≥ 90% mapping. Normalised (each observed between two
   runs): FASTQs compared as sorted records (host removal's multi-threaded bowtie2 reorders reads),
   plot creation dates (eps/pdf/svg) and matplotlib's random SVG IDs. PDFs are decoded losslessly so a
-  changed stream byte can't hide.
+  changed stream byte can't hide. Since the command-runner migration (#46), `<sample>_logFile.txt`,
+  `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
+  them; the summary is checked instead). `--with-failing-sample` puts `broken` (1,000 merlin pairs,
+  one quality line cut short) first: bowtie2 rejects it, so it must fail alone in stage "host
+  removal" with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
+  3, and sampleA/sampleB must still match the golden.
 
 - **Genotyping** (#66): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
   (~5 min). **Memory-heavy: run it alone.** Each `jellyfish count -m 17 -s 6G` peaks at ~9.3 GB

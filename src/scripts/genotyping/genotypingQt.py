@@ -44,25 +44,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # Tools run through the command runner (#47, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
+from shellfree import average_depth   # was `samtools depth | awk` (shared with reads filtering, #46)
 import batch
 import shutil
 import traceback
 
-
-def average_depth(depthPath):
-	"""Mean of column 3 of `samtools depth` output, read back exactly as the module used to read
-	`awk '{sum+=$3} END { print sum/NR}'` (integers printed as integers, others with "%.6g"), so
-	the detection threshold derived from it is unchanged. No positions: ValueError (awk divided by
-	zero and left an empty file, which crashed the float() reading it)."""
-	total, count = 0.0, 0
-	with open(depthPath) as fh:
-		for line in fh:
-			total += float(line.split()[2])
-			count += 1
-	if count == 0:
-		raise ValueError("samtools depth reported no covered positions (" + depthPath + ")")
-	mean = total / count
-	return float(str(int(mean)) if mean == int(mean) else "%.6g" % mean)
 
 
 class Ui_Form(object):

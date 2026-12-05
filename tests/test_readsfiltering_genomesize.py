@@ -1,14 +1,14 @@
 """Regression tests for BUG-5 (issue #6).
 
 `readsFilteringQt.py` divided the aligned breadth by the HCMV genome size to get a
-coverage fraction, with the magic number `235646.0` hardcoded at two sites. Extracted
+coverage fraction (a percentage since #75), with the magic number `235646.0` hardcoded at two sites. Extracted
 to a single named constant, `HCMV_GENOME_SIZE`, referenced in both coverage calculations.
 
 - GenomeSizeConstantTest — the constant exists and keeps the exact value, so coverage
   numbers are unchanged for the HCMV reference. Requires the bundled interpreter
   (imports PyQt5/matplotlib); skipped otherwise.
 - SourceGuardTest — the literal appears once (the definition) and both divisions use the
-  constant. No deps.
+  constant (since #75 the division is format_percent(breadthValue, HCMV_GENOME_SIZE)). No deps.
 """
 import importlib.util
 import os
@@ -58,7 +58,7 @@ class SourceGuardTest(unittest.TestCase):
     def test_both_coverage_sites_use_the_constant(self):
         self.assertIn("HCMV_GENOME_SIZE = 235646.0", self.src)
         self.assertEqual(
-            len(re.findall(r"breadthValue\s*/\s*HCMV_GENOME_SIZE", self.src)), 2,
+            len(re.findall(r"breadthValue\s*/\s*HCMV_GENOME_SIZE|format_percent\(\s*breadthValue\s*,\s*HCMV_GENOME_SIZE\s*\)", self.src)), 2,
             "both coverage calculations should divide by HCMV_GENOME_SIZE",
         )
 

@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 
 
 # Length of the HCMV reference genome (bp), used to turn aligned breadth into a
-# coverage fraction. Defined once and shared by both coverage calculations (BUG-5,
+# coverage percentage (#75; was a fraction). Defined once and shared by both coverage calculations (BUG-5,
 # issue #6); was previously hardcoded as a magic number at each site.
 HCMV_GENOME_SIZE = 235646.0
 
@@ -34,6 +34,7 @@ from toolpath import ensure_tool_path
 # Tools run through the command runner (#46, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
 from shellfree import average_depth, count_lines   # were `| awk` and `| wc -l` stages
+from percent import format_percent   # summary percentages, rounded to 2 decimals (#75)
 import batch
 import glob
 import shutil
@@ -557,7 +558,7 @@ class Ui_Form(object):
 
 					numberOfReads = lineCount/2
 					datasetStatistics[dataset].append(str(numberOfReads))
-					datasetStatistics[dataset].append(str(numberOfReads*100/originalReadsNumber)[:4])
+					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
 					
 					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
 					self.logTextArea.repaint()
@@ -613,7 +614,7 @@ class Ui_Form(object):
 
 					numberOfReads = lineCount/2
 					datasetStatistics[dataset].append(str(numberOfReads))
-					datasetStatistics[dataset].append(str(numberOfReads*100/originalReadsNumber)[:4])
+					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
 					
 					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
 					self.logTextArea.repaint()
@@ -657,7 +658,7 @@ class Ui_Form(object):
 
 					numberOfReads = lineCount/2
 					datasetStatistics[dataset].append(str(numberOfReads))
-					datasetStatistics[dataset].append(str(numberOfReads*100/originalReadsNumber)[:4])
+					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
 					
 					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
 					
@@ -750,12 +751,12 @@ class Ui_Form(object):
 					readsMapping = float(readsMappingCount)
 
 					datasetStatistics[dataset].append(str(readsMapping))
-					datasetStatistics[dataset].append(str(readsMapping*100/originalReadsNumber)[:4])
+					datasetStatistics[dataset].append(format_percent(readsMapping, originalReadsNumber))
 
 					breadthValue = float(count_lines("depth_140875.txt"))
 
 					datasetStatistics[dataset].append(str(breadthValue))
-					datasetStatistics[dataset].append(str( breadthValue / HCMV_GENOME_SIZE )[:4])
+					datasetStatistics[dataset].append(format_percent(breadthValue, HCMV_GENOME_SIZE))
 
 
 
@@ -842,12 +843,12 @@ class Ui_Form(object):
 						readsMapping = float(readsMappingCount)
 
 						datasetStatistics[dataset].append(str(readsMapping))
-						datasetStatistics[dataset].append(str(readsMapping*100/originalReadsNumber)[:4])
+						datasetStatistics[dataset].append(format_percent(readsMapping, originalReadsNumber))
 
 						breadthValue = float(count_lines("depth_140875.txt"))
 
 						datasetStatistics[dataset].append(str(breadthValue))
-						datasetStatistics[dataset].append(str( breadthValue / HCMV_GENOME_SIZE )[:4])
+						datasetStatistics[dataset].append(format_percent(breadthValue, HCMV_GENOME_SIZE))
 
 
 				ctx.stage = "outputs"

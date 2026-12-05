@@ -55,5 +55,22 @@ class MigratedStagesStayMigrated(unittest.TestCase):
                                  % (stage, "\n".join(bad)))
 
 
+class NoTrivialJoinerLeft(unittest.TestCase):
+    """#104: stage 5 printed "Now performing 30 steps of joinScaffold trivial…" when both joiners
+    failed, but that step had been commented out since the original code (and #60 deleted
+    joinScaffolds_trivial.py), so the message misled. Neither the message nor the dead lines remain."""
+
+    def test_stage5_does_not_mention_the_trivial_joiner(self):
+        text = "\n".join(l for _, l in stage_lines(ASSEMBLY, 5))
+        for word in ("joinScaffold trivial", "joinScaffold_trivial", "_greedy.fasta"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, text)
+
+    def test_the_both_failed_branch_still_reports_the_gap(self):
+        text = "\n".join(l for _, l in stage_lines(ASSEMBLY, 5))
+        self.assertIn('print("Both algorithms failed on range,",line)', text)
+        self.assertIn("notRefined.write(", text)
+
+
 if __name__ == "__main__":
     unittest.main()

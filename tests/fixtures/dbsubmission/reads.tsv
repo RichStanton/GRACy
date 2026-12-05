@@ -1,0 +1,3 @@
+projectAccession	sampleAccession	sampleAlias	instrument	insertSize	librarySource	librarySelection	libraryStrategy	fq1	fq2
+PRJEB00000	ERS0000001	sampleA	Illumina MiSeq	300	GENOMIC	RANDOM	WGS	sampleA_1.fastq.gz	sampleA_2.fastq.gz
+PRJEB00000	ERS0000002	sampleB	Illumina MiSeq	350	GENOMIC	RANDOM	WGS	sampleB_1.fastq.gz	sampleB_2.fastq.gz

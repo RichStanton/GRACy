@@ -1,0 +1,3 @@
+alias	center	title	taxonID	scientificName	location	hostCommonName	hostHealthState	isolationSource	sex	hostScientificName	collectorName	collectingInstitution	isolate
+sampleA	GRACY-SMOKE	HCMV Merlin reads (smoke test)	10359	Human betaherpesvirus 5	United Kingdom	human	not provided	blood	not provided	Homo sapiens	GRACy smoke test	GRACy	Merlin
+sampleB	GRACY-SMOKE	HCMV Merlin variant reads (smoke test)	10359	Human betaherpesvirus 5	United Kingdom	human	not provided	urine	not provided	Homo sapiens	GRACy smoke test	GRACy	MerlinVar

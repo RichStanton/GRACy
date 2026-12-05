@@ -117,6 +117,17 @@ class CheckPair(unittest.TestCase):
             fastqcheck.check_pair(r1, r2)
         self.assertIn("s_1.fastq.gz: compressed input is not supported; decompress first", str(cm.exception))
 
+    def test_blank_lines_at_the_end_of_a_file_are_ignored(self):
+        """Tools accept a FASTQ that ends with blank lines, so the check does too (#86)."""
+        r1 = self.write("s_1.fastq", fastq_lines(600, mate=1) + ["\n", "\r\n", "\n"])
+        r2 = self.write("s_2.fastq", fastq_lines(600, mate=2))
+        self.assertEqual(fastqcheck.check_pair(r1, r2), 600)
+
+    def test_a_blank_line_between_records_fails(self):
+        lines = fastq_lines(600)
+        lines.insert(8, "\n")   # before record 3
+        self.assertPairFails(lines, "s_1.fastq: record 3 does not start with '@'")
+
     def test_windows_line_endings_pass(self):
         r1 = self.write("s_1.fastq", [l.replace("\n", "\r\n") for l in fastq_lines(600, mate=1)])
         r2 = self.write("s_2.fastq", [l.replace("\n", "\r\n") for l in fastq_lines(600, mate=2)])

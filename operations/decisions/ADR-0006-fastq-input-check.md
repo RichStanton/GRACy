@@ -66,3 +66,9 @@ incomplete (file ends after its header)".
   more on network storage.
 - Supporting `.fastq.gz` input later means changing this check and every tool's input handling
   together.
+
+## Addendum — 2026-12-05: blank lines at the end of a file are ignored
+
+Tools accept a FASTQ that ends with blank lines (an extra newline is a common leftover of copying or
+editing), so the check ignores blank lines **at the very end** of a file. A blank line anywhere else
+still fails the sample ("record N does not start with '@'"). Decided by the maintainer during #86.

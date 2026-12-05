@@ -24,9 +24,11 @@ def check_fastq(path):
         lines = iter(fh)
         n = 0
         for header in lines:
-            n += 1
             if header[:1] != b"@":
-                raise FastqError("%s: record %d does not start with '@'" % (name, n))
+                if not header.strip() and all(not rest.strip() for rest in lines):
+                    break   # only blank lines left: tools accept them, so the check does too
+                raise FastqError("%s: record %d does not start with '@'" % (name, n + 1))
+            n += 1
             seq = next(lines, None)
             if seq is None:
                 raise FastqError("%s: record %d is incomplete (file ends after its header)" % (name, n))

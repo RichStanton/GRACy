@@ -89,6 +89,50 @@ class Sanity(unittest.TestCase):
         self.assertTrue(self.h.check_variant_sample(three_off))
 
 
+class FailingSample(unittest.TestCase):
+    """#47: --with-failing-sample adds a sample that bowtie2 rejects (a quality line shorter than its
+    read), to show per-sample failover."""
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="geno_fail_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def test_broken_sample_has_exactly_one_short_quality_line_per_mate(self):
+        pair = self.h.write_broken_sample(self.d)
+        self.assertEqual([p.name for p in pair], ["broken_1.fastq", "broken_2.fastq"])
+        for p in pair:
+            lines = p.read_text().splitlines()
+            self.assertEqual(len(lines) % 4, 0)
+            short = [i for i in range(0, len(lines), 4) if len(lines[i + 3]) != len(lines[i + 1])]
+            self.assertEqual(len(short), 1)
+            self.assertLess(len(lines[short[0] + 3]), len(lines[short[0] + 1]))
+        self.assertEqual(pair[0].read_bytes(), self.h.write_broken_sample(self.d)[0].read_bytes())
+
+    def write_outputs(self, ok, failed):
+        for s in ok:
+            (self.d / (s + "_1_IDCard.txt")).write_text("rl5a\n")
+        for s in failed:
+            (self.d / (s + "_1_FAILED")).write_text(
+                "GRACy: this sample FAILED (now)\nstage: reference coverage\ntool: bowtie2\nexit code: 134\n")
+        (self.d / "batch_summary.txt").write_text(
+            "%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
+
+    def test_batch_outcome_passes_when_only_the_broken_sample_failed_as_expected(self):
+        self.write_outputs(["merlin", "merlinVar"], ["broken"])
+        self.assertEqual(self.h.check_batch(self.d, ["merlin", "merlinVar"], ["broken"]), [])
+
+    def test_batch_outcome_problems(self):
+        self.write_outputs(["merlin", "merlinVar"], [])
+        self.assertTrue(self.h.check_batch(self.d, ["merlin", "merlinVar"], ["broken"]))   # no marker, 2 of 2
+        self.write_outputs(["merlin"], ["merlinVar"])
+        self.assertTrue(self.h.check_batch(self.d, ["merlin", "merlinVar"], []))           # a good sample failed
+        (self.d / "broken_1_IDCard.txt").write_text("rl5a\n")
+        self.write_outputs(["merlin", "merlinVar"], ["broken"])
+        self.assertTrue(any("IDCard" in p for p in
+                            self.h.check_batch(self.d, ["merlin", "merlinVar"], ["broken"])))  # failed but has a result
+
+
 class Fingerprint(unittest.TestCase):
 
     def log(self, hhmm, reads):
@@ -106,6 +150,24 @@ class Fingerprint(unittest.TestCase):
         (b / "merlin_1_logFile.txt").write_text(self.log("23:59", 120))
         self.assertEqual(h.fingerprints(a), h.fingerprints(b))
         (b / "merlin_1_logFile.txt").write_text(self.log("23:59", 121))
+        self.assertNotEqual(h.fingerprints(a), h.fingerprints(b))
+
+    def test_command_runner_lines_and_files_are_not_fingerprinted(self):
+        """#47: the runner adds "\\nHH:MM:SS OK tool (s)" lines to the log, a tools.log per sample
+        and batch_summary.txt; the module's own output must still match the pre-migration golden."""
+        h = load()
+        a = Path(tempfile.mkdtemp(prefix="genofp_a_"))
+        b = Path(tempfile.mkdtemp(prefix="genofp_b_"))
+        self.addCleanup(shutil.rmtree, str(a))
+        self.addCleanup(shutil.rmtree, str(b))
+        (a / "merlin_1_logFile.txt").write_text(self.log("09:15", 120))
+        lines = self.log("09:15", 120).splitlines(True)
+        runner = "\n14:02:11 OK fastuniq (0.4 s)\n\n14:02:13 OK jellyfish (51.2 s)\n"
+        (b / "merlin_1_logFile.txt").write_text(lines[0] + runner + "".join(lines[1:]) + runner)
+        (b / "merlin_1_tools.log").write_text("=== 14:02:11 fastuniq exit 0 (0.4 s)\n")
+        (b / "batch_summary.txt").write_text("1 of 1 samples completed.\n")
+        self.assertEqual(h.fingerprints(a), h.fingerprints(b))
+        (b / "merlin_1_logFile.txt").write_text(lines[0] + runner + "".join(lines[1:]).replace("120", "121"))
         self.assertNotEqual(h.fingerprints(a), h.fingerprints(b))
 
 

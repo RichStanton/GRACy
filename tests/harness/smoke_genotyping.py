@@ -7,7 +7,13 @@ with the module's defaults (k-mer DB mainDB_seqs_filtered.txt, minimum genotype 
 minimum reads 10, threads 8), then its Plot action on the two IDCards.
 
 Outputs: <sample>_1_IDCard.txt (genotype calls for 13 hypervariable genes), <sample>_1_logFile.txt
-(run times "at HH:MM" normalised away) and genotypes.png.
+(run times "at HH:MM" normalised away) and genotypes.png. Since the command-runner migration (#47)
+also <sample>_1_tools.log and batch_summary.txt, and the runner's "HH:MM:SS OK tool" log lines: none
+of these are fingerprinted (the golden predates them); the batch summary is checked instead.
+
+--with-failing-sample (#47) adds a third sample, `broken` (1,000 merlin pairs with one quality line
+cut short), which bowtie2 rejects: it must fail alone in stage "reference coverage" (broken_1_FAILED,
+no IDCard), the summary must say 2 of 3, and merlin + merlinVar must still match the golden.
 
 Sanity (thresholds fixed before the first real run was examined), against Merlin's genotypes in
 src/scripts/genotyping/fastaFiles/geneClassification.fasta: merlin must have Merlin's genotype as
@@ -21,6 +27,7 @@ Usage (bundled interpreter):
   bash tests/harness/smoke_genotyping.sh --twice               # determinism: two runs must match
   bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest
   bash tests/harness/smoke_genotyping.sh --record tests/expected/smoke_genotyping.manifest
+  bash tests/harness/smoke_genotyping.sh --with-failing-sample --golden tests/expected/smoke_genotyping.manifest
 """
 
 import sys
@@ -74,24 +81,98 @@ def check_variant_sample(calls):
     return []
 
 
-REPLACE = [(r"(?m) at \d\d:\d\d$", " at <TIME>")]                # the log's "started/ended at HH:MM"
+REPLACE = [
+    (r"(?m) at \d\d:\d\d$", " at <TIME>"),                    # the log's "started/ended at HH:MM"
+    # #47: the command runner's one line per tool run ("\nHH:MM:SS OK tool (s)\n", ADR-0004 dec. 8),
+    # added to the log by the migration; the golden pins the module's own lines, recorded before it.
+    (r"\n\d\d:\d\d:\d\d OK [^\n]*\n", ""),
+]
+# Files the command runner adds (#47): full tool output with timings, and the batch summary
+# (checked by main() instead). Not part of the golden, which predates them.
+RUNNER_FILES = ("_tools.log", "batch_summary.txt")
 
 
-def fingerprints(out_dir):
+def fingerprints(out_dir, skip_samples=()):
+    """Fingerprints of the module's outputs; runner files and `skip_samples` (e.g. the deliberately
+    failing sample) are left out."""
     out_dir = Path(out_dir).resolve()
-    return ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], replace=REPLACE)
+    fp = ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], replace=REPLACE)
+    return {rel: digest for rel, digest in fp.items()
+            if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(s + "_1_" for s in skip_samples))}
+
+
+# --- Per-sample failover (#47) -----------------------------------------------------------------
+BROKEN = "broken"
+BROKEN_READS = 1000          # read pairs taken from merlin
+BROKEN_RECORD = 500          # 0-based record whose quality line loses its last 10 characters
+FAILED_STAGE, FAILED_TOOL = "reference coverage", "bowtie2"
+
+
+def write_broken_sample(folder):
+    """broken_{1,2}.fastq: the first 1,000 merlin pairs, with one record's quality line shorter than
+    its read. fastuniq passes it through; bowtie2 aborts ("more read characters than quality
+    values"), so the sample fails in stage "reference coverage"."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    pair = []
+    for mate in (1, 2):
+        with open(str(READS / ("merlin_%d.fastq" % mate))) as fh:
+            lines = [next(fh).rstrip("\n") for _ in range(4 * BROKEN_READS)]
+        q = 4 * BROKEN_RECORD + 3
+        lines[q] = lines[q][:-10]
+        path = folder / ("%s_%d.fastq" % (BROKEN, mate))
+        path.write_text("\n".join(lines) + "\n")
+        pair.append(path)
+    return pair
+
+
+def check_batch(out_dir, ok, failed):
+    """Problems with the batch outcome: the summary's count, a FAILED marker (stage, tool) and no
+    IDCard for each failed sample, no marker for the others. [] if as expected."""
+    out_dir = Path(out_dir)
+    problems = []
+    summary = out_dir / "batch_summary.txt"
+    want = "%d of %d samples completed." % (len(ok), len(ok) + len(failed))
+    first = summary.read_text().splitlines()[0] if summary.is_file() else "(no batch_summary.txt)"
+    if first != want:
+        problems.append("batch summary says %r, expected %r" % (first, want))
+    for s in failed:
+        marker = out_dir / (s + "_1_FAILED")
+        text = marker.read_text() if marker.is_file() else ""
+        if not text:
+            problems.append("%s: no FAILED marker" % s)
+        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
+            problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
+        if (out_dir / (s + "_1_IDCard.txt")).exists():
+            problems.append("%s: failed but has an IDCard in the output folder" % s)
+    for s in ok:
+        if (out_dir / (s + "_1_FAILED")).exists():
+            problems.append("%s: has a FAILED marker" % s)
+        if not (out_dir / (s + "_1_IDCard.txt")).is_file():
+            problems.append("%s: no IDCard" % s)
+    return problems
 
 
 # --- The run ------------------------------------------------------------------------------------
+import shutil  # noqa: E402
 import time  # noqa: E402
 
 READS = REPO / "testDataset" / "reads"
 SAMPLES = ("merlin", "merlinVar")
 PLOT_NAME = "genotypes"
-EXPECTED_OUTPUTS = {s + "_1" + suffix for s in SAMPLES for suffix in ("_IDCard.txt", "_logFile.txt")} | {PLOT_NAME + ".png"}
 
 
-def run_once(run_dir):
+def expected_outputs(failing=False):
+    """Module outputs, plus what the command runner adds (#47): a tools.log per sample and the batch
+    summary; a failing sample has a log, a tools.log and a FAILED marker, but no IDCard."""
+    names = {s + "_1" + suffix for s in SAMPLES for suffix in ("_IDCard.txt", "_logFile.txt", "_tools.log")}
+    names |= {PLOT_NAME + ".png", "batch_summary.txt"}
+    if failing:
+        names |= {BROKEN + "_1" + suffix for suffix in ("_logFile.txt", "_tools.log", "_FAILED")}
+    return names
+
+
+def run_once(run_dir, failing=False):
     run_dir = Path(run_dir).resolve()
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
@@ -99,7 +180,20 @@ def run_once(run_dir):
     mod = ms.load_module("genotyping/genotypingQt.py")
     app, ui, shown = ms.make_widget(mod)
     ui.onlyfiles = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
-    ui.selectedFilesArea.setPlainText("\n".join(SAMPLES))
+    names = list(SAMPLES)
+    if failing:
+        # The module sorts samples by full path: with all three in one folder, broken sorts first,
+        # so the run also shows that a failed sample doesn't leak into the next one.
+        inputs = run_dir / "inputs"
+        broken = write_broken_sample(inputs)
+        for s in SAMPLES:
+            for mate in (1, 2):
+                shutil.copyfile(str(READS / ("%s_%d.fastq" % (s, mate))), str(inputs / ("%s_%d.fastq" % (s, mate))))
+        ui.onlyfiles = [tuple(str(p) for p in broken)] + [
+            (str(inputs / (s + "_1.fastq")), str(inputs / (s + "_2.fastq"))) for s in SAMPLES]
+        assert sorted(ui.onlyfiles)[0][0] == str(broken[0])
+        names.insert(0, BROKEN)
+    ui.selectedFilesArea.setPlainText("\n".join(names))
     ui.outputFolderEntry.setText(str(out))
     started = time.time()
     with ms.chdir(work):
@@ -130,7 +224,11 @@ def main(argv=None):
     p.add_argument("--record", type=Path, default=None, help="write the manifest here (after the checks pass)")
     p.add_argument("--outputs", type=Path, nargs="+", default=None,
                    help="check existing output folder(s) from an earlier run instead of running again")
+    p.add_argument("--with-failing-sample", action="store_true",
+                   help="add a sample bowtie2 rejects: it must fail alone, and the others still match (#47)")
     args = p.parse_args(argv)
+    failing = args.with_failing_sample
+    failed = [BROKEN] if failing else []
 
     if args.outputs:
         outs = [o.resolve() for o in args.outputs]
@@ -141,14 +239,20 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i)) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     present = {q.name for q in outs[0].iterdir()}
-    if present != EXPECTED_OUTPUTS:
-        print("unexpected output files: %s" % sorted(present ^ EXPECTED_OUTPUTS))
+    expected = expected_outputs(failing)
+    if present != expected:
+        print("unexpected output files: %s" % sorted(present ^ expected))
         status = 1
     else:
+        problems = check_batch(outs[0], list(SAMPLES), failed)
+        print("batch     : %s" % ((outs[0] / "batch_summary.txt").read_text().strip().replace("\n", " | ")))
+        for line in problems:
+            print("  - " + line)
+        status |= bool(problems)
         for sample, check in (("merlin", check_merlin_sample), ("merlinVar", check_variant_sample)):
             calls = read_idcard(outs[0] / (sample + "_1_IDCard.txt"))
             print("%-9s : %s" % (sample, ", ".join("%s=%s" % (g, top_call(calls.get(g, [])) or "-")
@@ -158,9 +262,9 @@ def main(argv=None):
             for line in problems:
                 print("  - " + line)
             status |= bool(problems)
-    fp = fingerprints(outs[0])
+    fp = fingerprints(outs[0], failed)
     if len(outs) > 1:
-        diffs = ms.compare(fp, fingerprints(outs[1]))
+        diffs = ms.compare(fp, fingerprints(outs[1], failed))
         print("determinism: %s" % ("identical across two runs" if not diffs else "DIFFERENT"))
         for line in diffs:
             print("  - " + line)

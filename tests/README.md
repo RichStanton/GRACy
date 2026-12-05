@@ -101,7 +101,12 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   then the Plot action on both IDCards. Sanity, against Merlin's genotypes in
   `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes
   (actual: 13/13); merlinVar in ≥ 11 (actual: 12, no call for ul73, whose G4D k-mers its SNPs break).
-  Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs.
+  Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs. Since the
+  command-runner migration (#47), the runner's `HH:MM:SS OK tool` log lines, `<sample>_1_tools.log`
+  and `batch_summary.txt` are left out of the fingerprint (the golden predates them; the summary is
+  checked instead). `--with-failing-sample` adds a sample bowtie2 rejects (one quality line cut
+  short): it must fail alone in stage "reference coverage" with `broken_1_FAILED` and no IDCard, the
+  summary must say 2 of 3, and the other two must still match the golden.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs

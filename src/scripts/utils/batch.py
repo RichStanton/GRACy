@@ -31,6 +31,7 @@ class SampleContext:
         self.name = label          # replaced by the sample's Project_name once the conf is read
         self.stage = "setup"       # updated as each pipeline stage starts
         self.sample_dir = None     # the sample's output folder, once created
+        self.marker_name = MARKER_NAME   # <sample>_FAILED where samples share one folder (#47)
         self.logFile = None        # the sample's open logFile.log
         self.files = []            # files to close when the sample ends, however it ends
 
@@ -49,7 +50,7 @@ def record_failure(ctx, exc, traceback_text):
         ctx.logFile.flush()
     marker = None
     if ctx.sample_dir is not None:
-        marker = write_marker(ctx.sample_dir, ctx.stage, exc)
+        marker = write_marker(ctx.sample_dir, ctx.stage, exc, ctx.marker_name)
     else:
         print("Sample %s failed before its folder was created:\n%s" % (ctx.name, traceback_text))
     return SampleResult(ctx.name, ok=False, stage=ctx.stage, reason=short_reason(exc), marker=marker)
@@ -76,12 +77,12 @@ def failure_text(stage, exc):
                   exc.stderr_tail]
     else:
         lines.append("error: %s: %s" % (type(exc).__name__, exc))
-    lines.append("Full detail: logFile.log and tools.log in this folder.")
+    lines.append("Full detail: the sample's log file and tools.log in this folder.")
     return "\n".join(lines) + "\n"
 
 
-def write_marker(sample_dir, stage, exc):
-    path = os.path.join(sample_dir, MARKER_NAME)
+def write_marker(sample_dir, stage, exc, name=MARKER_NAME):
+    path = os.path.join(sample_dir, name)
     with open(path, "w") as fh:
         fh.write(failure_text(stage, exc))
     return path

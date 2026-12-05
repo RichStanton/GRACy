@@ -108,6 +108,16 @@ class TestRecordFailure(unittest.TestCase):
         result = batch.record_failure(ctx, IndexError("list index out of range"), "Traceback ...")
         self.assertEqual((result.name, result.stage, result.marker), ("bad.conf", "setup", None))
 
+    def test_modules_with_one_shared_output_folder_name_the_marker_per_sample(self):
+        """#47: genotyping writes every sample's files into one output folder, so its marker is
+        <sample>_FAILED there instead of FAILED in a per-sample folder."""
+        ctx = batch.SampleContext("merlin")
+        ctx.sample_dir, ctx.marker_name = self.sample_dir, "merlin_1_FAILED"
+        result = batch.record_failure(ctx, tool_error(), "Traceback ...")
+        self.assertEqual(result.marker, os.path.join(self.sample_dir, "merlin_1_FAILED"))
+        self.assertTrue(os.path.isfile(result.marker))
+        self.assertFalse(os.path.exists(os.path.join(self.sample_dir, "FAILED")))
+
 
 if __name__ == "__main__":
     unittest.main()

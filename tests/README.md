@@ -85,7 +85,12 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   truth set `tests/fixtures/snpcalling/merlinVar_vs_merlin_snps.tsv` (nucmer, outside repeats; actual:
   3,893/3,893) with ≤ 5% of calls outside it (actual: 28 of 3,921). Normalised: the VCF date, the run
   folder and lofreq's random temp folder; BAMs are compared as header + sorted records (multi-threaded
-  bowtie2 emits tied reads in varying order).
+  bowtie2 emits tied reads in varying order). Since the command-runner migration (#48), `<sample>_logFile.txt`,
+  `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
+  them; the summary is checked instead). `--with-failing-sample` puts `broken` (1,000 merlin pairs,
+  one quality line cut short) first: trim_galore rejects it, so it must fail alone in stage "quality
+  filtering" with `broken_FAILED` and no VCF/BAM/tables, the summary must say 2 of 3, and merlin and
+  merlinVar must still match the golden.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). All five steps on, for merlin + merlinVar renamed to sampleA/sampleB, with threads pinned

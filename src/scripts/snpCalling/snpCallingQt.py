@@ -17,6 +17,18 @@ import sys,os
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# Tools run through the command runner (#48, ADR-0004): a failure raises and fails that sample.
+from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
+import batch
+import glob
+import shutil
+import traceback
+
+
+def listFiles(pattern, dest):
+	"""Was `ls PATTERN > DEST`: the matching paths, one per line, sorted."""
+	with open(dest, "w") as fh:
+		fh.write("".join(path+"\n" for path in sorted(glob.glob(pattern))))
 
 
 class Ui_Form(object):
@@ -321,21 +333,39 @@ class Ui_Form(object):
 			msg.setStandardButtons(QMessageBox.Ok)
 			msg.exec_()
 			return
+
+		outputFolderText = outputFolder
+		outputFolder = os.path.abspath(outputFolder)
+		os.makedirs(outputFolder, exist_ok=True)
+		workingDirectory = os.getcwd()
 			
 		
 
 				
 
-		for dataset in self.onlyfiles:
+		def processSample(dataset, ctx):
 			read1 = dataset[0]
 			read2 = dataset[1]
 			sampleName = self.getPrefix((dataset[0].split("/"))[-1])
 			self.refreshTextArea(sampleName)
+			# All samples share the output folder, so the FAILED marker is named per sample. The logs are
+			# written there directly (they survive a failure); results are moved there as before.
+			ctx.name = sampleName
+			ctx.sample_dir = outputFolder
+			ctx.marker_name = sampleName+"_FAILED"
+			remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
+			logFile = open(os.path.join(outputFolder, sampleName+"_logFile.txt"), "w")
+			ctx.files.append(logFile)
+			ctx.logFile = logFile
+			toolsLog = os.path.join(outputFolder, sampleName+"_tools.log")
+			open(toolsLog, "w").close()
+			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
 			
 
 			sampleTempFolder = sampleName+"_4864985345_tempFolder"
-			os.system("mkdir -p "+sampleTempFolder)
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/conda/bin/bowtie2-build "+referenceFile+" ./"+sampleTempFolder+"/reference -q")
+			os.makedirs(sampleTempFolder, exist_ok=True)
+			ctx.stage = "reference index"
+			runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", referenceFile, "./"+sampleTempFolder+"/reference", "-q")
 
 			print("Analising sample",sampleName)
 			
@@ -371,7 +401,8 @@ class Ui_Form(object):
 				prefix1 = ((read1.split("/"))[-1]).replace(".fq","")
 				prefix2 = ((read2.split("/"))[-1]).replace(".fq","")
 
-			os.system(installationDirectory+"src/conda/bin/trim_galore --path_to_cutadapt "+installationDirectory+"src/conda/bin/cutadapt --paired -q 0  "+read1+" "+read2 + " -o "+sampleTempFolder)
+			ctx.stage = "quality filtering"
+			runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
 
 			
 			self.logArea.append("*  *  Performing deduplication....")
@@ -382,9 +413,10 @@ class Ui_Form(object):
 
 
 			print("Performing deduplication")
-			os.system("echo "+sampleTempFolder+"/"+prefix1+"_val_1.fq > "+sampleTempFolder+"/inputFastUniq")
-			os.system("echo "+sampleTempFolder+"/"+prefix2+"_val_2.fq >> "+sampleTempFolder+"/inputFastUniq")
-			os.system(installationDirectory+"src/conda/bin/fastuniq -i "+sampleTempFolder+"/inputFastUniq -t q -o "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq -p "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq")
+			ctx.stage = "deduplication"
+			with open(sampleTempFolder+"/inputFastUniq", "w") as fh:
+				fh.write(sampleTempFolder+"/"+prefix1+"_val_1.fq\n"+sampleTempFolder+"/"+prefix2+"_val_2.fq\n")
+			runner.run("fastuniq", "-i", sampleTempFolder+"/inputFastUniq", "-t", "q", "-o", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-p", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq")
 
 			print("Performing prinseq quality filtering")
 
@@ -394,9 +426,11 @@ class Ui_Form(object):
 			
 			
 			
-			os.system(installationDirectory+"src/conda/bin/prinseq-lite.pl -fastq "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq  -fastq2 "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq -min_qual_mean 25 -trim_qual_right 30 -trim_ns_right 20  -trim_qual_window 5 -trim_qual_step 1 -min_len 80 -out_bad null -out_good "+sampleName+"_trimmed_dedup_pr")
-			os.system("mv "+sampleName+"_trimmed_dedup_pr* ./"+sampleTempFolder)
-			os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq")
+			ctx.stage = "quality filtering (prinseq)"
+			runner.run("prinseq-lite.pl", "-fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-fastq2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", sampleName+"_trimmed_dedup_pr")
+			for path in sorted(glob.glob(sampleName+"_trimmed_dedup_pr*")):   # was `mv <sample>_trimmed_dedup_pr* ./<temp>`
+				shutil.move(path, os.path.join(sampleTempFolder, os.path.basename(path)))
+			runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq")
 
 			
 			self.logArea.append("*  Reads alignment on reference")
@@ -413,7 +447,8 @@ class Ui_Form(object):
 			
 
 			print("Aigning reads to reference")
-			os.system(installationDirectory+"src/conda/bin/bowtie2 --end-to-end -1 "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq -2 "+sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq -x "+sampleTempFolder+"/reference -S "+sampleTempFolder+"/"+sampleName+"_alignment.sam -p "+self.numThreadsCombo.currentText())
+			ctx.stage = "alignment"
+			runner.run("bowtie2", "--end-to-end", "-1", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", "-2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", "-x", sampleTempFolder+"/reference", "-S", sampleTempFolder+"/"+sampleName+"_alignment.sam", "-p", self.numThreadsCombo.currentText())
 
 			
 			self.logArea.append("*  *  Converting sam to bam....")
@@ -423,7 +458,7 @@ class Ui_Form(object):
 			
 
 			print("Converting sam to bam")
-			os.system(installationDirectory+"src/conda/bin/samtools view -bS -h "+sampleTempFolder+"/"+sampleName+"_alignment.sam > "+sampleTempFolder+"/"+sampleName+"_alignment.bam")
+			runner.run("samtools", "view", "-bS", "-h", sampleTempFolder+"/"+sampleName+"_alignment.sam", stdout=sampleTempFolder+"/"+sampleName+"_alignment.bam")
 
 			
 			self.logArea.append("*  *  Sorting bam....")
@@ -433,7 +468,7 @@ class Ui_Form(object):
 			
 
 			print("Sorting bam")
-			os.system(installationDirectory+"src/conda/bin/samtools sort -o "+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam "+sampleTempFolder+"/"+sampleName+"_alignment.bam")
+			runner.run("samtools", "sort", "-o", sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_alignment.bam")
 
 			if self.deduplicationCombo.currentText()=="Yes":
 				
@@ -444,14 +479,16 @@ class Ui_Form(object):
 				
 
 				print("Marking duplicates ")
-				os.system(installationDirectory+"src/conda/bin/picard  AddOrReplaceReadGroups I="+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam O="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam SO=coordinate RGID=id RGLB=library RGPL=Ilumina RGPU=machine RGSM=Consensus")
-				os.system(installationDirectory+"src/conda/bin/picard MarkDuplicates I="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam O="+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam CREATE_INDEX=true VALIDATION_STRINGENCY=SILENT M="+sampleTempFolder+"/output.metrics")
+				ctx.stage = "marking duplicates"
+				runner.run("picard", "AddOrReplaceReadGroups", "I="+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
+				runner.run("picard", "MarkDuplicates", "I="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M="+sampleTempFolder+"/output.metrics")
 
 			else:
-				os.system("mv "+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam "+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+				os.replace(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
 			print("Calling snps with lofreq")
 			#Analyze snps with lowfreq
-			os.system(installationDirectory+"/src/conda/bin/samtools faidx "+referenceFile)
+			ctx.stage = "SNP calling"
+			runner.run("samtools", "faidx", referenceFile)
 			
 			self.logArea.append("*  Calling SNPs with lofreq")
 			self.logArea.repaint()
@@ -459,7 +496,7 @@ class Ui_Form(object):
 			
 			
 
-			os.system(installationDirectory+"src/condaLegacy/bin/lofreq call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q "+str(self.baseQualityCombo.currentText())  +" -Q "+str(self.baseQualityCombo.currentText()) +" -f "+referenceFile+" -o "+sampleTempFolder+"/"+sampleName+"_SNPs.vcf "+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+			runner.run("lofreq", "call-parallel", "--pp-threads", self.numThreadsCombo.currentText(), "-q", str(self.baseQualityCombo.currentText()), "-Q", str(self.baseQualityCombo.currentText()), "-f", referenceFile, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
 			print("Lofreq terminated")
 			#sys.stdin.read(1)
 
@@ -468,22 +505,59 @@ class Ui_Form(object):
 			
 
 
-			os.system(installationDirectory+"src/conda/bin/samtools faidx "+referenceFile)
+			runner.run("samtools", "faidx", referenceFile)
 
 
 
 
-			os.system("mv "+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam "+outputFolder+"/")
-			os.system("rm "+sampleTempFolder+"/"+sampleName+"_alignment* -f")
+			# Was `mv`, which failed silently when deduplication was off (the BAM was renamed above): same now.
+			if os.path.isfile(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam"):
+				shutil.move(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
+			remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
 			#os.system("rm -f inputFastUniq "+prefix1+"_val_1.fq "+prefix2+"_val_2.fq  "+sampleName+"_trimmed_dedup_* "+sampleName+"_markedDuplicates.ba* "+sampleName+"_rg_added_sorted.bam "+sampleName+"*vcf.idx*")
-			os.system(" ls "+sampleTempFolder+"/*SNPs.vcf > "+sampleTempFolder+"/vcfFilesToExamine")
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/polyAn.py "+sampleTempFolder+"/vcfFilesToExamine"+" "+self.cdsFileEntry.text()+" "+self.annotationFileEntry.text())
+			ctx.stage = "SNP annotation"
+			listFiles(sampleTempFolder+"/*SNPs.vcf", sampleTempFolder+"/vcfFilesToExamine")
+			runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", self.cdsFileEntry.text(), self.annotationFileEntry.text())
 			#os.system("rm vcfFilesToExamine *.dict *.fai *trimming_report.txt")
-			os.system("ls "+sampleTempFolder+"/*_snpEffect.txt > "+sampleTempFolder+"/file2Plot")
-			os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/buildTable.py "+sampleTempFolder+"/file2Plot")
-			os.system("mv  "+sampleTempFolder+"/*_snpEffect.txt "+sampleTempFolder+"/*_snpFreq.txt "+sampleTempFolder+"/*.vcf "+outputFolder+"/" )
-			os.system("mv "+sampleTempFolder+"/* ./"+outputFolder+"/")
-			os.system("rm -rf "+sampleTempFolder)
+			listFiles(sampleTempFolder+"/*_snpEffect.txt", sampleTempFolder+"/file2Plot")
+			runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", sampleTempFolder+"/file2Plot")
+			ctx.stage = "outputs"
+			for pattern in ("/*_snpEffect.txt", "/*_snpFreq.txt", "/*.vcf"):
+				for path in sorted(glob.glob(sampleTempFolder+pattern)):
+					shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
+			# Was `mv <temp>/* ./<outputFolder>/`. With the absolute folder the dialog gives, "./" makes that
+			# a path that doesn't exist, so mv failed silently and the rest (the SNP table among it) was
+			# deleted below: #73. Kept as it was; the migration doesn't change results.
+			leftovers = sorted(glob.glob(sampleTempFolder+"/*"))
+			if leftovers and os.path.isdir("./"+outputFolderText+"/"):
+				for path in leftovers:
+					shutil.move(path, os.path.join("./"+outputFolderText+"/", os.path.basename(path)))
+			remove_all(sampleTempFolder)
+
+		results = []
+		for dataset in self.onlyfiles:
+			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
+			os.chdir(workingDirectory)
+			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
+			try:
+				processSample(dataset, ctx)
+				results.append(batch.SampleResult(ctx.name, ok=True))
+			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+				self.logArea.repaint()
+			finally:
+				ctx.close()
+		os.chdir(workingDirectory)
+		summary = batch.format_summary(results)
+		batch.write_summary(outputFolder, results)
+		print(summary)
+		msg = QMessageBox()
+		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setWindowTitle("SNP calling finished")
+		msg.setText(summary)
+		msg.setStandardButtons(QMessageBox.Ok)
+		msg.exec_()
 
 		
 		

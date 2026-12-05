@@ -323,14 +323,15 @@ run in `logFile.log`, full output in `tools.log`) and `remove_files()` (`rm -f`)
 the per-sample failover pieces: the `FAILED` marker and `batch_summary.txt`. Migrated: **the whole
 assembly module** (all six stages and their helpers; guarded by `tests/test_assembly_migrated_stages.py`),
 **genotyping** (#47; guarded by `tests/test_genotyping_runner.py`), **annotation** with its
-`lncRNA_annotation.py` helper (#49; `tests/test_annotation_runner.py`) and **reads filtering** (#46;
-`tests/test_readsfiltering_runner.py`). These three write every sample's files into one output
+`lncRNA_annotation.py` helper (#49; `tests/test_annotation_runner.py`), **reads filtering** (#46;
+`tests/test_readsfiltering_runner.py`) and **SNP calling** with `trimPolyN.py` (#48;
+`tests/test_snpcalling_runner.py`). These four write every sample's files into one output
 folder, so there the marker is `<sample>_FAILED` (genotyping: `<sample>_1_FAILED`), the logs are `<sample>_logFile.txt` + `<sample>_tools.log`, `batch_summary.txt`
 goes in the output folder, and a failed sample gets no result files there (reads filtering also
 leaves it out of `summaryTable.txt`). `shellfree.py` replaces the `| awk` mean depth and `| wc -l`
 stages of old pipes with values identical to what the modules read back. `textsort.py` replaces
 `sort -kNrn,Nrn` exactly (ties by the locale's collation, as GNU sort): annotation picks each locus's
-model from the first sorted tblastn hit. SNP calling and ENA submission still use `os.system` (#48, #50).
+model from the first sorted tblastn hit. Only ENA submission still uses `os.system` (#50).
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: from assembly via the command runner (`runner.run("python3", script, …)`), elsewhere still via `os.system()` (not imported as Python modules).
 
@@ -385,7 +386,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 
 | Issue | Location | Severity | Status (2026-11-29) |
 |-------|---------|---------|---------|
-| Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Assembly, genotyping, annotation and reads filtering fixed** (#12, #42–#45, #47, #49, #46: every call via `toolrunner.py`, fails loudly). **50 calls remain** in SNP calling and ENA submission → #48, #50 |
+| Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Assembly, genotyping, annotation, reads filtering and SNP calling fixed** (#12, #42–#45, #46–#49: every call via `toolrunner.py`, fails loudly). **13 calls remain**, in ENA submission → #50 |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | Assembly is shell-free (argument lists only, ADR-0004). The rest → #46–#50, then #16 |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | Open → #14 |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7). Two dead assembly helpers remain (`completeGenome.py`, `joinScaffolds_trivial.py`) → #60 |

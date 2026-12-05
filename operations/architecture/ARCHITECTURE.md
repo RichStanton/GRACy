@@ -225,16 +225,20 @@ the BAM lofreq called from (duplicate-marked when deduplication is on, #82).
 
 ### Module 6 — Database Submission (`dbsubmission/`)
 
-**Entry:** `dbsubmissionQt.py` → `dbsubmission.py`
+**Entry:** `dbsubmissionQt.py` (helpers: `utils/enasubmit.py`; `utils/` also holds the `submission.xml`
+template and `webin-cli-4.2.0.jar`). *(Corrected 2026-12-05: this section described a `dbsubmission.py`
+that packages genomes; no such file exists.)*
 
-**What it does:**
-- Validates assembly and annotation against ENA checklist (`annotationChecklist.txt`)
-- Guides user through filling the ENA submission worksheet
-- Packages genome FASTA + GFF3 + metadata for ENA upload
-- Generates submission-ready files
+**What it does:** submits **raw reads** to ENA. Optionally registers a new project (`project.xml`, by
+`curl` to the drop box) and new samples (`<sample>_sample.xml`), then submits each sample's reads with
+webin-cli (`<sample>_manifestFile.txt`). "Test submission" = Yes uses ENA's test server
+(`wwwdev.ebi.ac.uk`, webin `-test`), whose submissions are discarded within 24 hours.
 
-**Inputs:** Assembled FASTA, GFF3 annotation, user metadata  
-**Outputs:** ENA submission package
+**Inputs:** paired gzipped FASTQs; project, sample (14 columns) and reads (10 columns) tables; Webin
+username and password  
+**Outputs (working folder):** XMLs, receipts, manifests, `accessionNumbersTable.txt`, plus the runner's
+per-sample logs, `<sample>_FAILED` markers and `batch_summary.txt` (#50). Guarded by the #70 smoke
+test, which never contacts ENA.
 
 ---
 
@@ -328,15 +332,18 @@ assembly module** (all six stages and their helpers; guarded by `tests/test_asse
 **genotyping** (#47; guarded by `tests/test_genotyping_runner.py`), **annotation** with its
 `lncRNA_annotation.py` helper (#49; `tests/test_annotation_runner.py`), **reads filtering** (#46;
 `tests/test_readsfiltering_runner.py`) and **SNP calling** with `trimPolyN.py` (#48;
-`tests/test_snpcalling_runner.py`). These four write every sample's files into one output
-folder, so there the marker is `<sample>_FAILED` (genotyping: `<sample>_1_FAILED`), the logs are `<sample>_logFile.txt` + `<sample>_tools.log`, `batch_summary.txt`
-goes in the output folder, and a failed sample gets no result files there (reads filtering also
+`tests/test_snpcalling_runner.py`), and **ENA submission** (#50; `tests/test_dbsubmission_runner.py`;
+the password is a runner `secret`, shown as `<hidden>` in every log and error). These five write every
+sample's files into one folder (ENA submission: the working folder), so there the marker is
+`<sample>_FAILED` (genotyping: `<sample>_1_FAILED`), the logs are `<sample>_logFile.txt` + `<sample>_tools.log`, `batch_summary.txt`
+goes in that folder, and a failed sample gets no result files there (reads filtering also
 leaves it out of `summaryTable.txt`). `shellfree.py` replaces the `| awk` mean depth and `| wc -l`
 stages of old pipes with values identical to what the modules read back. `textsort.py` replaces
 `sort -kNrn,Nrn` exactly (ties by the locale's collation, as GNU sort): annotation picks each locus's
-model from the first sorted tblastn hit. Only ENA submission still uses `os.system` (#50).
+model from the first sorted tblastn hit. No module uses `os.system` any more; the launcher
+(`src/.GRACy_main.py`) still starts each module with it (#16).
 
-All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: from assembly via the command runner (`runner.run("python3", script, …)`), elsewhere still via `os.system()` (not imported as Python modules).
+All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 
 ---
 
@@ -389,7 +396,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 
 | Issue | Location | Severity | Status (2026-11-29) |
 |-------|---------|---------|---------|
-| Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Assembly, genotyping, annotation, reads filtering and SNP calling fixed** (#12, #42–#45, #46–#49: every call via `toolrunner.py`, fails loudly). **13 calls remain**, in ENA submission → #50 |
+| Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed in every module** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly). Only the launcher's module starts remain → #16 |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | Assembly is shell-free (argument lists only, ADR-0004). The rest → #46–#50, then #16 |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | Open → #14 |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |

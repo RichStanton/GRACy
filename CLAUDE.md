@@ -48,7 +48,7 @@ local **Miniconda3** env under `src/conda/` (installing it if absent) and layers
 toolchain (bowtie2, samtools, …), plus two dedicated envs: `src/condaSpades` (ADR-0002) and
 `src/condaLegacy` (ragout, mummer, bcftools, lofreq; ADR-0005). Tools are run through the command
 runner (`src/scripts/utils/toolrunner.py`, ADR-0004) in migrated code, which is all of assembly,
-genotyping, annotation, reads filtering and SNP calling; only ENA submission still uses `os.system()`. Linux/HPC only — no Windows/macOS support despite partial
+genotyping, annotation, reads filtering, SNP calling and ENA submission; only the launcher still uses `os.system()` (#16). Linux/HPC only — no Windows/macOS support despite partial
 `sys.platform` checks. Run `bash install.sh` from the repo root; re-running is safe and adds any
 missing env. `testDataset/` has sample reads for smoke runs (`tests/README.md`).
 

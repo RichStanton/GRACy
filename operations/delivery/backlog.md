@@ -75,7 +75,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | ✅ closed (PR #71) |
 | [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | ✅ closed (PR #72) |
 | [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | ✅ closed (PR #74) |
-| [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA (stub curl/webin-cli, sentinel password, `unshare -rn`; modes test/live/existing; found #91) — `ready-for-agent` | — | open (PR pending) |
+| [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA (stub curl/webin-cli, sentinel password, `unshare -rn`; modes test/live/existing; found #91) — `ready-for-agent` | — | ✅ closed (PR #92) |
 | [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
 | [#60](https://github.com/RichStanton/GRACy/issues/60) | Refactor: one per-portion consensus function (stages 4 & 6); delete dead `completeGenome.py` / `joinScaffolds_trivial.py` (done: `consensusPortion()`, -440 lines; both goldens + 4_/6_ file-by-file unchanged) — `ready-for-agent` | — | ✅ closed (PR #89) |
 

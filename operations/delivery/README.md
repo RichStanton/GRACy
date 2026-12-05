@@ -57,7 +57,8 @@ consensus; run both for any change to the assembly pipeline.
 
 Other modules have their own smoke tests as they're added (#66–#70); run a module's smoke test for
 any change to that module, e.g. annotation:
-`bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest`.
+`bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest`,
+or SNP calling: `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`.
 
 ## Autonomous (AFK) execution
 

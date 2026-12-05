@@ -33,6 +33,15 @@ class Normalise(unittest.TestCase):
         self.assertEqual(self.m.normalise(text, run_dirs=["/tmp/run_abc"]),
                          "<RUN>/merlin.fasta\tGRACy\tmRNA\t1\t99\n")
 
+    def test_run_folders_may_be_paths(self):
+        self.assertEqual(self.m.normalise("/tmp/r1/x\n", run_dirs=[Path("/tmp/r1"), "/tmp"]), "<RUN>/x\n")
+
+    def test_replaces_volatile_parts_of_lines(self):
+        # e.g. lofreq records its random temp folder; keep the rest of the line (its real arguments)
+        text = "##source=lofreq call -q 30 -o /tmp/lofreq2_call_parallel6pujn_sa/0.vcf.gz x.bam\n"
+        self.assertEqual(self.m.normalise(text, replace=[(r"lofreq2_call_parallel\w+", "lofreq2_call_parallel<TMP>")]),
+                         "##source=lofreq call -q 30 -o /tmp/lofreq2_call_parallel<TMP>/0.vcf.gz x.bam\n")
+
     def test_drops_lines_matching_volatile_patterns(self):
         text = "Genotyping started at 14:02\nresult\t42\n"
         self.assertEqual(self.m.normalise(text, drop=[r"started at \d\d:\d\d"]), "result\t42\n")
@@ -102,6 +111,27 @@ class Canonical(unittest.TestCase):
         (root / "x.fasta").write_text(">a\nA\n>b\nT\n")
         fp2 = self.m.fingerprint_folder(root, canonical={".fasta": self.m.canonical_fasta})
         self.assertEqual(fp1, fp2)
+
+
+class Converters(unittest.TestCase):
+
+    def test_a_converter_turns_a_binary_file_into_text_before_fingerprinting(self):
+        # e.g. a BAM: decoded with samtools, then header kept and records sorted
+        m = load()
+        root = Path(tempfile.mkdtemp(prefix="msmoke_conv_"))
+        self.addCleanup(shutil.rmtree, str(root))
+        (root / "a.bam").write_bytes(b"\x00binary-1")
+        (root / "b.bam").write_bytes(b"\x00binary-2")              # different bytes, same "content"
+        decode = lambda path: "@HD\nr1\nr2\n" if path.name in ("a.bam", "b.bam") else ""
+        fp = m.fingerprint_folder(root, converters={".bam": decode})
+        self.assertEqual(fp["a.bam"], fp["b.bam"])
+
+    def test_sam_canonical_keeps_header_order_and_sorts_records(self):
+        m = load()
+        a = "@HD\tVN:1.0\n@SQ\tSN:g\nr2\t0\tg\t5\nr1\t0\tg\t5\n"
+        b = "@HD\tVN:1.0\n@SQ\tSN:g\nr1\t0\tg\t5\nr2\t0\tg\t5\n"
+        self.assertEqual(m.canonical_sam(a), m.canonical_sam(b))
+        self.assertTrue(m.canonical_sam(a).startswith("@HD\tVN:1.0\n@SQ"))
 
 
 class Widget(unittest.TestCase):

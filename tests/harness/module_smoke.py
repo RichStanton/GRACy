@@ -17,11 +17,14 @@ RUN_PLACEHOLDER = "<RUN>"
 
 
 # --- Pure parts ------------------------------------------------------------------------------
-def normalise(text, run_dirs=(), drop=()):
-    """Make output text comparable across runs: replace run-folder paths with <RUN> and drop
-    lines matching any regex in `drop` (e.g. timestamps)."""
-    for d in sorted(run_dirs, key=len, reverse=True):       # longest first: nested folders
+def normalise(text, run_dirs=(), drop=(), replace=()):
+    """Make output text comparable across runs: replace run-folder paths with <RUN>, apply regex
+    `replace` pairs (pattern, replacement) for volatile parts of lines (e.g. random temp names),
+    and drop lines matching any regex in `drop` (e.g. timestamps)."""
+    for d in sorted(run_dirs, key=lambda d: len(str(d)), reverse=True):   # longest first: nested folders
         text = text.replace(str(d).rstrip("/"), RUN_PLACEHOLDER)
+    for pattern, repl in replace:
+        text = re.sub(pattern, repl, text)
     if drop:
         pattern = re.compile("|".join("(?:%s)" % p for p in drop))
         text = "".join(line for line in text.splitlines(True) if not pattern.search(line))
@@ -48,18 +51,31 @@ def canonical_paragraphs(text):
     return "".join(b + "\n\n" for b in sorted(blocks))
 
 
+def canonical_sam(text):
+    """SAM text (e.g. a decoded BAM): header lines in order, alignment records sorted. Records that
+    tie on position can come out in any order from a multi-threaded aligner."""
+    lines = text.splitlines()
+    header = [l for l in lines if l.startswith("@")]
+    records = sorted(l for l in lines if not l.startswith("@"))
+    return "".join(l + "\n" for l in header + records)
+
+
 def fingerprint_folder(root, run_dirs=(), drop=(), binary_suffixes=(".png", ".pdf", ".bam", ".gz"),
-                       canonical=None):
-    """{relative path: sha256} for every file under root. Text is normalised first, then put in the
+                       canonical=None, replace=(), converters=None):
+    """{relative path: sha256} for every file under root. A file whose suffix has a converter
+    ({".bam": path -> text}) is converted to text first; text is normalised, then put in the
     canonical form registered for its suffix in `canonical` ({".gff": canonical_lines, ...})."""
     root = Path(root)
     canonical = canonical or {}
+    converters = converters or {}
     out = {}
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
         rel = path.relative_to(root).as_posix()
         data = path.read_bytes()
-        if not rel.endswith(tuple(binary_suffixes)):
-            text = normalise(data.decode("utf-8", "replace"), run_dirs, drop)
+        converter = next((c for s, c in converters.items() if rel.endswith(s)), None)
+        if converter is not None or not rel.endswith(tuple(binary_suffixes)):
+            raw = converter(path) if converter is not None else data.decode("utf-8", "replace")
+            text = normalise(raw, run_dirs, drop, replace)
             for suffix, form in canonical.items():
                 if rel.endswith(suffix):
                     text = form(text)

@@ -17,6 +17,14 @@ Usage (bundled interpreter; ~11 minutes per genome, so ~22 per run):
   bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest
   bash tests/harness/smoke_annotation.sh --record tests/expected/smoke_annotation.manifest
   ... --export-snp-fixture tests/fixtures/snpcalling   # Merlin GFF + CDS for #68 (gzipped)
+  bash tests/harness/smoke_annotation.sh --with-failing-sample --golden tests/expected/smoke_annotation.manifest
+
+Since the command-runner migration (#49) the module also writes <genome>_logFile.txt,
+<genome>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the
+batch summary is checked instead. --with-failing-sample puts a genome makeblastdb rejects
+(broken.fasta, not FASTA) first in the batch: it must fail alone in stage "gene models"
+(broken.fasta_FAILED, no annotation files), the summary must say 2 of 3, and the two real genomes
+must still match the golden.
 """
 
 import argparse
@@ -152,17 +160,21 @@ def export_snp_fixture(out_dir, dest):
 
 
 # --- The run ------------------------------------------------------------------------------------
-def run_once(run_dir):
-    """Run the real module on both genomes; return the output folder."""
+def run_once(run_dir, failing=False):
+    """Run the real module on both genomes (after broken.fasta if `failing`); return the output folder."""
     run_dir = Path(run_dir).resolve()
     inputs = prepare_inputs(run_dir / "inputs")
+    names = list(GENOMES)
+    if failing:
+        inputs.insert(0, write_broken_genome(run_dir / "inputs"))
+        names.insert(0, BROKEN)
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     mod = ms.load_module("annotation/annotationQt.py")
     app, ui, shown = ms.make_widget(mod)
     ui.confFiles = [str(p) for p in inputs]
-    ui.selectedFilesArea.setPlainText("\n".join(GENOMES))
+    ui.selectedFilesArea.setPlainText("\n".join(names))
     ui.outputFolderEntry.setText(str(out))
     started = time.time()
     with ms.chdir(work):
@@ -174,8 +186,56 @@ def run_once(run_dir):
     return out
 
 
-def fingerprints(out_dir):
-    return ms.fingerprint_folder(out_dir, canonical=CANONICAL)
+RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt")   # added by the runner (#49)
+
+
+def fingerprints(out_dir, skip=()):
+    """Fingerprints of the module's outputs; runner files and files of the genomes in `skip` (the
+    deliberately failing one) are left out."""
+    fp = ms.fingerprint_folder(out_dir, canonical=CANONICAL)
+    return {rel: d for rel, d in fp.items()
+            if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(g + "_" for g in skip))}
+
+
+# --- Per-genome failover (#49) -----------------------------------------------------------------
+BROKEN = "broken.fasta"
+FAILED_STAGE, FAILED_TOOL = "gene models", "makeblastdb"
+
+
+def write_broken_genome(folder):
+    """A "genome" that isn't FASTA: makeblastdb rejects it (exit 1) at the first locus. Before #49
+    that crashed the whole batch (an IndexError on the empty BLAST output)."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / BROKEN
+    path.write_text("not a fasta file\nACGT\n")
+    return path
+
+
+def check_batch(out_dir, ok, failed):
+    """Problems with the batch outcome: the summary's count, a FAILED marker naming stage and tool
+    and no annotation for each failed genome, no marker for the others. [] if as expected."""
+    out_dir = Path(out_dir)
+    problems = []
+    summary = out_dir / "batch_summary.txt"
+    want = "%d of %d samples completed." % (len(ok), len(ok) + len(failed))
+    first = summary.read_text().splitlines()[0] if summary.is_file() else "(no batch_summary.txt)"
+    if first != want:
+        problems.append("batch summary says %r, expected %r" % (first, want))
+    for g in failed:
+        marker = out_dir / (g + "_FAILED")
+        text = marker.read_text() if marker.is_file() else ""
+        if not text:
+            problems.append("%s: no FAILED marker" % g)
+        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
+            problems.append("%s: marker doesn't name stage %r and tool %s" % (g, FAILED_STAGE, FAILED_TOOL))
+        for s in OUTPUT_SUFFIXES:
+            if (out_dir / (g + s)).exists():
+                problems.append("%s: failed but has %s in the output folder (an annotation file)" % (g, g + s))
+    for g in ok:
+        if (out_dir / (g + "_FAILED")).exists():
+            problems.append("%s: has a FAILED marker" % g)
+    return problems
 
 
 def main(argv=None):
@@ -188,7 +248,11 @@ def main(argv=None):
                    help="check existing output folder(s) from an earlier run instead of running again")
     p.add_argument("--export-snp-fixture", type=Path, default=None,
                    help="copy Merlin's GFF + CDS (gzipped) here, as SNP-calling test input (#68)")
+    p.add_argument("--with-failing-sample", action="store_true",
+                   help="put a genome makeblastdb rejects first: it must fail alone, the others still match (#49)")
     args = p.parse_args(argv)
+    failing = args.with_failing_sample
+    failed = [BROKEN] if failing else []
 
     if args.outputs:
         outs = [o.resolve() for o in args.outputs]
@@ -199,7 +263,7 @@ def main(argv=None):
                                       dir=str(DEFAULT_RESULTS))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i)) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     for genome in GENOMES:
@@ -210,13 +274,25 @@ def main(argv=None):
         for line in problems:
             print("  - " + line)
         status |= bool(problems)
-    fp = fingerprints(outs[0])
+    fp = fingerprints(outs[0], failed)
     expected = {g + s for g in GENOMES for s in OUTPUT_SUFFIXES}
     if set(fp) != expected:
         print("unexpected output files: %s" % sorted(set(fp) ^ expected))
         status = 1
+    runner_files = {g + s for g in GENOMES + tuple(failed) for s in ("_logFile.txt", "_tools.log")}
+    runner_files |= {"batch_summary.txt"} | {g + "_FAILED" for g in failed}
+    present = {q.name for q in Path(outs[0]).iterdir()}
+    if present - set(fp) != runner_files:   # a failed genome's annotation files would show up here too
+        print("unexpected runner files: %s" % sorted((present - set(fp)) ^ runner_files))
+        status = 1
+    problems = check_batch(outs[0], list(GENOMES), failed)
+    summary = Path(outs[0]) / "batch_summary.txt"
+    print("batch     : %s" % (summary.read_text().strip().replace("\n", " | ") if summary.is_file() else "no summary"))
+    for line in problems:
+        print("  - " + line)
+    status |= bool(problems)
     if args.twice or len(outs) > 1:
-        diffs = ms.compare(fp, fingerprints(outs[1]))
+        diffs = ms.compare(fp, fingerprints(outs[1], failed))
         print("determinism: %s" % ("identical across two runs" if not diffs else "DIFFERENT"))
         for line in diffs:
             print("  - " + line)

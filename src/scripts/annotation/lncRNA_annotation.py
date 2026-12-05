@@ -7,14 +7,20 @@ parser = argparse.ArgumentParser(description="Annotated the lncRNA in gff files"
 parser.add_argument("-f","--fasta",required=True,help="The fasta file with the lncRNA sequences")
 parser.add_argument("-i","--inputFile",required=True,help="The fasta file of the genome sequence to annotated")
 parser.add_argument("-o","--outputFile",required=True,help="The output file name")
-parser.add_argument("-c","--condaFolder",required=True,help="The path to the anaconda/miniconda folder")
+parser.add_argument("-d","--installationDirectory",required=True,help="GRACy's installation directory (ending in /)")
 
 args = vars(parser.parse_args())
 
 lncRNAfile = args['fasta']
 inputGenome = args['inputFile']
 outputFile = args['outputFile']
-condaFolder = args['condaFolder']
+installationDirectory = args['installationDirectory']
+# Tools run through the command runner (#49, ADR-0004): a failure raises, the uncaught ToolError
+# exits this helper with 1, and the module's runner.run("python3", ...) of it raises in turn.
+sys.path.insert(0, installationDirectory + "src/scripts/utils")
+from toolrunner import ToolRunner, remove_files  # noqa: E402
+from textsort import sort_file_numeric_desc  # noqa: E402
+runner = ToolRunner(installationDirectory)
 
 for seq_record in SeqIO.parse(inputGenome,"fasta"):
     genomeSeq = str(seq_record.seq)
@@ -33,11 +39,16 @@ for seq_record in SeqIO.parse(lncRNAfile,"fasta"):
     tempFile.close()
 
 
-    os.system(condaFolder+"/bin/makeblastdb -dbtype nucl -in "+inputGenome)
-    os.system(condaFolder+"/bin/blastn -query tempFasta.fasta -db "+inputGenome+" -outfmt 6 -task blastn -dust no -soft_masking false > preOutputBlast.txt")
-    os.system("head -20 preOutputBlast.txt > preOutputBlast2.txt")
-    os.system("sort -k 4rn,4rn -k12rn,12rn preOutputBlast2.txt > outputBlast.txt")
-    os.system("rm preOutputBlast.txt preOutputBlast2.txt -f ")
+    runner.run("makeblastdb", "-dbtype", "nucl", "-in", inputGenome)
+    runner.run("blastn", "-query", "tempFasta.fasta", "-db", inputGenome, "-outfmt", "6", "-task", "blastn",
+               "-dust", "no", "-soft_masking", "false", stdout="preOutputBlast.txt")
+    # Was `head -20 preOutputBlast.txt | ... sort -k 4rn,4rn -k12rn,12rn > outputBlast.txt` (#49).
+    with open("preOutputBlast.txt") as fh:
+        first20 = fh.read().splitlines()[:20]
+    with open("preOutputBlast2.txt", "w") as fh:
+        fh.write("".join(l + "\n" for l in first20))
+    sort_file_numeric_desc("preOutputBlast2.txt", "outputBlast.txt", [4, 12])
+    remove_files("preOutputBlast.txt", "preOutputBlast2.txt")
     blastFile = open("outputBlast.txt")
     line = blastFile.readline().rstrip()
     if not line:

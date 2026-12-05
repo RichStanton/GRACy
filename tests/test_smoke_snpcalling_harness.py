@@ -134,5 +134,57 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.assertTrue(any("output" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
 
 
+
+class Deliverables(unittest.TestCase):
+    """#82 / #73: every sample delivers the BAM lofreq called from (named _alignment_sorted.bam) with its
+    index, and its SNP table as <sample>_snpTable.txt; the smoke test runs both Deduplication settings."""
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="snp_out_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def test_expected_outputs_include_the_table_and_the_bam_index(self):
+        want = {s + x for s in ("merlin", "merlinVar") for x in (
+            "_SNPs.vcf", "_SNPs.vcf_snpEffect.txt", "_SNPs.vcf_snpFreq.txt", "_alignment_sorted.bam",
+            "_alignment_sorted.bam.bai", "_snpTable.txt", "_logFile.txt", "_tools.log")} | {"batch_summary.txt"}
+        self.assertEqual(self.h.expected_outputs(("merlin", "merlinVar"), []), want)
+        failed = self.h.expected_outputs(("merlin",), ["broken"])
+        self.assertTrue({"broken_FAILED", "broken_logFile.txt", "broken_tools.log"} <= failed)
+        self.assertFalse(any(f.startswith("broken_") and "alignment" in f for f in failed))
+
+    def test_both_deduplication_settings(self):
+        self.assertEqual(self.h.settings(True)["deduplicationCombo"], "Yes")
+        self.assertEqual(self.h.settings(False)["deduplicationCombo"], "No")
+        self.assertEqual(self.h.settings(False)["numThreadsCombo"], "4")
+
+    BOWTIE = "@HD\tVN:1.0\tSO:coordinate\n@SQ\tSN:merlinGenome\tLN:235646\n@PG\tID:bowtie2\tPN:bowtie2\n"
+    MARKED = "@RG\tID:id\tSM:Consensus\n@PG\tID:MarkDuplicates\tPN:MarkDuplicates\n"
+
+    def test_bam_is_the_one_lofreq_used(self):
+        self.assertEqual(self.h.check_bam_header(self.BOWTIE + self.MARKED, dedup=True), [])
+        self.assertTrue(self.h.check_bam_header(self.BOWTIE, dedup=True))          # pre-marking BAM (#82)
+        self.assertEqual(self.h.check_bam_header(self.BOWTIE, dedup=False), [])
+        self.assertTrue(self.h.check_bam_header(self.BOWTIE + self.MARKED, dedup=False))
+
+    EFFECT = ("Position\tStrand\tRelativePosition\tFrequency\tCoverage\tRefBase\tTargetBase\tRefCodon\t"
+              "TargetCodon\tRefAA\tTargetAA\n"
+              "RL1\t1444\t+\t78\t100.0\t39.0\tC\tT\tCAC\tCAT\tH\tH\n"
+              "RL1\t1585\t+\t219\t100.0\t58.0\tA\tC\tCTA\tCTC\tL\tL\n")
+
+    def table(self, rows):
+        return ("Gene\tPosGenome\tPosGene\tRefCodon\tAltCodon\tRefAA\tAltAA\tmerlinVar\t\n"
+                + "".join("RL1\t%d\t78\tCAC\tCAT\tH\tH\t100.0\t\n" % p for p in rows))
+
+    def test_snp_table_has_one_row_per_coding_snp(self):
+        (self.d / "e.txt").write_text(self.EFFECT)
+        (self.d / "t.txt").write_text(self.table([1444, 1585]))
+        self.assertEqual(self.h.check_snp_table(self.d / "t.txt", self.d / "e.txt", "merlinVar"), [])
+        self.assertTrue(self.h.check_snp_table(self.d / "t.txt", self.d / "e.txt", "merlin"))      # wrong sample
+        (self.d / "t.txt").write_text(self.table([1444]))
+        self.assertTrue(self.h.check_snp_table(self.d / "t.txt", self.d / "e.txt", "merlinVar"))
+        self.assertTrue(self.h.check_snp_table(self.d / "missing.txt", self.d / "e.txt", "merlinVar"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -91,6 +91,14 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   one quality line cut short) first: trim_galore rejects it, so it must fail alone in stage "quality
   filtering" with `broken_FAILED` and no VCF/BAM/tables, the summary must say 2 of 3, and merlin and
   merlinVar must still match the golden.
+  Since #82/#73 each sample also delivers `<sample>_alignment_sorted.bam.bai` (fingerprinted as
+  `samtools idxstats`, since its bytes follow the BAM's) and `<sample>_snpTable.txt`. The BAM is the one
+  lofreq called from: it must carry read groups and a MarkDuplicates record with deduplication on, and
+  neither with it off. The table must have its 7 key columns plus the sample, with one row per distinct
+  coding SNP in `_snpEffect.txt`. **Deduplication = No** has its own golden:
+  `bash tests/harness/smoke_snpcalling.sh --no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest`.
+  Before #82 that setting never called SNPs (lofreq had no BAM index); it passes the same sanity
+  thresholds as Yes.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). All five steps on, for merlin + merlinVar renamed to sampleA/sampleB, with threads pinned

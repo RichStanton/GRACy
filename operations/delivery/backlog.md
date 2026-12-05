@@ -58,7 +58,10 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line (fixed in #50's PR) — `ready-for-agent` | — | ✅ closed (PR #93) |
 | [#91](https://github.com/RichStanton/GRACy/issues/91) | ENA submission: `accessionNumbersTable.txt` gives every existing sample the last reads-table row's accession (found by #70; fixed: set only from the sample's own row; golden re-recorded, one file) — `ready-for-agent` | — | ✅ closed (PR #94) |
 | [#96](https://github.com/RichStanton/GRACy/issues/96) | `install.sh`: refuse installation directories containing whitespace or `` " ' \ $ ` `` (decided in a grill session: refuse, not support; checked first via `check_install_path.sh`) — `ready-for-agent` | — | ✅ closed (PR #98) |
-| [#99](https://github.com/RichStanton/GRACy/issues/99) | Stage 5: a gap left open is never reported (`notRefined.txt` is never written, so `logFile.log`'s "not closed" warning can't fire; found by the #58 grill; fixed: both-joiners-failed gaps are written there; the #58 note is now a hard check, golden unchanged) — `ready-for-agent` | #58 | in progress |
+| [#99](https://github.com/RichStanton/GRACy/issues/99) | Stage 5: a gap left open is never reported (`notRefined.txt` is never written, so `logFile.log`'s "not closed" warning can't fire; found by the #58 grill; fixed: both-joiners-failed gaps are written there; the #58 note is now a hard check, golden unchanged) — `ready-for-agent` | #58 | ✅ closed (PR #101) |
+| [#102](https://github.com/RichStanton/GRACy/issues/102) | Stage 5: a gap whose joined piece is too short (≤ 1,600 bp) is left open without a report (found fixing #99) — `needs-triage` | — | open |
+| [#103](https://github.com/RichStanton/GRACy/issues/103) | Stage 5: a gap within 3 kb of either genome end is never tried and never reported (found fixing #99) — `needs-triage` | — | open |
+| [#104](https://github.com/RichStanton/GRACy/issues/104) | Stage 5: remove the misleading "30 steps of joinScaffold trivial" message (dead code; found fixing #99) — `ready-for-agent` | — | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 

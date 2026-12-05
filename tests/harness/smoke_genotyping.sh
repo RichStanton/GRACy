@@ -1,0 +1,11 @@
+#!/bin/bash
+# smoke_genotyping.sh — end-to-end smoke test of the genotyping module (#66). Thin wrapper around
+# smoke_genotyping.py: bundled interpreter, headless Qt, outer time budget. memory-heavy (jellyfish ~9.3 GB peak).
+# Usage: bash tests/harness/smoke_genotyping.sh [--twice] [--golden M] [--record M] [--outputs DIR...]
+set -u
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+PY="$REPO/src/conda/bin/python"
+[ -x "$PY" ] || { echo "FATAL: bundled interpreter not found at $PY — run install.sh first"; exit 2; }
+export QT_QPA_PLATFORM=offscreen
+TIMEOUT="${TIMEOUT:-1800}"
+exec timeout "$TIMEOUT" "$PY" "$REPO/tests/harness/smoke_genotyping.py" "$@"

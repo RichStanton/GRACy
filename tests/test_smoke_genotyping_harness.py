@@ -1,0 +1,113 @@
+"""Fast tests for the genotyping smoke harness's pure parts (tests/harness/smoke_genotyping.py), #66.
+
+The heavy run (the real genotyping module, ~9 GB peak for jellyfish) is manual; these check the
+IDCard reading, the sanity rules and the normalisation. Thresholds were fixed before the first real
+run was looked at:
+  merlin    (reads from the reference itself): Merlin's genotype is the top call in all 13 genes
+  merlinVar (Merlin + ~3,900 SNPs):           Merlin's genotype is the top call in >= 11 of 13 genes
+"""
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+HARNESS = REPO / "tests" / "harness" / "smoke_genotyping.py"
+GENES = ["rl5a", "rl6", "rl12", "rl13", "ul1", "ul9", "ul11", "ul20", "ul73", "ul74", "ul120", "ul139", "ul146"]
+
+
+def load():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("smoke_genotyping", str(HARNESS))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def idcard(calls):
+    """calls: {gene: [(genotype, fraction, total, kmers), ...]} -> IDCard text, as the module writes it."""
+    out = ""
+    for gene in GENES:
+        out += gene
+        for g, frac, tot, k in calls.get(gene, []):
+            out += "\t%s\t%s\t%d\t%d" % (g, frac, tot, k)
+        out += "\n"
+    return out
+
+
+class ExpectedGenotypes(unittest.TestCase):
+
+    def test_table_matches_the_modules_classification_file(self):
+        h = load()
+        fasta = REPO / "src" / "scripts" / "genotyping" / "fastaFiles" / "geneClassification.fasta"
+        from_file = {}
+        for line in fasta.read_text().splitlines():
+            if line.startswith(">") and "_Merlin_" in line:
+                gene, _, genotype = line[1:].split("_")
+                from_file[gene] = genotype
+        self.assertEqual(set(load().MERLIN_GENOTYPES), set(GENES))
+        for gene, genotype in h.MERLIN_GENOTYPES.items():
+            self.assertEqual(genotype, from_file[gene], gene)
+
+
+class ReadIdcard(unittest.TestCase):
+
+    def test_parses_calls_and_genes_without_calls(self):
+        h = load()
+        d = Path(tempfile.mkdtemp(prefix="geno_id_"))
+        self.addCleanup(shutil.rmtree, str(d))
+        (d / "s_1_IDCard.txt").write_text(idcard({"rl5a": [("G1", 0.9, 100, 40), ("G5", 0.1, 100, 3)]}))
+        calls = h.read_idcard(d / "s_1_IDCard.txt")
+        self.assertEqual(set(calls), set(GENES))
+        self.assertEqual(calls["rl5a"], [("G1", 0.9, 100, 40), ("G5", 0.1, 100, 3)])
+        self.assertEqual(calls["ul146"], [])
+
+    def test_top_call_is_the_largest_fraction_or_none(self):
+        h = load()
+        self.assertEqual(h.top_call([("G5", 0.1, 100, 3), ("G1", 0.9, 100, 40)]), "G1")
+        self.assertIsNone(h.top_call([]))
+
+
+class Sanity(unittest.TestCase):
+
+    def setUp(self):
+        self.h = load()
+        self.merlin = {g: [(t, 1.0, 50, 20)] for g, t in self.h.MERLIN_GENOTYPES.items()}
+
+    def test_merlin_sample_needs_merlin_on_top_in_every_gene(self):
+        self.assertEqual(self.h.check_merlin_sample(self.merlin), [])
+        wrong = dict(self.merlin, ul146=[("G1", 0.6, 50, 9), ("G2", 0.4, 50, 9)])
+        self.assertTrue(any("ul146" in p for p in self.h.check_merlin_sample(wrong)))
+        missing = dict(self.merlin, rl13=[])
+        self.assertTrue(any("rl13" in p for p in self.h.check_merlin_sample(missing)))
+
+    def test_variant_sample_allows_two_genes_off(self):
+        two_off = dict(self.merlin, rl13=[], ul146=[("G1", 1.0, 50, 9)])
+        self.assertEqual(self.h.check_variant_sample(two_off), [])
+        three_off = dict(two_off, ul1=[("G1", 1.0, 50, 9)])
+        self.assertTrue(self.h.check_variant_sample(three_off))
+
+
+class Fingerprint(unittest.TestCase):
+
+    def log(self, hhmm, reads):
+        return ("Genotyping sample merlin  started at %s\n"
+                "rl5a\tFor genotype G1 there are %d reads matching\n"
+                "Genotyping sample merlin_1  ended at %s\n" % (hhmm, reads, hhmm))
+
+    def test_log_times_are_ignored_but_counts_are_not(self):
+        h = load()
+        a = Path(tempfile.mkdtemp(prefix="genofp_a_"))
+        b = Path(tempfile.mkdtemp(prefix="genofp_b_"))
+        self.addCleanup(shutil.rmtree, str(a))
+        self.addCleanup(shutil.rmtree, str(b))
+        (a / "merlin_1_logFile.txt").write_text(self.log("09:15", 120))
+        (b / "merlin_1_logFile.txt").write_text(self.log("23:59", 120))
+        self.assertEqual(h.fingerprints(a), h.fingerprints(b))
+        (b / "merlin_1_logFile.txt").write_text(self.log("23:59", 121))
+        self.assertNotEqual(h.fingerprints(a), h.fingerprints(b))
+
+
+if __name__ == "__main__":
+    unittest.main()

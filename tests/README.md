@@ -92,6 +92,17 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   plot creation dates (eps/pdf/svg) and matplotlib's random SVG IDs. PDFs are decoded losslessly so a
   changed stream byte can't hide.
 
+- **Genotyping** (#66): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
+  (~5 min). **Memory-heavy: run it alone.** Each `jellyfish count -m 17 -s 6G` peaks at ~9.3 GB
+  resident; on a 9.7 GB RAM + 10 GB swap machine one was OOM-killed once (while VS Code was also
+  asking for memory), and the module doesn't check exit codes, so after a run check `dmesg | grep -i
+  "killed process"`: a golden mismatch right after an OOM kill is the machine, not the code. Module
+  defaults (DB `mainDB_seqs_filtered.txt`, frequency 0.02, minimum reads 10), merlin + merlinVar,
+  then the Plot action on both IDCards. Sanity, against Merlin's genotypes in
+  `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes
+  (actual: 13/13); merlinVar in ≥ 11 (actual: 12, no call for ul73, whose G4D k-mers its SNPs break).
+  Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs.
+
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
 (`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the old Python 2 env

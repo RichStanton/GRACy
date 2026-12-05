@@ -73,6 +73,15 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   writes a new manifest (only when the checks pass). It also produced the Merlin GFF + CDS fixture
   in `tests/fixtures/snpcalling/` that the SNP-calling smoke test (#68) uses as input.
 
+- **SNP calling** (#68): `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`
+  (~1 min). It runs the merlin and merlinVar reads against the Merlin reference, using the Merlin GFF +
+  CDS from #67, with **threads pinned at 4** (lofreq's threshold depends on it, #63), base quality 30
+  and deduplication on. Sanity: merlin ≤ 5 passing SNVs (actual: 0); merlinVar recovers ≥ 95% of the
+  truth set `tests/fixtures/snpcalling/merlinVar_vs_merlin_snps.tsv` (nucmer, outside repeats; actual:
+  3,893/3,893) with ≤ 5% of calls outside it (actual: 28 of 3,921). Normalised: the VCF date, the run
+  folder and lofreq's random temp folder; BAMs are compared as header + sorted records (multi-threaded
+  bowtie2 emits tied reads in varying order).
+
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
 (`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the old Python 2 env

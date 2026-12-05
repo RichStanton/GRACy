@@ -69,8 +69,8 @@ def check_summary(path, expected_samples):
         if not HOST_REMOVED_MIN <= removed <= HOST_REMOVED_MAX:
             problems.append("%s: host removal removed %.1f%% of reads (expected %.0f-%.0f%%)"
                             % (s, 100 * removed, 100 * HOST_REMOVED_MIN, 100 * HOST_REMOVED_MAX))
-        # The module's "Percentage of bases covered" row is really a fraction (e.g. 0.95), unlike the
-        # other Percentage rows, so breadth is computed from the base count and Merlin's length.
+        # Breadth is computed from the base count and Merlin's length, not read from the module's
+        # "Percentage of bases covered" row (which was a fraction, e.g. 0.95, until #75).
         covered = t.get("Number of bases covered by original reads")
         breadth = 100.0 * covered / MERLIN_LENGTH if isinstance(covered, float) else None
         if breadth is None or breadth < MIN_BREADTH_PCT:

@@ -25,6 +25,14 @@ inputs); accessionNumbersTable.txt holds the expected accessions; the calls are 
 ones (URL, -test flag, user, masked password); the sentinel is in no file.
 Known bug #91 (found by this test): in `existing` mode every sample gets the reads table's last sample
 accession in accessionNumbersTable.txt. That exact output is noted, not failed, and the golden pins it.
+
+Since the command-runner migration (#50) the module runs curl and java from the install tree (both
+stubbed there). It writes per-sample logs, `<sample>_FAILED` markers and batch_summary.txt (plus
+project_logFile.txt / project_tools.log): these are listed but not fingerprinted (the golden predates
+them), the summary is checked instead, and the one dialog must be the summary. --with-failing-sample
+puts `broken` first (rows in run-time copies of the tables; FASTQs that don't exist): webin-cli rejects
+it, so it must fail alone in stage "reads submission" with webin's ERROR lines in its marker, keep its
+sample accession in the table, and leave the others matching the golden.
 """
 
 import json
@@ -58,6 +66,12 @@ MODES = {
 
 def fake_accession(prefix, n):
     return "%s%07d" % (prefix, 9000000 + n)
+
+
+def sample_number(name):
+    """The stubs number accessions by sample name, not call order, so an extra (failing) sample
+    can't shift the others': sampleA 1, sampleB 2, anything else 99."""
+    return SAMPLES.index(name) + 1 if name in SAMPLES else 99
 
 
 def read_table(name):
@@ -153,7 +167,6 @@ def stub_main(tool, argv):
     if not log:
         sys.stderr.write("smoke stub %s: %s not set\n" % (tool, CALLS_ENV))
         return 2
-    previous = read_calls(log)
     with open(log, "a") as fh:
         fh.write(record_line(tool, argv) + "\n")
     if tool == "curl":
@@ -171,8 +184,7 @@ def stub_main(tool, argv):
         import xml.etree.ElementTree as ET
         root = ET.parse(path).getroot()
         alias = root.find(kind).get("alias")
-        n = 1 + sum(1 for c in previous if c[0] == "curl" and any(a.startswith(kind + "=@") for a in c))
-        accession = FAKE_PROJECT if kind == "PROJECT" else fake_accession("ERS", n)
+        accession = FAKE_PROJECT if kind == "PROJECT" else fake_accession("ERS", sample_number(alias))
         sys.stdout.write(curl_receipt(kind, alias, accession, url == TEST_URL))
         return 0
     # java -Xmx2048m -jar <jar> -context reads ... -manifest M [-test] -submit
@@ -188,7 +200,8 @@ def stub_main(tool, argv):
     if len(fastqs) != 2 or missing:
         sys.stdout.write(webin_error("FASTQ file(s) not found: %s" % ", ".join(missing or fastqs)))
         return 3
-    n = 1 + sum(1 for c in previous if c[0] == "java")
+    names = [l.split("\t", 1)[1] for l in Path(manifest).read_text().splitlines() if l.startswith("NAME\t")]
+    n = sample_number(names[0] if names else "")
     sys.stdout.write(webin_output(fastqs, [_count_reads_gz(f) for f in fastqs], n, "-test" in argv))
     return 0
 
@@ -300,15 +313,78 @@ def check_manifest(text, sample, expected):
     return problems
 
 
-def expected_files(mode):
+BROKEN = "broken"          # --with-failing-sample: listed first, its FASTQs don't exist
+FAILED_STAGE, FAILED_TOOL = "reads submission", "java"
+RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt", "_FAILED")   # added by the runner (#50)
+
+
+def expected_files(mode, failing=False):
+    """Every file the working folder should hold (runner files included)."""
     m = MODES[mode]
-    files = {"submission.xml", "fastqReceipt", "accessionNumbersTable.txt"}
-    files |= {s + x for s in SAMPLES for x in ("_manifestFile.txt", "_1.fastq.gz", "_2.fastq.gz")}
+    samples = ([BROKEN] if failing else []) + list(SAMPLES)
+    files = {"submission.xml", "fastqReceipt", "accessionNumbersTable.txt", "batch_summary.txt"}
+    files |= {s + x for s in samples for x in ("_manifestFile.txt", "_1.fastq.gz", "_2.fastq.gz",
+                                                 "_logFile.txt", "_tools.log")}
+    if failing:
+        files.add(BROKEN + "_FAILED")
     if m["newProjectCombo"] == "Yes":
-        files |= {"project.xml", "projectReceipt"}
+        files |= {"project.xml", "projectReceipt", "project_logFile.txt", "project_tools.log"}
     if m["newSampleCombo"] == "Yes":
-        files |= {"sampleReceipt.txt"} | {s + "_sample.xml" for s in SAMPLES}
+        files |= {"sampleReceipt.txt"} | {s + "_sample.xml" for s in samples}
     return files
+
+
+def fingerprinted(name, failing=False):
+    """Runner files (the golden predates them; the summary is checked instead) and the failing
+    sample's files are left out of the fingerprint."""
+    return not name.endswith(RUNNER_FILES) and not (failing and name.startswith(BROKEN + "_"))
+
+
+def check_batch(work, ok, failed):
+    """batch_summary.txt counts the samples; each failed one has a marker naming the stage and tool;
+    the others have none."""
+    work, problems = Path(work), []
+    summary = work / "batch_summary.txt"
+    want = "%d of %d samples completed." % (len(ok), len(ok) + len(failed))
+    first = summary.read_text().splitlines()[0] if summary.is_file() else "(no batch_summary.txt)"
+    if first != want:
+        problems.append("batch summary says %r, expected %r" % (first, want))
+    for s in failed:
+        marker = work / (s + "_FAILED")
+        text = marker.read_text() if marker.is_file() else ""
+        if not text:
+            problems.append("%s: no FAILED marker" % s)
+        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
+            problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
+        elif "ERROR : " not in text:   # webin-cli reports on stdout (fastqReceipt): the marker must show it
+            problems.append("%s: marker doesn't show webin-cli's ERROR lines" % s)
+    for s in ok:
+        if (work / (s + "_FAILED")).exists():
+            problems.append("%s: has a FAILED marker" % s)
+    return problems
+
+
+def write_failing_tables(folder):
+    """samples.tsv and reads.tsv with a `broken` row first (sampleA's values; its reads table row names
+    FASTQs that don't exist, so webin-cli rejects it). sampleB stays last, as #91's output depends on it."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    out = []
+    for name, row in (("samples.tsv", lambda r: [BROKEN] + r[1:]),
+                      ("reads.tsv", lambda r: r[:1] + ["ERS0000099", BROKEN] + r[3:8]
+                       + [BROKEN + "_1.fastq.gz", BROKEN + "_2.fastq.gz"])):
+        lines = (FIXTURES / name).read_text().splitlines()
+        first = lines[1].split("\t")
+        (folder / name).write_text("\n".join([lines[0], "\t".join(row(first))] + lines[1:]) + "\n")
+        out.append(folder / name)
+    return out
+
+
+def split_calls(calls):
+    """(other samples' calls, the failing sample's calls)."""
+    def mine(c):
+        return any(BROKEN + "_" in a for a in c)
+    return [c for c in calls if not mine(c)], [c for c in calls if mine(c)]
 
 
 def check_xmls(work, mode):
@@ -380,18 +456,23 @@ def write_stub(path, tool):
 
 def make_install_tree(root):
     """A stand-in installation directory: the real src/scripts (the module's submission.xml template
-    and webin-cli jar) and a stub src/conda/bin/java."""
+    and webin-cli jar) and stubs src/conda/bin/java and src/conda/bin/curl."""
     root = Path(root)
     (root / "src").mkdir(parents=True, exist_ok=True)
     os.symlink(str(REPO / "src" / "scripts"), str(root / "src" / "scripts"))
     write_stub(root / "src" / "conda" / "bin" / "java", "java")
+    write_stub(root / "src" / "conda" / "bin" / "curl", "curl")   # the runner's curl (#50)
     return root
 
 
-def run_mode(mode_dir, mode):
+def run_mode(mode_dir, mode, failing=False):
     mode_dir = Path(mode_dir).resolve()
     mode_dir.mkdir(parents=True, exist_ok=True)
     pairs = prepare_inputs(mode_dir / "inputs")
+    samples_table, reads_table = FIXTURES / "samples.tsv", FIXTURES / "reads.tsv"
+    if failing:
+        samples_table, reads_table = write_failing_tables(mode_dir / "tables")
+        pairs.insert(0, tuple(str(mode_dir / "inputs" / ("%s_%d.fastq.gz" % (BROKEN, m))) for m in (1, 2)))
     install = make_install_tree(mode_dir / "install")
     write_stub(mode_dir / "stubs" / "curl", "curl")
     work = mode_dir / "work"
@@ -409,10 +490,10 @@ def run_mode(mode_dir, mode):
 
     ui.onlyfiles = pairs
     ui.ifolder = str(mode_dir / "inputs")
-    ui.selectedFilesArea.setPlainText("\n".join(SAMPLES))
+    ui.selectedFilesArea.setPlainText("\n".join(([BROKEN] if failing else []) + list(SAMPLES)))
     ui.projectInfoEntry.setText(str(FIXTURES / "project.tsv"))
-    ui.sampleInfoEntry.setText(str(FIXTURES / "samples.tsv"))
-    ui.readsInfoEntry.setText(str(FIXTURES / "reads.tsv"))
+    ui.sampleInfoEntry.setText(str(samples_table))
+    ui.readsInfoEntry.setText(str(reads_table))
     ui.usernameEntry.setText(USERNAME)
     ui.passwordEntry.setText(SENTINEL)
     for combo, value in MODES[mode].items():
@@ -436,18 +517,24 @@ def run_mode(mode_dir, mode):
                 os.environ[k] = v
     app.processEvents()
     print("%-8s : submission ran in %.0f s" % (mode, time.time() - started), flush=True)
-    problems = ["module dialog: %s" % t for t in shown] + ([exited] if exited else [])
-    return mode_dir, problems
+    # Since #50 the one dialog is the end-of-batch summary.
+    want = "%d of %d samples completed." % (len(SAMPLES), len(SAMPLES) + (1 if failing else 0))
+    problems = ["module dialog: %s" % t for t in shown if not t.startswith(want + "\n")]
+    if len([t for t in shown if t.startswith(want + "\n")]) != 1:
+        problems.append("expected one summary dialog starting %r, got %r" % (want, shown))
+    return mode_dir, problems + ([exited] if exited else [])
 
 
-def check_mode(mode_dir, mode):
+def check_mode(mode_dir, mode, failing=False):
     mode_dir = Path(mode_dir)
     work = mode_dir / "work"
     problems = []
     present = {p.name for p in work.iterdir()} if work.is_dir() else set()
-    if present != expected_files(mode):
-        problems.append("files: missing %s, unexpected %s" % (sorted(expected_files(mode) - present),
-                                                              sorted(present - expected_files(mode))))
+    want_files = expected_files(mode, failing)
+    if present != want_files:
+        problems.append("files: missing %s, unexpected %s" % (sorted(want_files - present),
+                                                              sorted(present - want_files)))
+    problems += check_batch(work, list(SAMPLES), [BROKEN] if failing else [])
     problems += check_xmls(work, mode)
     expected = expected_accessions(mode)
     for s in SAMPLES:
@@ -460,30 +547,45 @@ def check_mode(mode_dir, mode):
             if not link.is_symlink() or Path(os.path.realpath(str(link))) != target.resolve():
                 problems.append("%s is not a symlink to %s" % (link.name, target))
     table = work / "accessionNumbersTable.txt"
-    table_problems, note = accession_table_status(table.read_text() if table.is_file() else "", mode)
+    lines = table.read_text().splitlines(True) if table.is_file() else []
+    if failing:
+        # A sample that failed after registration keeps its sample accession, with no run/experiment.
+        row = [l.rstrip("\n").split("\t") for l in lines if l.startswith(BROKEN + "\t")]
+        if len(row) != 1 or not row[0][1] or row[0][2:] != ["", ""]:
+            problems.append("%s's accession table row is %s, expected its sample accession and no run/experiment" % (BROKEN, row))
+        lines = [l for l in lines if not l.startswith(BROKEN + "\t")]
+    table_problems, note = accession_table_status("".join(lines), mode)
     problems += table_problems
     calls = [[ms.normalise(a, [mode_dir]) for a in c] for c in read_calls(mode_dir / "calls.log")]
+    calls, broken_calls = split_calls(calls)
     problems += check_calls(calls, mode)
+    if failing:
+        want = (2 if MODES[mode]["newSampleCombo"] == "Yes" else 1)
+        if len(broken_calls) != want:
+            problems.append("%d calls for %s, expected %d" % (len(broken_calls), BROKEN, want))
     return problems, [note] if note else []
 
 
-def fingerprints(mode_dirs):
-    """{"<mode>/<file>": sha256} over each mode's working folder and its call log, run folder as <RUN>."""
+def fingerprints(mode_dirs, failing=False):
+    """{"<mode>/<file>": sha256} over each mode's working folder and its call log, run folder as <RUN>.
+    Runner files are left out; with the failing sample, so are its files, its table row and its calls."""
+    drop = [r"^%s\t" % BROKEN, r"%s_" % BROKEN] if failing else []   # its table row; its calls
     fp = {}
     for mode, d in mode_dirs.items():
         d = Path(d)
-        for rel, digest in ms.fingerprint_folder(d / "work", run_dirs=[d]).items():
-            fp["%s/%s" % (mode, rel)] = digest
-        log = ms.normalise((d / "calls.log").read_text(), [d])
+        for rel, digest in ms.fingerprint_folder(d / "work", run_dirs=[d], drop=drop).items():
+            if fingerprinted(rel, failing):
+                fp["%s/%s" % (mode, rel)] = digest
+        log = ms.normalise((d / "calls.log").read_text(), [d], drop=drop)
         import hashlib
         fp["%s/calls.log" % mode] = hashlib.sha256(log.encode("utf-8")).hexdigest()
     return fp
 
 
-def run_all(base):
+def run_all(base, failing=False):
     dirs, problems = {}, {}
     for mode in MODES:
-        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode)
+        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing)
     return dirs, problems
 
 
@@ -497,7 +599,10 @@ def main(argv=None):
     p.add_argument("--record", type=Path, default=None, help="write the manifest here (after the checks pass)")
     p.add_argument("--outputs", type=Path, default=None,
                    help="check an earlier run's folder (holding test/ live/ existing/) instead of running again")
+    p.add_argument("--with-failing-sample", action="store_true",
+                   help="put a sample webin-cli rejects first: it must fail alone, the others still match (#50)")
     args = p.parse_args(argv)
+    failing = args.with_failing_sample
 
     if args.outputs:
         base = args.outputs.resolve()
@@ -515,12 +620,12 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        runs = [run_all(base / ("run%d" % i)) for i in range(1, 3 if args.twice else 2)]
+        runs = [run_all(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     dirs, run_problems = runs[0]
     for mode in MODES:
-        found, notes = check_mode(dirs[mode], mode)
+        found, notes = check_mode(dirs[mode], mode, failing)
         problems = run_problems[mode] + found
         print("%-8s : %s" % (mode, "plausible" if not problems else "IMPLAUSIBLE"))
         for line in problems:
@@ -533,9 +638,9 @@ def main(argv=None):
         leaks = files_containing(root, SENTINEL)
         print("password  : %s" % ("in no file (run%d)" % i if not leaks else "LEAKED into %s" % ", ".join(leaks)))
         status |= bool(leaks)
-    fp = fingerprints(dirs)
+    fp = fingerprints(dirs, failing)
     if len(runs) > 1:
-        diffs = ms.compare(fp, fingerprints(runs[1][0]))
+        diffs = ms.compare(fp, fingerprints(runs[1][0], failing))
         print("determinism: %s" % ("identical across two runs" if not diffs else "DIFFERENT"))
         for line in diffs:
             print("  - " + line)

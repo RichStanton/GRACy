@@ -224,6 +224,65 @@ class AccessionChecks(unittest.TestCase):
         self.assertTrue(h.check_manifest(text.replace("FASTQ\tsampleA_2.fastq.gz\n", ""), "sampleA", want))
 
 
+class BatchChecks(unittest.TestCase):
+    """Since the command-runner migration (#50): per-sample logs, FAILED markers and batch_summary.txt
+    in the working folder; --with-failing-sample puts `broken` (FASTQs that don't exist) first."""
+
+    def setUp(self):
+        self.d = Path(tempfile.mkdtemp(prefix="dbsub_batch_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def test_summary_and_markers(self):
+        h = load()
+        (self.d / "batch_summary.txt").write_text("2 of 3 samples completed.\nFailed:\n  broken: ...\n")
+        (self.d / "broken_FAILED").write_text("GRACy: this sample FAILED\nstage: reads submission\ntool: java\n")
+        self.assertTrue(h.check_batch(self.d, list(h.SAMPLES), [h.BROKEN]))       # webin's own error missing
+        (self.d / "broken_FAILED").write_text("stage: reads submission\ntool: java\nERROR : FASTQ file(s) not found\n")
+        self.assertEqual(h.check_batch(self.d, list(h.SAMPLES), [h.BROKEN]), [])
+        (self.d / "sampleA_FAILED").write_text("x")
+        self.assertTrue(h.check_batch(self.d, list(h.SAMPLES), [h.BROKEN]))
+
+    def test_wrong_count_or_stage_fails(self):
+        h = load()
+        (self.d / "batch_summary.txt").write_text("3 of 3 samples completed.\n")
+        self.assertTrue(h.check_batch(self.d, list(h.SAMPLES), [h.BROKEN]))
+        (self.d / "batch_summary.txt").write_text("2 of 3 samples completed.\n")
+        (self.d / "broken_FAILED").write_text("stage: sample registration\ntool: curl\n")
+        self.assertTrue(h.check_batch(self.d, list(h.SAMPLES), [h.BROKEN]))
+
+    def test_runner_files_are_listed_but_not_fingerprinted(self):
+        h = load()
+        files = h.expected_files("test", failing=True)
+        for name in ("sampleA_logFile.txt", "sampleA_tools.log", "batch_summary.txt", "project_logFile.txt",
+                     "project_tools.log", "broken_FAILED", "broken_manifestFile.txt", "broken_sample.xml"):
+            self.assertIn(name, files)
+        self.assertNotIn("project_logFile.txt", h.expected_files("existing"))
+        self.assertNotIn("broken_sample.xml", h.expected_files("existing", failing=True))
+        for name in ("sampleA_logFile.txt", "project_tools.log", "batch_summary.txt", "broken_FAILED",
+                     "broken_manifestFile.txt"):
+            self.assertFalse(h.fingerprinted(name, failing=True), name)
+        self.assertTrue(h.fingerprinted("sampleA_manifestFile.txt", failing=True))
+
+    def test_failing_tables_put_broken_first(self):
+        h = load()
+        samples, reads = h.write_failing_tables(self.d)
+        rows = [l.split("\t") for l in Path(reads).read_text().splitlines()]
+        self.assertEqual([r[2] for r in rows[1:]], [h.BROKEN] + list(h.SAMPLES))   # sampleB stays last (#91)
+        self.assertEqual(rows[1][8:], ["broken_1.fastq.gz", "broken_2.fastq.gz"])
+        self.assertEqual({len(r) for r in rows}, {10})
+        srows = [l.split("\t") for l in Path(samples).read_text().splitlines()]
+        self.assertEqual([r[0] for r in srows[1:]], [h.BROKEN] + list(h.SAMPLES))
+        self.assertEqual({len(r) for r in srows}, {14})
+
+    def test_broken_calls_are_split_off(self):
+        h = load()
+        calls = calls_for(h, "test")
+        broken = [["curl", "-F", "SAMPLE=@broken_sample.xml"], ["java", "-manifest", "broken_manifestFile.txt"]]
+        others, mine = h.split_calls(broken[:1] + calls[:1] + broken[1:] + calls[1:])
+        self.assertEqual(others, calls)
+        self.assertEqual(mine, broken)
+
+
 class Fixtures(unittest.TestCase):
 
     def rows(self, name):

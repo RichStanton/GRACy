@@ -129,3 +129,28 @@ line. It's checked for every stage of `run()` and `run_pipeline()`.
 **Limit.** A file cut off exactly at a line break makes prinseq drop the incomplete last record
 **without** an `ERROR:` line. No stderr check can see that. An input-structure check before processing
 is the follow-up for that case: #86.
+
+## Addendum — 2026-12-05: secrets, and an external service (#50, ENA submission)
+
+**Secrets.** ENA submission passes the user's Webin password on curl's and webin-cli's command lines.
+The runner logs every command in full (decision 8) and puts it in `ToolError`, which reaches the
+`FAILED` marker. `ToolRunner(..., secrets=[...])` shows each secret as `<hidden>` in everything the
+runner logs or raises: commands, captured stdout/stderr and errors. The tool still gets the real value.
+The command lines themselves are unchanged (the #70 golden records them), so the password stays
+visible to `ps` on the machine while a tool runs, as it was before.
+
+**A batch that talks to ENA.** Decisions 1–4 apply, with these specifics:
+- **Before the loop:** the submission template and, if asked for, the new project. Without them there's
+  nothing to submit to, so a failure stops the action with a dialog (`project_logFile.txt` /
+  `project_tools.log` hold the detail) and no sample is submitted.
+- **curl exits 0 on an HTTP error** (e.g. a refused login). The receipt is therefore checked: no
+  project or sample accession raises `ValueError`. Before, the module crashed on `None`.
+- **webin-cli** exits non-zero when validation or submission fails, and the sample fails. Its
+  messages go to stdout (`fastqReceipt`), so their tail is added to the marker. Before, the batch
+  carried on with blank accessions.
+- **Partial submissions aren't rolled back.** ENA has no delete call, and test submissions are
+  discarded within 24 hours. A sample that fails after registration keeps its sample accession in
+  `accessionNumbersTable.txt`, with no run or experiment, so its reads can be submitted again with
+  "New sample" = No.
+- A sample missing from the sample table was `exit()`, which closed the app. It is now an ordinary
+  sample failure, and so is a sample with no row in the reads table (before: silently skipped).

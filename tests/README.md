@@ -160,6 +160,17 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   password); `accessionNumbersTable.txt`. Known bug **#91**: in `existing` mode every sample gets the
   reads table's last sample accession. The harness notes it rather than failing, and the golden pins
   it, so fixing #91 means re-recording.
+  Since the command-runner migration (#50), curl and webin-cli run from the install tree
+  (`src/conda/bin/curl` is stubbed too). `<sample>_logFile.txt`, `<sample>_tools.log`,
+  `project_logFile.txt`, `project_tools.log` and `batch_summary.txt` are listed but left out of the
+  fingerprint (the golden predates them; the summary is checked instead), and the one dialog must be
+  the end-of-batch summary. The sentinel check covers the new logs: the password is a runner secret
+  (`<hidden>`). `--with-failing-sample` puts `broken` first, with its own rows in run-time copies of the
+  sample and reads tables (sampleB stays last, for #91) and FASTQs that don't exist. Webin-cli rejects
+  it, so it must fail alone in stage "reads submission" (tool java), with webin's `ERROR` lines in
+  `broken_FAILED`. Its accession table row must keep its sample accession with no run or experiment.
+  The summary must say 2 of 3, and the others must still match the golden (broken's row and calls are
+  dropped from the fingerprint). The stubs number accessions by sample name, not call order.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs

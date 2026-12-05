@@ -21,11 +21,12 @@ import time
 from toolpath import tool_path_env
 
 STDERR_TAIL_LINES = 20
+HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 
 # Tool name -> (conda env under src/, binary name[, script run by that env's python]).
 # One table, so moving a tool between envs (#17, ADR-0002-style upgrades) is a one-line change.
 # The interpreter is named explicitly: python3 (src/conda, Py 3.7). There is no Python 2 (#17).
-_CONDA = ("bam2fastq bedtools bgzip blastn blat bowtie2 bowtie2-build bwa cap3 cd-hit-est cutadapt "
+_CONDA = ("bam2fastq bedtools bgzip blastn blat bowtie2 bowtie2-build bwa cap3 cd-hit-est curl cutadapt "
           "exonerate fastq_to_fasta fastuniq interleave-reads.py java jellyfish lastz makeblastdb "
           "normalize-by-median.py perl picard prinseq-lite.pl samtools seqtk tabix tblastn "
           "trim_galore varscan").split()
@@ -115,10 +116,18 @@ class _StderrLog:
 class ToolRunner:
     """Runs tools from one GRACy installation directory."""
 
-    def __init__(self, installation_directory, tools=None, log=None):
+    def __init__(self, installation_directory, tools=None, log=None, secrets=()):
+        """`secrets`: values (e.g. a password passed on a command line) shown as <hidden> in
+        everything the runner logs or raises; the tool itself still gets the real value (#50)."""
         self.installation_directory = installation_directory
         self.tools = TOOLS if tools is None else tools
         self.log = log if log is not None else _StderrLog()
+        self.secrets = [str(x) for x in secrets if x]
+
+    def _hide(self, text):
+        for secret in self.secrets:
+            text = text.replace(secret, HIDDEN)
+        return text
 
     def argv(self, tool):
         """The command prefix that runs `tool` (the binary, or interpreter + script)."""
@@ -166,7 +175,7 @@ class ToolRunner:
             if tool == "python3" and args and not str(args[0]).startswith("-"):
                 tool = "%s %s" % (tool, os.path.basename(str(args[0])))   # name the helper script
             if not os.path.isfile(command[0]):
-                raise ToolError(tool, command, None,
+                raise ToolError(tool, [self._hide(c) for c in command], None,
                                 "not installed at %s (run install.sh)" % command[0])
             commands.append((tool, command))
 
@@ -204,10 +213,11 @@ class ToolRunner:
         stderrs = []
         for fh in err_fhs:
             fh.seek(0)
-            stderrs.append(fh.read().decode("utf-8", "replace"))
+            stderrs.append(self._hide(fh.read().decode("utf-8", "replace")))
             fh.close()
+        shown = [(tool, [self._hide(c) for c in command]) for tool, command in commands]
         failure = None
-        for (tool, command), proc, err in zip(commands, procs, stderrs):
+        for (tool, command), proc, err in zip(shown, procs, stderrs):
             if proc.returncode != 0:
                 failure = ToolError(tool, command, proc.returncode, _tail(err))
                 break
@@ -217,10 +227,10 @@ class ToolRunner:
                 failure = ToolError(tool, command, proc.returncode, _tail(err), stderr_failure=match.group(0).strip())
                 break
         name = " | ".join(tool for tool, _ in commands)
-        full = [w for i, (_, c) in enumerate(commands) for w in (["|"] if i else []) + c]
+        full = [w for i, (_, c) in enumerate(shown) for w in (["|"] if i else []) + c]
         self.log.record(name if failure is None else failure.tool, full,
                         0 if failure is None else failure.returncode, seconds,
-                        stdout_text, "\n".join(e for e in stderrs if e),
+                        self._hide(stdout_text), "\n".join(e for e in stderrs if e),
                         error=None if failure is None else str(failure))
         if failure is not None:
             raise failure

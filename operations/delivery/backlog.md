@@ -42,7 +42,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | # | Title | Blocked by | State |
 |---|---|---|---|
 | [#12](https://github.com/RichStanton/GRACy/issues/12) | Command-runner module `run(tool, *args)` — path + return-code check + logging (design in [ADR-0004](../decisions/ADR-0004-command-runner.md)) | — | ✅ closed (PR #51) |
-| [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment helper, **rescoped 2026-12-05** to the five plain bowtie2 → view → sort sites, behaviour identical (`utils/alignment.py`; goldens unchanged) — `ready-for-agent` | #12 | open (PR pending) |
+| [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment helper, **rescoped 2026-12-05** to the five plain bowtie2 → view → sort sites, behaviour identical (`utils/alignment.py`; goldens unchanged) — `ready-for-agent` | #12 | ✅ closed (PR #97) |
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
 | [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → no shell; **rescoped 2026-12-05** to the launcher's six module starts (install paths with spaces broke every button; fixed: `launcher.py`, Popen argument list, reaping, error dialog) — `ready-for-agent` | #12 | ✅ closed (PR #95) |

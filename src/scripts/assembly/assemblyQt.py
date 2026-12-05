@@ -29,6 +29,21 @@ import traceback
 import glob
 
 
+def consensus_portions(assemblyLength):
+	"""The three portions stages 4 and 6 call consensus on, as (start, end, label, VCF name, filtered
+	VCF name). The names are inconsistent ("_firstPortion_filtered" but "_filtered_secondPortion") and
+	kept exactly: users and later steps read them (#60)."""
+	lastStart = str(assemblyLength - 10000)
+	return [("1", "15001", "first", "output_firstPortion.vcf", "output_firstPortion_filtered.vcf"),
+	        ("15001", lastStart, "second", "output_secondPortion.vcf", "output_filtered_secondPortion.vcf"),
+	        (lastStart, "2000000", "third", "output_thirdPortion.vcf", "output_filtered_thirdPortion.vcf")]
+
+
+def portion_reference(start, end):
+	"""The portion's sequence file, as extractSeqByRange.py names it."""
+	return "finalScaffold_"+start+"_"+end+"_f.txt"
+
+
 class Ui_Form(object):
 	def setupUi(self, Form,installationDirectory):
 		ensure_tool_path(installationDirectory)
@@ -125,6 +140,52 @@ class Ui_Form(object):
 		runner.run("samtools", "sort", "-o", "test_sorted.bam", "test.bam")
 
 
+
+	def consensusPortion(self, runner, installationDirectory, start, end, label, vcfName, filteredVcfName):
+		"""Consensus on one portion of finalScaffold.fasta, in the current folder (stages 4 and 6, #60):
+		extract it, align the clean reads, deduplicate, call variants with varscan, filter, and apply
+		them. Leaves <portion>_con.fasta and the two VCFs (renamed to vcfName / filteredVcfName)."""
+		reference = portion_reference(start, end)
+		self.logArea.append("*  Analyzing "+label+" portion....")
+		self.logArea.repaint()
+		runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", start, end, "f")
+
+		self.logArea.append("*  *  Aligning reads to the assembly")
+		self.logArea.repaint()
+		self.bowtiePE(reference,"../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
+
+		self.logArea.append("*  *  Extracting mapped reads")
+		self.logArea.repaint()
+		runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
+
+		self.logArea.append("*  *  Adding group names")
+		self.logArea.repaint()
+		runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
+
+		self.logArea.append("*  *  Deduplicating")
+		self.logArea.repaint()
+		runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
+
+		self.logArea.append("*  *  Calling polymorphisms")
+		self.logArea.repaint()
+		remove_files("*.dict")   # picard refuses to overwrite an existing .dict
+		runner.run("picard", "CreateSequenceDictionary", "R="+reference)
+		runner.run("samtools", "faidx", reference)
+		runner.run("samtools", "mpileup", "-f", reference, "dedupped.bam", stdout="pileup.txt")
+		runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
+		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
+		runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
+		shutil.move("temp.vcf", "output_filtered.vcf")
+		runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
+		runner.run("tabix", "-f", "output_filtered.vcf.gz")
+
+		self.logArea.append("*  *  Creating consensus")
+		self.logArea.repaint()
+		runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin=reference, stdout=reference+"_con.fasta")
+		shutil.move("output.vcf", vcfName)
+		shutil.move("output_filtered.vcf", filteredVcfName)
+		remove_files("test*")
+		remove_files("*.dict")
 
 	def bwaPE(self,reference,read1,read2,alName,numThreads,editDist,runner):
 		# Through the command runner (#44), so a failed alignment fails the sample.
@@ -513,230 +574,17 @@ class Ui_Form(object):
 
 				#os.system(installationDirectory+"src/conda/bin/prinseq-lite.pl -fastq ../1_cleanReads/qualityFiltered_1.fq  -fastq2 ../1_cleanReads/qualityFiltered_2.fq -min_qual_mean 25 -trim_qual_right 30 -trim_ns_right 20  -trim_qual_window 5 -trim_qual_step 1 -min_len 80 -out_bad null -out_good ../1_cleanReads/prinSeqReads")
 				#os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq")
-				self.logArea.append("*  Analyzing first portion....")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("python3", "./extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", "1", "15001", "f")
-				
-				self.logArea.append("*  *  Aligning reads to the assembly")
-				self.logArea.repaint()
-				
-				
-				
-
-				self.bowtiePE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
-
-				
-				self.logArea.append("*  *  Extracting mapped reads")
-				self.logArea.repaint()
-				
-				
-				
-
-				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-
-				
-				self.logArea.append("*  *  Adding group names")
-				self.logArea.repaint()
-				
-				
-				
-
-
-				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				
-				self.logArea.append("*  *  Deduplicating")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-				
-				self.logArea.append("*  *  Calling polymorphisms")
-				self.logArea.repaint()
-				
-				
-				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
-				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_1_15001_f.txt")
-				runner.run("samtools", "faidx", "finalScaffold_1_15001_f.txt")
-				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_1_15001_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
-				#os.system(installationDirectory+"src/conda/bin/lofreq call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels  -f finalScaffold_1_15001_f.txt -o output.vcf dedupped.bam")
-				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_1_15001_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				runner.run("samtools", "mpileup", "-f", "finalScaffold_1_15001_f.txt", "dedupped.bam", stdout="pileup.txt")
-				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
-				#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/getMajorAllele.py output.vcf output_filtered.vcf >/dev/null 2>&1")
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
-				shutil.move("temp.vcf", "output_filtered.vcf")
-				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
-				runner.run("tabix", "-f", "output_filtered.vcf.gz")
-				
-				self.logArea.append("*  *  Creating consensus")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_1_15001_f.txt", stdout="finalScaffold_1_15001_f.txt_con.fasta")
-				shutil.move("output.vcf", "output_firstPortion.vcf")
-				shutil.move("output_filtered.vcf", "output_firstPortion_filtered.vcf")
-				remove_files("test*")
-				remove_files("*.dict")
-				
-
-
-				
-				self.logArea.append("*  Analyzing second portion....")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("python3", "./extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", "15001", str(assemblyLength -10000 ), "f")
-				
-				self.logArea.append("*  *  Aligning reads to the assembly")
-				self.logArea.repaint()
-				
-				
-				
-				self.bowtiePE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
-				
-				self.logArea.append("*  *  Extracting mapped reads")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-				
-				self.logArea.append("*  *  Adding group names")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				
-				self.logArea.append("*  *  Deduplicating")
-
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-				
-				self.logArea.append("*  *  Calling polymorphisms")
-				self.logArea.repaint()
-				
-				
-				
-				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
-				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
-				runner.run("samtools", "faidx", "finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
-				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
-				#os.system(installationDirectory+"src/conda/bin/lofreq call-parallel  --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels  -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt -o output.vcf dedupped.bam")
-				runner.run("samtools", "mpileup", "-f", "finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt", "dedupped.bam", stdout="pileup.txt")
-				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
-				shutil.move("temp.vcf", "output_filtered.vcf")
-				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
-				runner.run("tabix", "-f", "output_filtered.vcf.gz")
-				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				#os.system(installationDirectory+"resources/bgzip -c output.vcf_filtered.vcf > output.vcf_filtered.vcf.gz 2>/dev/null")
-				#os.system(installationDirectory+"resources/tabix output.vcf_filtered.vcf.gz >/dev/null 2>&1")
-				
-				self.logArea.append("*  *  Creating consensus")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt", stdout="finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt_con.fasta")
-				shutil.move("output.vcf", "output_secondPortion.vcf")
-				shutil.move("output_filtered.vcf", "output_filtered_secondPortion.vcf")
-				remove_files("test*")
-				remove_files("*.dict")
-
-
-				
-				self.logArea.append("*  Analyzing third portion....")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("python3", "./extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", str(assemblyLength -10000 ), "2000000", "f")
-				
-				self.logArea.append("*  *  Aligning reads to the assembly")
-				self.logArea.repaint()
-				
-				
-				
-				self.bowtiePE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
-				
-				self.logArea.append("*  *  Extracting mapped reads")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-				
-				self.logArea.append("*  *  Adding group names")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				
-				self.logArea.append("*  *  Deduplicating")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-				
-				self.logArea.append("*  *  Calling polymorphisms")
-				self.logArea.repaint()
-				
-				
-				
-				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
-				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt")
-				runner.run("samtools", "faidx", "finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt")
-				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
-				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt -o output.vcf dedupped.bam")
-				runner.run("samtools", "mpileup", "-f", "finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt", "dedupped.bam", stdout="pileup.txt")
-				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils//vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
-				shutil.move("temp.vcf", "output_filtered.vcf")
-				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
-				runner.run("tabix", "-f", "output_filtered.vcf.gz")
-				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				#os.system(installationDirectory+"resources/filterVCF.py output.vcf >/dev/null 2>&1")
-				#os.system(installationDirectory+"resources/bgzip -c output.vcf_filtered.vcf > output.vcf_filtered.vcf.gz 2>/dev/null")
-				#os.system(installationDirectory+"resources/tabix output.vcf_filtered.vcf.gz >/dev/null 2>&1")
-				
-				self.logArea.append("*  *  Creating consensus")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt", stdout="finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt_con.fasta")
-				shutil.move("output.vcf", "output_thirdPortion.vcf")
-				shutil.move("output_filtered.vcf", "output_filtered_thirdPortion.vcf")
-				remove_files("test*")
-				remove_files("*.dict")
+				# The three portions, each through the same steps (#60; were three copies of them).
+				for portion in consensus_portions(assemblyLength):
+					self.consensusPortion(runner, installationDirectory, *portion)
 
 
 
 				finalSequence = ""
 
-				for seq_record in SeqIO.parse("finalScaffold_1_15001_f.txt_con.fasta","fasta"):
-					finalSequence+=str(seq_record.seq)
-
-				for seq_record in SeqIO.parse("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt_con.fasta","fasta"):
-					finalSequence+=str(seq_record.seq)
-
-				for seq_record in SeqIO.parse("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt_con.fasta","fasta"):
-					finalSequence+=str(seq_record.seq)
+				for start, end, _, _, _ in consensus_portions(assemblyLength):
+					for seq_record in SeqIO.parse(portion_reference(start, end)+"_con.fasta","fasta"):
+						finalSequence+=str(seq_record.seq)
 
 				outfile = open(projectName+"_genome.fasta","w")
 				outfile.write(">finalScaffold\n"+finalSequence)
@@ -775,7 +623,6 @@ class Ui_Form(object):
 				shutil.copy("./4_createConsensus/"+projectName+"_genome.fasta", "./5_refineAssembly/finalScaffold.fasta")
 				shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py", "./5_refineAssembly/")
 				shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds.py", "./5_refineAssembly/")
-				shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_trivial.py", "./5_refineAssembly/")
 				shutil.copy(installationDirectory+"src/scripts/utils/biomodule.py", "./5_refineAssembly/")
 				shutil.copy(installationDirectory+"src/scripts/assembly/utils/maskLowCoverage.py", "./5_refineAssembly/")
 				shutil.copy(installationDirectory+"src/scripts/assembly/utils/cleanSoftAndUnmapped.py", "./5_refineAssembly/")
@@ -873,9 +720,7 @@ class Ui_Form(object):
 							if os.path.isfile("joined_finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==False:
 								print("Both alogrithms failed on range,",line)
 								print("Now performing 30 steps of joinScaffold trivial in both directions and recording the output")
-								#os.system(installationDirectory+"src/conda/bin/python joinScaffolds_trivial.py "+ read1_toFill+" "+read2_toFill+" finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt f finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt f 30 "+installationDirectory )
 								#os.system("mv joinScaffold_trivialSeq.fasta finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_greedy.fasta ")
-								#os.system(installationDirectory+"src/conda/bin/python joinScaffolds_trivial.py "+ read1_toFill+" "+read2_toFill+" finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt r finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt r 30 "+installationDirectory )
 								#os.system(installationDirectory+"src/conda/bin/python revComp.py joinScaffold_trivialSeq.fasta >temp.fasta; mv temp.fasta joinScaffold_trivialSeq.fasta")
 								#os.system("mv joinScaffold_trivialSeq.fasta finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_greedy.fasta")
 
@@ -1004,231 +849,17 @@ class Ui_Form(object):
 
 
 				
-				self.logArea.append("*  Analyzing first portion....")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", "1", "15001", "f")
-				
-				self.logArea.append("*  *  Aligning reads to the assembly")
-				self.logArea.repaint()
-				
-				
-				
-
-				self.bowtiePE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
-				#self.bwaPE("finalScaffold_1_15001_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
-				
-				self.logArea.append("*  *  Extracting mapped reads")
-				self.logArea.repaint()
-				
-				
-				
-
-				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-
-				
-				self.logArea.append("*  *  Adding group names")
-				self.logArea.repaint()
-				
-				
-				
-
-
-				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				
-				self.logArea.append("*  *  Deduplicating")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-				
-				self.logArea.append("*  *  Calling polymorphisms")
-				self.logArea.repaint()
-				
-				
-				
-				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
-				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_1_15001_f.txt")
-				runner.run("samtools", "faidx", "finalScaffold_1_15001_f.txt")
-				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_1_15001_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
-				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_1_15001_f.txt -o output.vcf dedupped.bam")
-				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_1_15001_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				runner.run("samtools", "mpileup", "-f", "finalScaffold_1_15001_f.txt", "dedupped.bam", stdout="pileup.txt")
-				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
-				shutil.move("temp.vcf", "output_filtered.vcf")
-				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
-				runner.run("tabix", "-f", "output_filtered.vcf.gz")
-				
-				self.logArea.append("*  *  Creating consensus")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_1_15001_f.txt", stdout="finalScaffold_1_15001_f.txt_con.fasta")
-				shutil.move("output.vcf", "output_firstPortion.vcf")
-				shutil.move("output_filtered.vcf", "output_firstPortion_filtered.vcf")
-				remove_files("test*")
-				remove_files("*.dict")
-
-
-				
-				self.logArea.append("*  Analyzing second portion....")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", "15001", str(assemblyLength -10000 ), "f")
-				
-				self.logArea.append("*  *  Aligning reads to the assembly")
-				self.logArea.repaint()
-				
-				
-				
-				self.bowtiePE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
-				#self.bwaPE("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
-
-				self.logArea.append("*  *  Extracting mapped reads")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-				
-				self.logArea.append("*  *  Adding group names")
-				self.logArea.repaint()
-				
-				
-				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				
-				self.logArea.append("*  *  Deduplicating")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-				
-				self.logArea.append("*  *  Calling polymorphisms")
-				self.logArea.repaint()
-				
-				
-				
-				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
-				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
-				runner.run("samtools", "faidx", "finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt")
-				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
-				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt -o output.vcf dedupped.bam")
-				#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/getMajorAllele.py output.vcf output_filtered.vcf >/dev/null 2>&1")
-				runner.run("samtools", "mpileup", "-f", "finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt", "dedupped.bam", stdout="pileup.txt")
-				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
-				shutil.move("temp.vcf", "output_filtered.vcf")
-				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
-				runner.run("tabix", "-f", "output_filtered.vcf.gz")
-				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				#os.system(installationDirectory+"resources/bgzip -c output.vcf_filtered.vcf > output.vcf_filtered.vcf.gz 2>/dev/null")
-				#os.system(installationDirectory+"resources/tabix output.vcf_filtered.vcf.gz >/dev/null 2>&1")
-				
-				self.logArea.append("*  *  Creating consensus")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt", stdout="finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt_con.fasta")
-				shutil.move("output.vcf", "output_secondPortion.vcf")
-				shutil.move("output_filtered.vcf", "output_filtered_secondPortion.vcf")
-				remove_files("test*")
-				remove_files("*.dict")
-
-
-
-				
-				self.logArea.append("*  Analyzing third portion....")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", str(assemblyLength - 10000 ), "2000000", "f")
-				
-				self.logArea.append("*  *  Aligning reads to the assembly")
-				self.logArea.repaint()
-				
-				
-				
-				self.bowtiePE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",self.numThreadsCombo.currentText(),runner)
-				#self.bwaPE("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",self.numThreadsCombo.currentText(),"0.06")
-				self.logArea.append("*  *  Extracting mapped reads")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-				
-				self.logArea.append("*  *  Adding group names")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				
-				self.logArea.append("*  *  Deduplicating")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-				
-				self.logArea.append("*  *  Calling polymorphisms")
-				self.logArea.repaint()
-				
-				
-				
-				remove_files("*.dict")   # picard refuses to overwrite an existing .dict
-				runner.run("picard", "CreateSequenceDictionary", "R=finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt")
-				runner.run("samtools", "faidx", "finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt")
-				#os.system(installationDirectory+"src/conda2/bin/bcftools mpileup -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt dedupped.bam | "+installationDirectory+"src/conda2/bin/bcftools call -mv -Ov -o output.vcf")
-				#os.system(installationDirectory+"src/conda/bin/lofreq  call-parallel --pp-threads "+self.numThreadsCombo.currentText()+" -q 30 -Q 30 --call-indels -f finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt -o output.vcf dedupped.bam")
-				#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/assembly/utils/getMajorAllele.py output.vcf output_filtered.vcf >/dev/null 2>&1")
-				runner.run("samtools", "mpileup", "-f", "finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt", "dedupped.bam", stdout="pileup.txt")
-				runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
-				shutil.move("temp.vcf", "output_filtered.vcf")
-				runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
-				runner.run("tabix", "-f", "output_filtered.vcf.gz")
-				#os.system("java -jar  "+installationDirectory+"resources/GenomeAnalysisTK.jar -T  HaplotypeCaller -R finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt -I dedupped.bam  -o output.vcf -A StrandAlleleCountsBySample >/dev/null 2>&1")
-				#os.system(installationDirectory+"resources/filterVCF.py output.vcf >/dev/null 2>&1")
-				#os.system(installationDirectory+"resources/bgzip -c output.vcf_filtered.vcf > output.vcf_filtered.vcf.gz 2>/dev/null")
-				#os.system(installationDirectory+"resources/tabix output.vcf_filtered.vcf.gz >/dev/null 2>&1")
-				
-				self.logArea.append("*  *  Creating consensus")
-				self.logArea.repaint()
-				
-				
-				
-				runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin="finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt", stdout="finalScaffold_"+str(assemblyLength - 10000 )+"_2000000_f.txt_con.fasta")
-				shutil.move("output.vcf", "output_thirdPortion.vcf")
-				shutil.move("output_filtered.vcf", "output_filtered_thirdPortion.vcf")
-				remove_files("test*")
-				remove_files("*.dict")
+				# The three portions, each through the same steps (#60; were three copies of them).
+				for portion in consensus_portions(assemblyLength):
+					self.consensusPortion(runner, installationDirectory, *portion)
 
 
 
 				finalSequence = ""
 
-				for seq_record in SeqIO.parse("finalScaffold_1_15001_f.txt_con.fasta","fasta"):
-					finalSequence+=str(seq_record.seq)
-
-				for seq_record in SeqIO.parse("finalScaffold_15001_"+str(assemblyLength -10000 )+"_f.txt_con.fasta","fasta"):
-					finalSequence+=str(seq_record.seq)
-
-				for seq_record in SeqIO.parse("finalScaffold_"+str(assemblyLength -10000 )+"_2000000_f.txt_con.fasta","fasta"):
-					finalSequence+=str(seq_record.seq)
+				for start, end, _, _, _ in consensus_portions(assemblyLength):
+					for seq_record in SeqIO.parse(portion_reference(start, end)+"_con.fasta","fasta"):
+						finalSequence+=str(seq_record.seq)
 
 				outfile = open(projectName+"_genome.fasta","w")
 				outfile.write(">finalScaffold_"+projectName+"\n"+finalSequence+"\n")

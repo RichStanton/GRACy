@@ -90,8 +90,8 @@ GRACy/
 | File | Purpose |
 |------|---------|
 | `scaffold_builder.py` | Needleman-Wunsch reference-guided scaffolding |
-| `completeGenome.py` / `completeGenomeV2.py` | Gap filling between scaffolds |
-| `joinScaffolds.py` / `joinScaffoldsV2.py` / `joinScaffoldsV3.py` | Scaffold joining variants |
+| `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6); the old `completeGenome.py` was dead code, deleted in #60 |
+| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60 |
 | `cleanSoftAndUnmapped.py` | SAM/BAM filtering (remove soft-clipped + unmapped) |
 | `getBestAssembly.py` | Rank assemblies by N50 metric |
 | `varscanFilter.py` | VCF variant filtering |
@@ -149,9 +149,10 @@ User runs: ./GRACy.py
 5. Aligns reads to reference with Bowtie2/BWA
 6. Builds reference-guided scaffolds (`scaffold_builder.py` — custom Needleman-Wunsch)
 7. Joins scaffolds into a draft genome (`joinScaffolds*.py`)
-8. Fills gaps using original reads (`completeGenome*.py`)
-9. Calls first consensus (Lofreq / VarScan)
-10. Refines and calls second consensus
+8. Fills gaps using original reads (`completeGenome2.py`)
+9. Calls first consensus (stage 4) on three portions of the genome (1–15,001, 15,001–(length−10,000),
+   the rest), each through one `consensusPortion()` (VarScan; #60)
+10. Refines, then calls the second consensus (stage 6) the same way, plus a whole-genome pass
 11. Writes final assembly FASTA + BAM + VCF
 
 **Config file (`assembly.conf`) key parameters** (tab-separated and order-sensitive; see Configuration Parsing):
@@ -391,7 +392,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Assembly, genotyping, annotation, reads filtering and SNP calling fixed** (#12, #42–#45, #46–#49: every call via `toolrunner.py`, fails loudly). **13 calls remain**, in ENA submission → #50 |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | Assembly is shell-free (argument lists only, ADR-0004). The rest → #46–#50, then #16 |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | Open → #14 |
-| ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7). Two dead assembly helpers remain (`completeGenome.py`, `joinScaffolds_trivial.py`) → #60 |
+| ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | Open → #13. Assembly's copies now go through `bowtiePE()` / `bwaPE()` + the runner |
 | Positional, schema-less config parsing, duplicated | `assembly.conf` handling | Medium | Open → #15 |

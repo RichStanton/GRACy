@@ -1,3 +1,5 @@
+# Refuse an installation directory GRACy can't support, before touching anything (#96).
+bash ./src/scripts/utils/check_install_path.sh "$(pwd)" || exit 1
 installationPath=$(pwd)
 echo "#!"$installationPath"/src/conda/bin/python" >GRACy.py
 echo "installationDirectory = \""$installationPath"/\"" >> GRACy.py

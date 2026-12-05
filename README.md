@@ -23,6 +23,11 @@ This is a fork of the [original GRACy by salvocamiolo](https://github.com/salvoc
 bash install.sh
 ```
 
+Run it from the folder GRACy will live in. **Its path must not contain whitespace or any of `"`
+`'` `\` `$` `` ` ``** (Miniconda can't install into such a path); `install.sh` checks this first and
+stops without changing anything. The folder is fixed at install time: moving it afterwards breaks
+the install.
+
 This runs once. It installs the bundled Conda environments (`src/conda/`, plus `src/condaSpades/` and `src/condaLegacy/` for tools that need their own) containing all required tools. Re-running it on an existing install adds any env that is missing. After installation, `GRACy.py` is updated with the correct paths for your system.
 
 ---

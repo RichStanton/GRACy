@@ -24,6 +24,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Repeat region**: parts of the HCMV genome present in more than one copy (the terminal and
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
   variant comparisons exclude them.
+- **Installation directory**: the folder GRACy was installed into (where `install.sh` was run).
+  Every bundled tool, environment and module is found under it; it is fixed at install time, so
+  moving it afterwards breaks the install. (Not "install path" or "install folder".)
 
 ---
 

@@ -58,6 +58,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line (fixed in #50's PR) — `ready-for-agent` | — | ✅ closed (PR #93) |
 | [#91](https://github.com/RichStanton/GRACy/issues/91) | ENA submission: `accessionNumbersTable.txt` gives every existing sample the last reads-table row's accession (found by #70; fixed: set only from the sample's own row; golden re-recorded, one file) — `ready-for-agent` | — | ✅ closed (PR #94) |
 | [#96](https://github.com/RichStanton/GRACy/issues/96) | `install.sh`: refuse installation directories containing whitespace or `` " ' \ $ ` `` (decided in a grill session: refuse, not support; checked first via `check_install_path.sh`) — `ready-for-agent` | — | ✅ closed (PR #98) |
+| [#99](https://github.com/RichStanton/GRACy/issues/99) | Stage 5: a gap left open is never reported (`notRefined.txt` is never written, so `logFile.log`'s "not closed" warning can't fire; found by the #58 grill) — `ready-for-agent` | #58 | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 
@@ -77,7 +78,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | ✅ closed (PR #72) |
 | [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | ✅ closed (PR #74) |
 | [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA (stub curl/webin-cli, sentinel password, `unshare -rn`; modes test/live/existing; found #91) — `ready-for-agent` | — | ✅ closed (PR #92) |
-| [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
+| [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke test with deliberate gaps, to exercise stage 5 gap-closing end to end (decided in a grill session: window A closable, B left open; name lists + generator; `--coverage-gap`; known-bug note for #99) — `ready-for-agent` | #44 | in progress |
 | [#60](https://github.com/RichStanton/GRACy/issues/60) | Refactor: one per-portion consensus function (stages 4 & 6); delete dead `completeGenome.py` / `joinScaffolds_trivial.py` (done: `consensusPortion()`, -440 lines; both goldens + 4_/6_ file-by-file unchanged) — `ready-for-agent` | — | ✅ closed (PR #89) |
 
 ## Status

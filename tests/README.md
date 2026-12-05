@@ -187,3 +187,30 @@ plain reads yield 0 variants, so only this run exercises variant calling and con
 and 6). Its genome carries ~3,900 SNPs vs Merlin and is checked against
 `tests/expected/smoke_assembly_var.fingerprint`:
 `bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smoke_assembly_var.fingerprint`.
+
+`--coverage-gap` (#58) assembles reads with two deliberate **gaps** (see the glossary in
+`ARCHITECTURE.md`), so stage 5's gap-closing path (`maskLowCoverage.py`, the two join helpers and the
+splice into the genome) runs end to end; neither plain read set leaves a gap.
+- **Window A** (Merlin 60,001–61,000) is removed from the assembly reads only, so the fill reads
+  should close it. **Window B** (120,001–121,000) is removed from both, so it must be left open.
+- The pairs to remove are listed in `tests/fixtures/coverage_gap/` (written once by
+  `tests/harness/make_coverage_gap_fixture.py`, from a bowtie2 alignment to Merlin). The harness
+  filters testDataset's FASTQs by name at run time.
+- **Five checks:**
+  1. the sample completes and its genome is plausible;
+  2. `joinScaffolds_careful.py` ran for a gap at each window, within ±2 kb once placed in the
+     stage-5 input;
+  3. A is closed: a `joined_*` file, and 1,900–2,100 bp with no N between Merlin's flanks;
+  4. B is left open: no `joined_*` file;
+  5. every flank appears once.
+
+  The flanks are 200 bp of Merlin, 500–700 bp out from each window. Closer in, the genome correctly
+  isn't Merlin: the fill reads' SNPs remain at A, and B's Ns spill a few bp past it.
+- **Known bug #99:** a gap left open is never reported. The run prints a note for it; when #99 is
+  fixed the note says so, and it becomes a hard check.
+- **Golden** `tests/expected/smoke_assembly_gap.fingerprint`, from three identical runs: 235,645 bp
+  with 1,020 N (B).
+- The run takes ~8 min and ~9 GB, so **run it alone**. It is **required for any change to stage 5,
+  `maskLowCoverage.py`, the join helpers or what they call**:
+  `bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint`.
+  It can't be combined with `--variant-reads` or `--with-failing-genome`.

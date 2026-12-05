@@ -55,7 +55,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#76](https://github.com/RichStanton/GRACy/issues/76) | BUG-14: reads-filtering "original reads" Merlin statistics are computed after host removal and trimming (fixed, option c: original reads aligned before filtering, filtered-reads rows added, own denominators; golden re-recorded) — `ready-for-agent` | #69 | ✅ closed (PR #84) |
 | [#82](https://github.com/RichStanton/GRACy/issues/82) | BUG-15: SNP calling: no alignment BAM in the output with deduplication off; with it on, it's the pre-duplicate-marking BAM, not lofreq's (fixed, option a: lofreq's BAM + .bai as `_alignment_sorted.bam`; Deduplication = No never called SNPs (no index), now does, own golden) — `ready-for-agent` | #68 | ✅ closed (PR #85) |
 | [#86](https://github.com/RichStanton/GRACy/issues/86) | Check input FASTQ structure before processing (catches files cut off at a line break, which #52 can't) — `ready-for-human` (scope, cost, gzip) | #52 | open |
-| [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line (fixed in #50's PR) — `ready-for-agent` | — | open (PR pending) |
+| [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line (fixed in #50's PR) — `ready-for-agent` | — | ✅ closed (PR #93) |
 | [#91](https://github.com/RichStanton/GRACy/issues/91) | ENA submission: `accessionNumbersTable.txt` gives every existing sample the last reads-table row's accession (found by #70; golden pins it) — `ready-for-agent` | — | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
@@ -70,7 +70,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping (verified by the #66 golden; `--with-failing-sample` failover run) — `ready-for-agent` | #66 | ✅ closed (PR #78) |
 | [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling + trimPolyN (verified by the #68 golden; `--with-failing-sample` failover run; #73 and #82 behaviour kept) — `ready-for-agent` | #68 | ✅ closed (PR #81) |
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation + lncRNA helper (verified by the #67 golden; `--with-failing-sample` failover run; `textsort.py` for GNU-sort ties) — `ready-for-agent` | #67 | ✅ closed (PR #79) |
-| [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission (verified by the #70 golden, never contacting ENA; `--with-failing-sample` failover run; password a runner secret; #90 folded in) — `ready-for-agent` | #70 | open (PR pending) |
+| [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission (verified by the #70 golden, never contacting ENA; `--with-failing-sample` failover run; password a runner secret; #90 folded in) — `ready-for-agent` | #70 | ✅ closed (PR #93) |
 | [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | ✅ closed (PR #77) |
 | [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | ✅ closed (PR #71) |
 | [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | ✅ closed (PR #72) |

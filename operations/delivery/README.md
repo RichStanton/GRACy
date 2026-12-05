@@ -55,6 +55,10 @@ bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smo
 The second (merlinVar: Merlin + 4,000 SNPs) is the only run that exercises variant calling and
 consensus; run both for any change to the assembly pipeline.
 
+Other modules have their own smoke tests as they're added (#66–#70); run a module's smoke test for
+any change to that module, e.g. annotation:
+`bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest`.
+
 ## Autonomous (AFK) execution
 
 When Claude works unattended, autonomy is bounded by the triage-label gate:

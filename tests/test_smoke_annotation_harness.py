@@ -1,0 +1,163 @@
+"""Fast tests for the annotation smoke harness's pure parts (tests/harness/smoke_annotation.py), #67.
+
+The heavy run (the real annotation module, ~11 min per genome) is manual; these check that its
+sanity checks accept a plausible annotation and catch the ways one goes wrong, and that the
+inputs it prepares are the intended ones.
+"""
+
+import gzip
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+HARNESS = REPO / "tests" / "harness" / "smoke_annotation.py"
+
+
+def load():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("smoke_annotation", str(HARNESS))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def gff_line(gene, kind="gene"):
+    return "merlinGenome\tGRACy\t%s\t1\t300\t.\t+\t.\tID=%s_%s;Name=%s\n" % (kind, gene, kind, gene)
+
+
+class SanityChecks(unittest.TestCase):
+
+    def setUp(self):
+        self.h = load()
+        self.out = Path(tempfile.mkdtemp(prefix="ann_sanity_"))
+        self.addCleanup(shutil.rmtree, str(self.out))
+
+    def write(self, genes, proteins, warnings, name="g.fasta"):
+        (self.out / (name + "_annotation.gff")).write_text("".join(gff_line(g) for g in genes))
+        (self.out / (name + "_proteins.fasta")).write_text("".join(">%s\n%s\n" % kv for kv in proteins.items()))
+        (self.out / (name + "_cds.fasta")).write_text("".join(">%s\nATG\n" % g for g in proteins))
+        (self.out / (name + "_annotationWarnings.txt")).write_text(warnings)
+
+    def plausible(self, n=170):
+        genes = list(self.h.CANONICAL_GENES) + ["X%d" % i for i in range(n - len(self.h.CANONICAL_GENES))]
+        return genes, {g: "MAAAK*" for g in genes}
+
+    def test_accepts_a_plausible_annotation(self):
+        genes, prot = self.plausible()
+        self.write(genes, prot, "A valid ORF has been found for gene UL55!\n\n")
+        self.assertEqual(self.h.check_annotation(self.out, "g.fasta"), [])
+
+    def test_flags_a_missing_canonical_gene(self):
+        genes, prot = self.plausible()
+        genes.remove("UL83")
+        self.write(genes, prot, "")
+        self.assertTrue(any("UL83" in p for p in self.h.check_annotation(self.out, "g.fasta")))
+
+    def test_flags_too_few_genes(self):
+        genes, prot = self.plausible(n=40)
+        self.write(genes, prot, "")
+        self.assertTrue(any("genes" in p for p in self.h.check_annotation(self.out, "g.fasta")))
+
+    def test_reference_internal_stop_must_be_explained_in_the_warnings(self):
+        genes, prot = self.plausible()
+        prot["UL128"] = "MAA*KK*"
+        name = "merlin_reference.fasta"
+        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n\n", name=name)
+        self.assertTrue(any("UL128" in p for p in self.h.check_annotation(self.out, name)))
+        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n"
+                                "- The coding sequence is interrupted by a stop codon\n\n", name=name)
+        self.assertEqual(self.h.check_annotation(self.out, name), [])
+
+    def test_merlin_reference_must_have_exactly_the_expected_internal_stops(self):
+        # Maintainer, 2026-12-05: a stop in UL128 is expected for the Merlin reference genome.
+        genes, prot = self.plausible()
+        stop_ok = "- The coding sequence is interrupted by a stop codon\n\n"
+        name = "merlin_reference.fasta"
+        self.write(genes, prot, "", name=name)                         # UL128 has no stop
+        self.assertTrue(any("UL128" in p for p in self.h.check_annotation(self.out, name)))
+        prot["UL128"] = "MAA*KK*"
+        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n" + stop_ok, name=name)
+        self.assertEqual(self.h.check_annotation(self.out, name), [])
+        prot["UL97"] = "MAA*KK*"                                       # a new, unexpected stop
+        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n" + stop_ok +
+                   "A valid ORF has been found for gene UL97!\n" + stop_ok, name=name)
+        self.assertTrue(any("UL97" in p for p in self.h.check_annotation(self.out, name)))
+
+    def test_missing_output_file_is_a_problem(self):
+        genes, prot = self.plausible()
+        self.write(genes, prot, "")
+        (self.out / "g.fasta_cds.fasta").unlink()
+        self.assertTrue(any("_cds.fasta" in p for p in self.h.check_annotation(self.out, "g.fasta")))
+
+
+class Inputs(unittest.TestCase):
+
+    def test_prepares_merlin_reference_and_the_merlinvar_golden_genome(self):
+        h = load()
+        d = Path(tempfile.mkdtemp(prefix="ann_inputs_"))
+        self.addCleanup(shutil.rmtree, str(d))
+        paths = h.prepare_inputs(d)
+        self.assertEqual([p.name for p in paths], list(h.GENOMES))
+        ref = (REPO / "data" / "merlinReference" / "hcmv_genome.fasta").read_bytes()
+        self.assertEqual(paths[0].read_bytes(), ref)
+        var = gzip.decompress((REPO / "tests" / "fixtures" / "annotation" / "merlinVar_genome.fasta.gz").read_bytes())
+        self.assertEqual(paths[1].read_bytes(), var)
+        # inputs live outside the module's working folder (it moves "<genome>*" out of its cwd)
+        self.assertTrue(all(p.parent == d for p in paths))
+
+
+class StopsAgainstReference(unittest.TestCase):
+    """merlinVar (Merlin + ~3,900 SNPs) gains ~64 nonsense mutations; the module doesn't warn about
+    all of them. Independent check: each internal stop is inherited from Merlin or sits at a codon
+    that differs from Merlin's (i.e. a SNP made it)."""
+
+    def setUp(self):
+        self.h = load()
+        self.out = Path(tempfile.mkdtemp(prefix="ann_ref_"))
+        self.addCleanup(shutil.rmtree, str(self.out))
+
+    def write(self, genome, proteins, cds):
+        (self.out / (genome + "_proteins.fasta")).write_text("".join(">%s\n%s\n" % kv for kv in proteins.items()))
+        (self.out / (genome + "_cds.fasta")).write_text("".join(">%s\n%s\n" % kv for kv in cds.items()))
+
+    def test_snp_made_and_inherited_stops_are_accepted(self):
+        self.write("ref.fasta", {"G1": "MSK*", "UL128": "MW*K*"}, {"G1": "ATGTCGAAATAA", "UL128": "ATGTGGTGAAAATAA"})
+        self.write("var.fasta", {"G1": "M*K*", "UL128": "MW*K*"}, {"G1": "ATGTAGAAATAA", "UL128": "ATGTGGTGAAAATAA"})
+        self.assertEqual(self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta"), [])
+
+    def test_a_stop_at_an_unchanged_codon_is_flagged(self):
+        # same codon as the reference yet a stop: a translation/model error, not a SNP
+        self.write("ref.fasta", {"G1": "MSK*"}, {"G1": "ATGTCGAAATAA"})
+        self.write("var.fasta", {"G1": "M*K*"}, {"G1": "ATGTCGAAATAA"})
+        problems = self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta")
+        self.assertTrue(any("G1" in p for p in problems), problems)
+
+    def test_a_stop_in_a_gene_the_reference_lacks_is_flagged(self):
+        self.write("ref.fasta", {}, {})
+        self.write("var.fasta", {"G9": "M*K*"}, {"G9": "ATGTAGAAATAA"})
+        self.assertTrue(self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta"))
+
+
+class Export(unittest.TestCase):
+
+    def test_snp_fixture_is_gzipped_and_byte_stable(self):
+        # gzip.compress(mtime=) is Python 3.8+; the bundled interpreter is 3.7
+        h = load()
+        out = Path(tempfile.mkdtemp(prefix="ann_exp_"))
+        self.addCleanup(shutil.rmtree, str(out))
+        for s in ("_annotation.gff", "_cds.fasta"):
+            (out / ("merlin_reference.fasta" + s)).write_text("content %s\n" % s)
+        a, b = out / "a", out / "b"
+        h.export_snp_fixture(out, a)
+        h.export_snp_fixture(out, b)
+        names = sorted(p.name for p in a.iterdir())
+        self.assertEqual(names, ["merlin_reference.fasta_annotation.gff.gz", "merlin_reference.fasta_cds.fasta.gz"])
+        for n in names:
+            self.assertEqual((a / n).read_bytes(), (b / n).read_bytes(), "gzip output must not embed a time")
+            self.assertTrue(gzip.decompress((a / n).read_bytes()).startswith(b"content"))
+
+
+if __name__ == "__main__":
+    unittest.main()

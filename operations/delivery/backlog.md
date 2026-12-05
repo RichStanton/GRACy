@@ -65,7 +65,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | ✅ closed (PR #59) |
 | [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering (verified by the #69 golden; `--with-failing-sample` failover run; dead `readsQualityCheck.py` deleted) — `ready-for-agent` | #69 | ✅ closed (PR #80) |
 | [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping (verified by the #66 golden; `--with-failing-sample` failover run) — `ready-for-agent` | #66 | ✅ closed (PR #78) |
-| [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #68 | open |
+| [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling + trimPolyN (verified by the #68 golden; `--with-failing-sample` failover run; #73 and #82 behaviour kept) — `ready-for-agent` | #68 | ✅ closed (PR #81) |
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation + lncRNA helper (verified by the #67 golden; `--with-failing-sample` failover run; `textsort.py` for GNU-sort ties) — `ready-for-agent` | #67 | ✅ closed (PR #79) |
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #70 | open |
 | [#66](https://github.com/RichStanton/GRACy/issues/66) | Smoke test + golden: genotyping (check the ~16 GB jellyfish memory first) — `ready-for-agent` | — | ✅ closed (PR #77) |

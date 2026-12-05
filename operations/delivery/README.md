@@ -50,10 +50,14 @@ golden fingerprint:
 ```bash
 bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint
 bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smoke_assembly_var.fingerprint
+bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint
 ```
 
 The second (merlinVar: Merlin + 4,000 SNPs) is the only run that exercises variant calling and
-consensus; run both for any change to the assembly pipeline.
+consensus; run both for any change to the assembly pipeline. The third (#58: two deliberate gaps, one
+closed, one left open) is the only run that exercises stage 5's gap closing; it is **required for any
+change to stage 5, `maskLowCoverage.py`, the join helpers or what they call**. Each run takes ~9 GB, so
+run them one at a time.
 
 Other modules have their own smoke tests as they're added (#66–#70); run a module's smoke test for
 any change to that module, e.g. annotation:

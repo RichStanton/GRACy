@@ -26,6 +26,9 @@ Usage:
     # or directly:
     src/conda/bin/python tests/harness/smoke_assembly.py [--run-dir DIR] [--keep] [--golden FILE]
 
+    # Two deliberate gaps (#58): A must be closed by stage 5, B left open (~12 min, ~9 GB; alone):
+    bash tests/harness/smoke_assembly.sh --coverage-gap [--golden tests/expected/smoke_assembly_gap.fingerprint]
+
     # Validate the plausibility/fingerprint checks alone, no toolchain, in seconds:
     python3 tests/harness/smoke_assembly.py --check-only
 
@@ -80,13 +83,13 @@ def fingerprint(seq):
     }
 
 
-def check_plausible(seq):
+def check_plausible(seq, min_len=MIN_PLAUSIBLE_LEN):
     """Return a list of human-readable problems; empty means the genome looks like a genome."""
     problems = []
     if len(seq) == 0:
         return ["genome is empty"]
-    if len(seq) < MIN_PLAUSIBLE_LEN:
-        problems.append("genome too short: %d bp (< %d)" % (len(seq), MIN_PLAUSIBLE_LEN))
+    if len(seq) < min_len:
+        problems.append("genome too short: %d bp (< %d)" % (len(seq), min_len))
     if len(seq) > MAX_PLAUSIBLE_LEN:
         problems.append("genome too long: %d bp (> %d)" % (len(seq), MAX_PLAUSIBLE_LEN))
     stray = sorted(set(seq) - DNA_ALPHABET)
@@ -222,7 +225,182 @@ def check_failover(run_dir):
     return problems
 
 
-def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False):
+# --- Coverage-gap mode (#58): two deliberate gaps, to exercise stage 5 end to end ---------
+# Glossary (ARCHITECTURE.md): a *gap* is a stretch too few assembly reads cover; stage 5 tries to
+# close each one, and it is either closed or left open. Pairs are left out of testDataset's reads
+# (names listed by tests/harness/make_coverage_gap_fixture.py, from a bowtie2 alignment to Merlin):
+#   A, Merlin 60,001-61,000: from the assembly reads only -> the fill reads should close it;
+#   B, Merlin 120,001-121,000: from the fill reads too -> it must be left open.
+GAP_LISTS = REPO / "tests" / "fixtures" / "coverage_gap"
+MERLIN_FASTA = REPO / "data" / "merlinReference" / "hcmv_genome.fasta"
+GAP_WINDOWS = {"A": (60001, 61000), "B": (120001, 121000)}    # 1-based, inclusive, Merlin
+FLANK = 200                 # bp of Merlin either side of a window, looked for in the final genome,
+FLANK_OFFSET = 500          # this far out: right at a window's edges the final genome isn't Merlin
+                            # (run 1: A keeps the fill reads' SNPs there, B's Ns spill past it)
+RANGE_TOLERANCE = 2000      # a stage-5 range matches a window within this many bp at each end
+ANCHOR_BEFORE = 3000        # a window is placed in the stage-5 input via Merlin this far upstream
+CLOSED_BETWEEN = (1900, 2100)   # window (1,000) + 2 x FLANK_OFFSET, +-100
+JOINERS = ("joinScaffolds_careful.py", "joinScaffolds.py")
+NOT_CLOSED_WARNING = "WARNING! The following ranges were not closed"
+
+
+def fastq_pair_name(header):
+    """A FASTQ header's pair name: no '@', no /1 or /2, nothing after whitespace."""
+    name = header[1:].split()[0] if header[1:].strip() else ""
+    return name[:-2] if name[-2:] in ("/1", "/2") else name
+
+
+def filter_fastq(src, dst, remove):
+    """Copy src to dst without the records whose pair name is in `remove`; return (kept, dropped)."""
+    kept = dropped = 0
+    with open(str(src)) as fin, open(str(dst), "w") as fout:
+        while True:
+            record = [fin.readline() for _ in range(4)]
+            if not record[0]:
+                break
+            if fastq_pair_name(record[0]) in remove:
+                dropped += 1
+            else:
+                kept += 1
+                fout.write("".join(record))
+    return kept, dropped
+
+
+def render_gap_conf(run_dir, reads_dir=READS_DIR, lists_dir=GAP_LISTS, report=print):
+    """Filter testDataset's reads by the committed name lists into <run_dir>/gap_reads and write a
+    conf using them: merlin_* as the assembly reads, merlinVar_* as the fill reads (as usual)."""
+    run_dir = Path(run_dir)
+    gap_reads = run_dir / "gap_reads"
+    gap_reads.mkdir(parents=True, exist_ok=True)
+    for stem in ("merlin", "merlinVar"):
+        remove = set(Path(lists_dir, stem + "_remove.txt").read_text().split())
+        for mate in ("1", "2"):
+            name = "%s_%s.fastq" % (stem, mate)
+            kept, dropped = filter_fastq(Path(reads_dir, name), gap_reads / name, remove)
+            report("gap reads : %s kept %d, removed %d" % (name, kept, dropped))
+    text = CONF_TEMPLATE.read_text().replace("@READS@", str(gap_reads))
+    conf_path = run_dir / (PROJECT_NAME + ".conf")
+    conf_path.write_text(text)
+    return conf_path
+
+
+_JOIN_RE = re.compile(r"^\$ .*?\b(joinScaffolds(?:_careful)?\.py) join \S+ \S+ "
+                      r"finalScaffold_(\d+)_(\d+)_f\.txt f finalScaffold_(\d+)_(\d+)_f\.txt f ", re.M)
+
+
+def parse_join_attempts(tools_log):
+    """[(joiner, start, end)] for each joiner command in tools.log, in order. Stage 5 names the
+    flanks finalScaffold_<start-1500>_<start-500>_f.txt and finalScaffold_<end+500>_<end+1500>_f.txt."""
+    return [(m.group(1), int(m.group(2)) + 1500, int(m.group(4)) - 500) for m in _JOIN_RE.finditer(tools_log)]
+
+
+def joined_name(start, end):
+    return "joined_finalScaffold_%d_%d_f.txt_finalScaffold_%d_%d_f.txt" % (start - 1500, start - 500, end + 500, end + 1500)
+
+
+def flanks(ref, window):
+    """Merlin's FLANK bp before and after a window, FLANK_OFFSET bp out from it."""
+    start, end = window[0] - 1 - FLANK_OFFSET, window[1] + FLANK_OFFSET
+    return ref[start - FLANK:start], ref[end:end + FLANK]
+
+
+def window_in(seq, ref, window):
+    """Where a Merlin window sits in seq: (start, end) shifted by where Merlin's sequence
+    ANCHOR_BEFORE bp upstream is found; Merlin's own coordinates if it isn't found."""
+    at = window[0] - 1 - ANCHOR_BEFORE
+    pos = seq.find(ref[at:at + FLANK])
+    shift = (pos - at) if pos >= 0 else 0
+    return window[0] + shift, window[1] + shift
+
+
+def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE_LEN):
+    """The five coverage-gap checks (decisions on #58). Returns (problems, notes): problems fail
+    the run; notes are reported (which joiner closed A, what B holds, the #99 known-bug note)."""
+    windows = windows or GAP_WINDOWS
+    run_dir = Path(run_dir)
+    sample = run_dir / PROJECT_NAME
+    refine = sample / "5_refineAssembly"
+    problems, notes = [], []
+    genome, ref = genome.upper(), ref.upper()
+
+    # 1. completes, plausible
+    if (sample / "FAILED").exists():
+        problems.append("the sample has a FAILED marker:\n%s" % (sample / "FAILED").read_text())
+    problems.extend(check_plausible(genome, min_len=min_len))
+
+    # 2. joinScaffolds_careful.py ran for a range matching each window
+    tools_log = sample / "tools.log"
+    attempts = parse_join_attempts(tools_log.read_text() if tools_log.is_file() else "")
+    stage4 = sample / "4_createConsensus" / (PROJECT_NAME + "_genome.fasta")
+    stage4_seq = read_fasta_seq(stage4).upper() if stage4.is_file() else ""
+    ranges = {}
+    for label, window in sorted(windows.items()):
+        expected = window_in(stage4_seq, ref, window)
+        near = [(s, e) for j, s, e in attempts if j == JOINERS[0]
+                and abs(s - expected[0]) <= RANGE_TOLERANCE and abs(e - expected[1]) <= RANGE_TOLERANCE]
+        if not near:
+            problems.append("%s never ran for a gap at window %s (expected near %d-%d +-%d; attempts: %s)"
+                            % (JOINERS[0], label, expected[0], expected[1], RANGE_TOLERANCE, attempts or "none"))
+        else:
+            ranges[label] = near[0]
+            notes.append("window %s: gap %d-%d in the stage-5 input (window expected at %d-%d)"
+                         % (label, near[0][0], near[0][1], expected[0], expected[1]))
+    others = [a for a in attempts if (a[1], a[2]) not in ranges.values()]
+    if others:
+        notes.append("other join attempts: %s" % others)
+
+    # 3./4. A closed, B left open
+    for label, window in sorted(windows.items()):
+        left, right = flanks(ref, window)
+        li, ri = genome.find(left), genome.find(right)
+        between = genome[li + FLANK:ri] if 0 <= li < ri else None
+        rng = ranges.get(label)
+        joined = rng is not None and (refine / joined_name(*rng)).exists()
+        if label == "A":
+            if rng is not None and not joined:
+                problems.append("window A: no %s, so stage 5 didn't close it" % joined_name(*rng))
+            if between is None:
+                problems.append("window A: Merlin's flanks aren't both in the final genome, in order")
+            else:
+                if not CLOSED_BETWEEN[0] <= len(between) <= CLOSED_BETWEEN[1]:
+                    problems.append("window A: %d bp between Merlin's flanks (expected %d-%d)"
+                                    % (len(between), CLOSED_BETWEEN[0], CLOSED_BETWEEN[1]))
+                if "N" in between:
+                    problems.append("window A: %d N between Merlin's flanks" % between.count("N"))
+            if joined:
+                closer = [j for j, s, e in attempts if (s, e) == rng][-1]
+                notes.append("window A closed by %s" % closer)
+        else:
+            if joined:
+                problems.append("window %s: %s exists, but %s must be left open (no fill reads cover it)"
+                                % (label, joined_name(*rng), label))
+            held = ("%d bp between Merlin's flanks, %d N" % (len(between), between.count("N"))
+                    if between is not None else "Merlin's flanks not both found, in order")
+            notes.append("window %s left open: the final genome holds %s" % (label, held))
+
+    # 5. splice sanity: every flank exactly once
+    for label, window in sorted(windows.items()):
+        for side, flank in zip(("left", "right"), flanks(ref, window)):
+            count = genome.count(flank)
+            if count != 1:
+                problems.append("window %s: Merlin's %s flank appears %d times in the final genome (expected once)"
+                                % (label, side, count))
+
+    # known bug #99: a gap left open is never reported
+    not_refined = refine / "notRefined.txt"
+    log = sample / "logFile.log"
+    listed = not_refined.read_text().strip() if not_refined.is_file() else ""
+    warned = NOT_CLOSED_WARNING in (log.read_text() if log.is_file() else "")
+    if listed or warned:
+        notes.append("notRefined.txt is no longer empty (or logFile.log warns): #99 may be fixed, "
+                     "so make reporting window B a hard check")
+    else:
+        notes.append("known bug #99: window B was left open, but notRefined.txt is empty and logFile.log "
+                     "has no 'not closed' warning")
+    return problems, notes
+
+
+def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False):
     """Drive the real assembly pipeline headless and return the produced genome's sequence.
 
     Returns the concatenated genome sequence (str). Raises RuntimeError if the pipeline did
@@ -240,7 +418,10 @@ def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False):
         return 0
     mod.QMessageBox.exec_ = _accept
 
-    conf_path = render_conf(run_dir, variant_reads=variant_reads)
+    if coverage_gap:
+        conf_path = render_gap_conf(run_dir)
+    else:
+        conf_path = render_conf(run_dir, variant_reads=variant_reads)
     confs = [str(conf_path)]
     if with_failing_sample:
         confs.insert(0, str(render_failing_conf(run_dir)))
@@ -303,12 +484,16 @@ def main(argv=None):
                         help="working directory for the run (default: a fresh dir under tests/_results)")
     parser.add_argument("--golden", type=Path, default=None,
                         help="a blessed fingerprint file to compare against (regression mode)")
-    parser.add_argument("--with-failing-genome", action="store_true",
-                        help="run a two-sample batch whose first sample must fail (truncated reads); "
-                             "check it is marked FAILED and the good sample still completes (#12)")
-    parser.add_argument("--variant-reads", action="store_true",
-                        help="assemble merlinVar_* (Merlin + 4,000 SNPs) instead of merlin_*; compare "
-                             "with --golden tests/expected/smoke_assembly_var.fingerprint (#44)")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--with-failing-genome", action="store_true",
+                      help="run a two-sample batch whose first sample must fail (truncated reads); "
+                           "check it is marked FAILED and the good sample still completes (#12)")
+    mode.add_argument("--variant-reads", action="store_true",
+                      help="assemble merlinVar_* (Merlin + 4,000 SNPs) instead of merlin_*; compare "
+                           "with --golden tests/expected/smoke_assembly_var.fingerprint (#44)")
+    mode.add_argument("--coverage-gap", action="store_true",
+                      help="assemble reads with two deliberate gaps (A closable, B not) and check stage 5 "
+                           "closes A and leaves B open (#58); ~12 min, ~9 GB, run it alone")
     parser.add_argument("--keep", action="store_true",
                         help="keep the run directory (default: kept anyway; reserved for future cleanup)")
     args = parser.parse_args(argv)
@@ -327,7 +512,7 @@ def main(argv=None):
 
     try:
         seq = run_pipeline(run_dir, with_failing_sample=args.with_failing_genome,
-                           variant_reads=args.variant_reads)
+                           variant_reads=args.variant_reads, coverage_gap=args.coverage_gap)
     except Exception as exc:   # noqa: BLE001 — top-level harness boundary; report and fail
         print("FATAL: pipeline did not complete: %s" % exc, file=sys.stderr)
         return 1
@@ -354,14 +539,28 @@ def main(argv=None):
         return 1
     print("plausible : yes (within smoke bounds)")
 
+    if args.coverage_gap:
+        problems, notes = check_coverage_gap(run_dir, seq, read_fasta_seq(str(MERLIN_FASTA)))
+        print("\ncoverage gap:")
+        for n in notes:
+            print("  - %s" % n)
+        if problems:
+            print("\nCOVERAGE-GAP check FAILED:", file=sys.stderr)
+            for p in problems:
+                print("  - %s" % p, file=sys.stderr)
+            return 1
+        print("coverage gap: ok (A closed, B left open, flanks once each)")
+
     if args.golden:
         ok, msg = compare_to_golden(seq, args.golden)
         print("\n%s" % msg)
         return 0 if ok else 1
 
     print("\nNo golden supplied. If this genome is correct, bless it as the regression baseline:")
-    print("  echo '%s' > tests/expected/smoke_assembly.fingerprint" % format_fingerprint(fp))
-    print("then re-run with --golden tests/expected/smoke_assembly.fingerprint to lock it in.")
+    golden = "tests/expected/smoke_assembly%s.fingerprint" % (
+        "_var" if args.variant_reads else "_gap" if args.coverage_gap else "")
+    print("  echo '%s' > %s" % (format_fingerprint(fp), golden))
+    print("then re-run with --golden %s to lock it in." % golden)
     return 0
 
 

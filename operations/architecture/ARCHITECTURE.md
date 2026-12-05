@@ -24,6 +24,13 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Repeat region**: parts of the HCMV genome present in more than one copy (the terminal and
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
   variant comparisons exclude them.
+- **Assembly reads**: a sample's reads that are cleaned, assembled and used for every consensus
+  (`Read*_toAssemble` in its conf).
+- **Fill reads**: a sample's reads used only to close gaps (`Read*_toFill` in its conf), which may
+  differ from the assembly reads. (Not "original reads" or "toFill reads".)
+- **Gap**: a stretch of a sample's genome that too few assembly reads cover; stage 5 (refine
+  assembly) tries to close each one. A gap is either **closed** (new sequence joined across it) or
+  **left open**. (Not "low-coverage range", "N range" or "region"; not "refined" or "filled".)
 - **Installation directory**: the folder GRACy was installed into (where `install.sh` was run).
   Every bundled tool, environment and module is found under it; it is fixed at install time, so
   moving it afterwards breaks the install. (Not "install path" or "install folder".)

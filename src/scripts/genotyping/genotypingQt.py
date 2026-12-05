@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # Tools run through the command runner (#47, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
+from alignment import align_pe
 from shellfree import average_depth   # was `samtools depth | awk` (shared with reads filtering, #46)
 import batch
 import shutil
@@ -356,41 +357,13 @@ class Ui_Form(object):
 			
 			
 			ctx.stage = "reference coverage"
-			runner.run("bowtie2", "-1", dedupFile1, "-2", dedupFile2, "-x", installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", "-S", "alignmenthsbfy43223.sam")
-			
-			
-			self.logArea.repaint()
-			
-			
-			
-			
-			
-			
-
-			
-			self.logArea.append("Converting sam to bam....")
-			self.logArea.repaint()
-			
-			
-			
-			runner.run("samtools", "view", "-bS", "-h", "alignmenthsbfy43223.sam", stdout="alignmenthsbfy43223.bam")
-			
-			
-			self.logArea.repaint()
-			
-			
-			
-			
-			
-			
-
-			
-			self.logArea.append("Sorting bam....")
-			self.logArea.repaint()
-			
-			
-			
-			runner.run("samtools", "sort", "-o", "alignmenthsbfy43223_sorted.bam", "alignmenthsbfy43223.bam")
+			def alignmentProgress(step):
+				if step in ("view", "sort"):
+					self.logArea.repaint()
+					self.logArea.append("Converting sam to bam...." if step == "view" else "Sorting bam....")
+					self.logArea.repaint()
+			# The shared chain (#13): no -p, as before (bowtie2's default, one thread).
+			align_pe(runner, installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", dedupFile1, dedupFile2, "alignmenthsbfy43223", progress=alignmentProgress)
 			
 			
 			

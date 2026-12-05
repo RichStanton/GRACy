@@ -41,6 +41,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # Tools run through the command runner (#46, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
+from alignment import align_pe
 from shellfree import average_depth, count_lines   # were `| awk` and `| wc -l` stages
 from percent import format_percent   # summary percentages, rounded to 2 decimals (#75)
 import batch
@@ -489,16 +490,16 @@ class Ui_Form(object):
 					covered, % of Merlin."""
 					self.logTextArea.append( "Performing alignment for "+description)
 					self.logTextArea.repaint()
-					runner.run("bowtie2", "-1", reads1, "-2", reads2, "-x", installationDirectory+"data/merlinReference/hcmv", "-p", self.numThreadsCombo.currentText(), "-S", "alignment_140875.sam")
-					self.logTextArea.append( "Done!")
-					self.logTextArea.append( "Convert sam to bam....")
-					self.logTextArea.repaint()
-					runner.run("samtools", "view", "-bS", "-h", "alignment_140875.sam", stdout="alignment_140875.bam")
-					self.logTextArea.append( "Done!")
-					self.logTextArea.append( "Sorting bam....")
-					self.logTextArea.repaint()
-					runner.run("samtools", "sort", "-o", "alignment_140875_sorted.bam", "alignment_140875.bam")
-					self.logTextArea.append( "Done!")
+					def alignmentProgress(step):
+						self.logTextArea.append( "Done!")
+						if step == "view":
+							self.logTextArea.append( "Convert sam to bam....")
+						elif step == "sort":
+							self.logTextArea.append( "Sorting bam....")
+						if step != "done":
+							self.logTextArea.repaint()
+					# The shared chain (#13); the SAM stays for the mapped-reads count below.
+					align_pe(runner, installationDirectory+"data/merlinReference/hcmv", reads1, reads2, "alignment_140875", threads=self.numThreadsCombo.currentText(), progress=alignmentProgress)
 					self.logTextArea.append( "Calculating coverage for "+description)
 					self.logTextArea.repaint()
 					# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l`

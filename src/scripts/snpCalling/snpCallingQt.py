@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # Tools run through the command runner (#48, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
+from alignment import bowtie2_index, align_pe
 import batch
 import glob
 import shutil
@@ -364,7 +365,7 @@ class Ui_Form(object):
 			sampleTempFolder = sampleName+"_4864985345_tempFolder"
 			os.makedirs(sampleTempFolder, exist_ok=True)
 			ctx.stage = "reference index"
-			runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", referenceFile, "./"+sampleTempFolder+"/reference", "-q")
+			bowtie2_index(runner, installationDirectory, referenceFile, "./"+sampleTempFolder+"/reference", quiet=True)
 
 			print("Analising sample",sampleName)
 			
@@ -447,27 +448,17 @@ class Ui_Form(object):
 
 			print("Aigning reads to reference")
 			ctx.stage = "alignment"
-			runner.run("bowtie2", "--end-to-end", "-1", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", "-2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", "-x", sampleTempFolder+"/reference", "-S", sampleTempFolder+"/"+sampleName+"_alignment.sam", "-p", self.numThreadsCombo.currentText())
-
-			
-			self.logArea.append("*  *  Converting sam to bam....")
-			self.logArea.repaint()
-			
-			
-			
-
-			print("Converting sam to bam")
-			runner.run("samtools", "view", "-bS", "-h", sampleTempFolder+"/"+sampleName+"_alignment.sam", stdout=sampleTempFolder+"/"+sampleName+"_alignment.bam")
-
-			
-			self.logArea.append("*  *  Sorting bam....")
-			self.logArea.repaint()
-			
-			
-			
-
-			print("Sorting bam")
-			runner.run("samtools", "sort", "-o", sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_alignment.bam")
+			def alignmentProgress(step):
+				if step == "view":
+					self.logArea.append("*  *  Converting sam to bam....")
+					self.logArea.repaint()
+					print("Converting sam to bam")
+				elif step == "sort":
+					self.logArea.append("*  *  Sorting bam....")
+					self.logArea.repaint()
+					print("Sorting bam")
+			# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam, as before.
+			align_pe(runner, sampleTempFolder+"/reference", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", sampleTempFolder+"/"+sampleName+"_alignment", threads=self.numThreadsCombo.currentText(), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
 
 			if self.deduplicationCombo.currentText()=="Yes":
 				

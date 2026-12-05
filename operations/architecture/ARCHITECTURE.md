@@ -338,7 +338,8 @@ goes in that folder, and a failed sample gets no result files there (reads filte
 leaves it out of `summaryTable.txt`). `shellfree.py` replaces the `| awk` mean depth and `| wc -l`
 stages of old pipes with values identical to what the modules read back. `textsort.py` replaces
 `sort -kNrn,Nrn` exactly (ties by the locale's collation, as GNU sort): annotation picks each locus's
-model from the first sorted tblastn hit. `launcher.py` (#16) starts the modules from the launcher
+model from the first sorted tblastn hit. `alignment.py` (#13) is the shared paired-end chain (`bowtie2_index()`; `align_pe()`: bowtie2 → `samtools view -bS -h` →
+`samtools sort`, returning `<prefix>_sorted.bam`) used at five sites. `launcher.py` (#16) starts the modules from the launcher
 (`src/.GRACy_main.py`) without a shell, reports a launch that can't start, and reaps closed modules.
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
@@ -399,7 +400,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | Open → #14 |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
-| Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | Open → #13. Assembly's copies now go through `bowtiePE()` / `bwaPE()` + the runner |
+| Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |
 | Positional, schema-less config parsing, duplicated | `assembly.conf` handling | Medium | Open → #15 |
 | ~~Python 2 EOL conda env~~ | `install.sh` | — | Done: replaced by `condaLegacy` (#17, ADR-0005). Python 3.6/3.7 themselves EOL → #61 |
 | Repo bloat — `.git` is ~335 MB | git history | Low | Installers/jars untracked (#8); still in **history** (purging needs a force-push; optional) |

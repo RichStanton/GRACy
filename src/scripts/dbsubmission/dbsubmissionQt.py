@@ -465,10 +465,10 @@ class Ui_Form(object):
 				if createSample =="Yes":
 					sampleAccessionField = sampleAccessionNumber
 
-				self.sampleAccession[sampleName] = sampleAccessionField
-
 				if sampleAlias == sampleName:
 					foundRecord = 1
+					# Only from this sample's own row (#91: it was set on every row, so the last row won).
+					self.sampleAccession[sampleName] = sampleAccessionField
 
 					enasubmit.symlink_input(inputFolder, fq1)
 					enasubmit.symlink_input(inputFolder, fq2)

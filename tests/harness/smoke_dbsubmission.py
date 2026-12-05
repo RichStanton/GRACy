@@ -23,8 +23,8 @@ Sanity (fixed before the first real run): no module dialog; the expected files; 
 carry the table values; each manifest names its study, sample and FASTQ files (symlinks to the
 inputs); accessionNumbersTable.txt holds the expected accessions; the calls are exactly the expected
 ones (URL, -test flag, user, masked password); the sentinel is in no file.
-Known bug #91 (found by this test): in `existing` mode every sample gets the reads table's last sample
-accession in accessionNumbersTable.txt. That exact output is noted, not failed, and the golden pins it.
+#91 (found by this test, fixed): in `existing` mode every sample got the reads table's last sample
+accession in accessionNumbersTable.txt; the table must now hold each sample's own (golden re-recorded).
 
 Since the command-runner migration (#50) the module runs curl and java from the install tree (both
 stubbed there). It writes per-sample logs, `<sample>_FAILED` markers and batch_summary.txt (plus
@@ -278,23 +278,6 @@ def check_accession_table(text, expected):
     return ["accessionNumbersTable.txt is %r, expected %r" % (lines, want)]
 
 
-def accession_table_status(text, mode):
-    """(problems, note) for accessionNumbersTable.txt. Known bug #91: with existing samples (New sample =
-    No) every sample gets the reads table's last row's sample accession; that exact output is noted, not
-    failed (the golden pins it). Once fixed, the note says so and the golden needs re-recording."""
-    expected = expected_accessions(mode)
-    problems = check_accession_table(text, expected)
-    if MODES[mode]["newSampleCombo"] == "Yes":
-        return problems, ""
-    last = read_table("reads.tsv")[-1][1]
-    buggy = {s: (e[0], last) + e[2:] for s, e in expected.items()}
-    if problems and not check_accession_table(text, buggy):
-        return [], "known bug #91: every sample has the reads table's last sample accession (%s)" % last
-    if not problems:
-        return [], "#91 no longer reproduces (sample accessions are right): re-record the golden"
-    return problems, ""
-
-
 def check_manifest(text, sample, expected):
     study, sample_acc = expected[0], expected[1]
     rows = [l.split("\t", 1) for l in text.splitlines() if l.strip()]
@@ -366,7 +349,8 @@ def check_batch(work, ok, failed):
 
 def write_failing_tables(folder):
     """samples.tsv and reads.tsv with a `broken` row first (sampleA's values; its reads table row names
-    FASTQs that don't exist, so webin-cli rejects it). sampleB stays last, as #91's output depends on it."""
+    FASTQs that don't exist, so webin-cli rejects it). sampleB stays last, as when #91 was found
+    (every sample got the last row's accession)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     out = []
@@ -554,8 +538,7 @@ def check_mode(mode_dir, mode, failing=False):
         if len(row) != 1 or not row[0][1] or row[0][2:] != ["", ""]:
             problems.append("%s's accession table row is %s, expected its sample accession and no run/experiment" % (BROKEN, row))
         lines = [l for l in lines if not l.startswith(BROKEN + "\t")]
-    table_problems, note = accession_table_status("".join(lines), mode)
-    problems += table_problems
+    problems += check_accession_table("".join(lines), expected)   # #91: existing samples too
     calls = [[ms.normalise(a, [mode_dir]) for a in c] for c in read_calls(mode_dir / "calls.log")]
     calls, broken_calls = split_calls(calls)
     problems += check_calls(calls, mode)
@@ -563,7 +546,7 @@ def check_mode(mode_dir, mode, failing=False):
         want = (2 if MODES[mode]["newSampleCombo"] == "Yes" else 1)
         if len(broken_calls) != want:
             problems.append("%d calls for %s, expected %d" % (len(broken_calls), BROKEN, want))
-    return problems, [note] if note else []
+    return problems, []
 
 
 def fingerprints(mode_dirs, failing=False):

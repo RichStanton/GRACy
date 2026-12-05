@@ -190,28 +190,18 @@ class AccessionChecks(unittest.TestCase):
         self.assertTrue(h.check_accession_table(good.replace("ERR9000002", ""), want))
         self.assertTrue(h.check_accession_table(good.replace("ERS9000001", "ERS9000002"), want))
 
-    def test_known_bug_91_is_noted_not_failed(self):
-        # #91: with existing samples, every sample gets the reads table's last row's accession.
+    def test_existing_samples_keep_their_own_accessions_91(self):
+        # #91: with existing samples every sample got the reads table's last row's accession. Fixed: a
+        # failure now (it was noted as a known bug until the fix).
         h = load()
         want = h.expected_accessions("existing")
 
         def table(sample_accessions):
             return "SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n" + "".join(
                 "%s\t%s\t%s\t%s\n" % (s, a, want[s][2], want[s][3]) for s, a in zip(h.SAMPLES, sample_accessions))
-        buggy = table(["ERS0000002", "ERS0000002"])
-        correct = table(["ERS0000001", "ERS0000002"])
-        problems, note = h.accession_table_status(buggy, "existing")
-        self.assertEqual(problems, [])
-        self.assertIn("#91", note)
-        problems, note = h.accession_table_status(correct, "existing")
-        self.assertEqual(problems, [])
-        self.assertIn("no longer", note)
-        problems, _ = h.accession_table_status(table(["ERS0000001", "ERS0000001"]), "existing")
-        self.assertTrue(problems)
-        # new samples aren't affected: the buggy shape is a failure there
-        good_new = "".join(l + "\n" for l in [h.ACCESSION_HEADER] + ["%s\t%s\t%s\t%s" % ((s,) + h.expected_accessions("test")[s][1:]) for s in h.SAMPLES])
-        self.assertEqual(h.accession_table_status(good_new, "test"), ([], ""))
-        self.assertTrue(h.accession_table_status(good_new.replace("ERS9000001", "ERS9000002"), "test")[0])
+        self.assertEqual(h.check_accession_table(table(["ERS0000001", "ERS0000002"]), want), [])
+        self.assertTrue(h.check_accession_table(table(["ERS0000002", "ERS0000002"]), want))
+        self.assertFalse(hasattr(h, "accession_table_status"))   # no known-bug allowance left
 
     def test_manifest(self):
         h = load()

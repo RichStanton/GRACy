@@ -25,6 +25,8 @@ from toolpath import ensure_tool_path
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
+# Each conf is read by key and checked before any sample runs (#15).
+import assemblyconf
 from alignment import bowtie2_index, align_pe
 import batch
 import shutil
@@ -228,17 +230,32 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
+		# Every conf is checked before any sample runs (#15): a typo is reported now, not after the
+		# other samples of an unattended batch have run. Nothing runs until all of them are valid.
+		try:
+			configs = assemblyconf.load_all(self.confFiles)
+		except assemblyconf.ConfigError as exc:
+			report = "\n".join(exc.problems)
+			print(report)
+			self.logArea.append("\nNothing was run: the configuration files have problems.\n" + report + "\n")
+			self.logArea.repaint()
+			msg = QMessageBox()
+			msg.setIcon(QMessageBox.Warning)
+			msg.setWindowTitle("Invalid configuration files")
+			msg.setText("Nothing was run. Fix these problems in the configuration files:\n\n" + report)
+			msg.setStandardButtons(QMessageBox.Ok)
+			msg.exec_()
+			return
+
 		workingDirectoryList = (self.confFiles[0].split("/"))[:-1]
 		workingDirectory = "/".join(workingDirectoryList)
 
 		# One sample per conf file. The body below is the per-sample pipeline; the loop that runs
 		# it (after this function) gives each sample its own try/except, so a failure fails that
 		# sample and the batch moves on (ADR-0004 decision 2).
-		def assembleSample(cFile, ctx):
+		def assembleSample(cFile, config, ctx):
 			self.refreshTextArea((cFile.split("/"))[-1])
-			confFile = open(cFile)
-			ctx.files.append(confFile)
-			projectName = ((confFile.readline().rstrip()).split("\t"))[1]
+			projectName = config.project_name
 			ctx.name = projectName
 			os.makedirs(projectName, exist_ok=True)
 			try:
@@ -253,11 +270,8 @@ class Ui_Form(object):
 			ctx.logFile = logFile
 			open('tools.log', 'w').close()
 			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, os.path.join(ctx.sample_dir, 'tools.log')))
-			read1 = ((confFile.readline().rstrip()).split("\t"))[1]
-			read2 = ((confFile.readline().rstrip()).split("\t"))[1]
-			read1_toFill = ((confFile.readline().rstrip()).split("\t"))[1]
-			read2_toFill = ((confFile.readline().rstrip()).split("\t"))[1]
-			confFile.readline() #Read comment
+			read1, read2 = config.read1, config.read2
+			read1_toFill, read2_toFill = config.read1_to_fill, config.read2_to_fill   # None: not given
 
 			now = datetime.datetime.now()
 			logFile.write("Date: "+now.strftime("%Y-%m-%d"))
@@ -266,10 +280,10 @@ class Ui_Form(object):
 			logFile.write("Read2 fastq: "+read2+"\n\n\n")
 
 			# Both pairs the conf names, whichever stages are switched on (#86): the reads to assemble,
-			# and the reads stage 5 fills gaps with (often the same files).
+			# and the reads stage 5 fills gaps with (often the same files; optional with stage 5 off, #15).
 			ctx.stage = "input check"
 			check_pair(read1, read2)
-			if (read1_toFill, read2_toFill) != (read1, read2):
+			if read1_toFill is not None and (read1_toFill, read2_toFill) != (read1, read2):
 				check_pair(read1_toFill, read2_toFill)
 
 			#***************************************************************
@@ -278,10 +292,9 @@ class Ui_Form(object):
 			#***************************************************************
 
 
-			qualityFiltering = ((confFile.readline().rstrip()).split("\t"))[1]
-			logFile.write("Quality filtering: "+qualityFiltering)
+			logFile.write("Quality filtering: "+("yes" if config.quality_filter else "no"))
 
-			if qualityFiltering == "yes" or qualityFiltering == "Yes":
+			if config.quality_filter:
 				
 				self.logArea.append("Starting filtering for sample "+projectName)
 				self.logArea.repaint()  
@@ -299,8 +312,7 @@ class Ui_Form(object):
 				qualConfFile.write("Read1\t"+read1+"\n")
 				qualConfFile.write("Read2\t"+read2+"\n")
 				qualConfFile.write("Sample_start***Filtering and trimming options\n")
-				for a in range(6):
-					qualConfFile.write(confFile.readline())
+				qualConfFile.writelines(assemblyconf.filter_lines(config))
 				qualConfFile.write("SampleEnd*******************************************\n")
 				qualConfFile.close()
 				
@@ -340,8 +352,6 @@ class Ui_Form(object):
 				
 				
 
-				for a in range(6):
-					confFile.readline()
 				if os.path.isdir("./1_cleanReads/") == True:
 					if os.path.isfile("./1_cleanReads/qualityFiltered_1.fq") == False:
 						raise FileNotFoundError("quality filtering is off but ./1_cleanReads/qualityFiltered_1.fq does not exist")
@@ -371,11 +381,7 @@ class Ui_Form(object):
 			#*********************** 2 Denovo assembly *********************
 			ctx.stage = "2 (de novo assembly)"
 			#***************************************************************
-			confFile.readline() #Read comment
-
-			denovoAssembly = ((confFile.readline().rstrip()).split("\t"))[1]
-			print(denovoAssembly)
-			if denovoAssembly == "yes" or denovoAssembly=="Yes":
+			if config.denovo_assembly:
 				
 				self.logArea.append("\nPerforming denovo assembly on sample "+projectName+"")
 				self.logArea.append("*  Normalizing reads....")
@@ -440,10 +446,7 @@ class Ui_Form(object):
 			#******************* 3 Scaffold Orientation ********************
 			ctx.stage = "3 (scaffolding)"
 			#***************************************************************
-			confFile.readline() #Read comment
-			performScaffolding = ((confFile.readline().rstrip()).split("\t"))[1]
-
-			if performScaffolding == "yes" or performScaffolding == "Yes":
+			if config.scaffolding:
 				now = datetime.datetime.now()
 				logFile.write("Scaffolding started at "+now.strftime("%H:%M")+"")
 				
@@ -556,9 +559,7 @@ class Ui_Form(object):
 			#********************** 4 Create Consensus *********************
 			ctx.stage = "4 (first consensus)"
 			#***************************************************************
-			confFile.readline() #Read comment
-			perform1stConsensusCalling = ((confFile.readline().rstrip()).split("\t"))[1]
-			if perform1stConsensusCalling == "yes" or perform1stConsensusCalling == "Yes":
+			if config.first_consensus:
 				now = datetime.datetime.now()
 				logFile.write("First consensus calling started at "+now.strftime("%H:%M")+"\n\n")
 				
@@ -621,9 +622,7 @@ class Ui_Form(object):
 			#********************** 5 Refine Consensus *********************
 			ctx.stage = "5 (refine assembly)"
 			#***************************************************************
-			confFile.readline() #Read comment
-			refineAssembly = ((confFile.readline().rstrip()).split("\t"))[1]
-			if refineAssembly == "yes" or refineAssembly == "Yes":
+			if config.refine_assembly:
 				now = datetime.datetime.now()
 				logFile.write("Assembly sequence refining started at "+now.strftime("%H:%M")+"\n\n")
 
@@ -787,9 +786,7 @@ class Ui_Form(object):
 			#********************** 6 Create Consensus *********************
 			ctx.stage = "6 (final consensus)"
 			#***************************************************************
-			confFile.readline() #Read comment
-			perform1stConsensusCalling = ((confFile.readline().rstrip()).split("\t"))[1]
-			if perform1stConsensusCalling == "yes" or perform1stConsensusCalling == "Yes":
+			if config.second_consensus:
 				now = datetime.datetime.now()
 				logFile.write("Second consensus calling started at "+now.strftime("%H:%M")+"\n\n")
 				
@@ -960,13 +957,13 @@ class Ui_Form(object):
 			self.logArea.repaint()
 
 		results = []
-		for cFile in self.confFiles:
+		for cFile, config in zip(self.confFiles, configs):
 			# Every sample starts from the batch folder, wherever a failed one left us (the stages
 			# move around with relative chdirs).
 			os.chdir(workingDirectory)
 			ctx = batch.SampleContext(os.path.basename(cFile))
 			try:
-				assembleSample(cFile, ctx)
+				assembleSample(cFile, config, ctx)
 				results.append(batch.SampleResult(ctx.name, ok=True))
 			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))

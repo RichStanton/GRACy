@@ -57,21 +57,38 @@ Run modules in order, or independently as needed. Each module is a separate wind
 
 ### Assembly config file
 
-Module 2 reads a tab-delimited `.conf` file. Use `data/assembly.conf` as a template. Key fields:
+Module 2 reads one `.conf` file per sample. Use `data/assembly.conf` as a template. Each line is a
+key and its value, separated by a tab or spaces; lines can be in any order, and `#` lines are comments.
 
 ```
-Project_name        <name>
-Read1_toAssemble    <path to R1 FASTQ>
-Read2_toAssemble    <path to R2 FASTQ>
-Read1_toFill        <path to R1 FASTQ>
-Read2_toFill        <path to R2 FASTQ>
+Project_name            sample1
+Read1_toAssemble        /data/sample1_1.fastq
+Read2_toAssemble        /data/sample1_2.fastq
+Read1_toFill            /data/sample1_1.fastq
+Read2_toFill            /data/sample1_2.fastq
 Reads_quality_filter    yes
+minQualMean             28
+trimLeft                7
+trimQualRight           28
+trimQualWindow          30
+trimQualStep            5
+minLen                  50
 Denovo_assembly         yes
 Scaffolding             yes
 First_Consensus_call    yes
-Second_consensus_call   yes
 Refine_assembly         yes
+Second_consensus_call   yes
 ```
+
+- `Project_name` names the sample folder: no spaces or `/`.
+- Switches take `yes` or `no`, in any capitals.
+- `minQualMean` is a whole number; `trimLeft` to `minLen` are whole numbers, or `no` to skip that trim.
+  All six may be left out when `Reads_quality_filter` is `no`.
+- `Read1_toFill`/`Read2_toFill` (the reads stage 5 fills gaps with; often the same files) come as a
+  pair, and may be left out when `Refine_assembly` is `no`.
+- A relative read path is taken from the conf file's own folder.
+- Every selected conf is checked before anything runs. If any has a problem (a missing or misspelt
+  key, a bad value, a read file that doesn't exist), GRACy lists every problem and runs nothing.
 
 A script to auto-generate config files for batch runs is available at: https://github.com/Kosennai/GRACy-Auto-Config-Maker
 

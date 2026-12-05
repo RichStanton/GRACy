@@ -47,8 +47,8 @@ Linux HPC environments and wet-lab scientists. This clone is a fork of
 local **Miniconda3** env under `src/conda/` (installing it if absent) and layers in the bioinformatics
 toolchain (bowtie2, samtools, …), plus two dedicated envs: `src/condaSpades` (ADR-0002) and
 `src/condaLegacy` (ragout, mummer, bcftools, lofreq; ADR-0005). Tools are run through the command
-runner (`src/scripts/utils/toolrunner.py`, ADR-0004) in migrated code, which is all of assembly;
-the other modules still use `os.system()`. Linux/HPC only — no Windows/macOS support despite partial
+runner (`src/scripts/utils/toolrunner.py`, ADR-0004) in migrated code, which is all of assembly
+and genotyping; the other modules still use `os.system()`. Linux/HPC only — no Windows/macOS support despite partial
 `sys.platform` checks. Run `bash install.sh` from the repo root; re-running is safe and adds any
 missing env. `testDataset/` has sample reads for smoke runs (`tests/README.md`).
 

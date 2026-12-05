@@ -42,6 +42,27 @@ def collectKmers(sequence, kmerLength):
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# Tools run through the command runner (#47, ADR-0004): a failure raises and fails that sample.
+from toolrunner import ToolRunner, SampleLog, remove_files
+import batch
+import shutil
+import traceback
+
+
+def average_depth(depthPath):
+	"""Mean of column 3 of `samtools depth` output, read back exactly as the module used to read
+	`awk '{sum+=$3} END { print sum/NR}'` (integers printed as integers, others with "%.6g"), so
+	the detection threshold derived from it is unchanged. No positions: ValueError (awk divided by
+	zero and left an empty file, which crashed the float() reading it)."""
+	total, count = 0.0, 0
+	with open(depthPath) as fh:
+		for line in fh:
+			total += float(line.split()[2])
+			count += 1
+	if count == 0:
+		raise ValueError("samtools depth reported no covered positions (" + depthPath + ")")
+	mean = total / count
+	return float(str(int(mean)) if mean == int(mean) else "%.6g" % mean)
 
 
 class Ui_Form(object):
@@ -244,13 +265,15 @@ class Ui_Form(object):
 			return
 
 
-		os.system("mkdir "+self.outputFolderEntry.text())
+		outputFolder = os.path.abspath(outputFolder)
+		os.makedirs(outputFolder, exist_ok=True)
+		workingDirectory = os.getcwd()
 		datasets = self.onlyfiles
-	   
+
 
 		numDatasets = len(datasets)
 
-		for dataset in datasets:
+		def genotypeSample(dataset, ctx):
 
 			read1 = dataset[0]
 			read2 = dataset[1]
@@ -272,8 +295,21 @@ class Ui_Form(object):
 				fileRoot2 = fileRoot2[:-6]
 
 			sampleRoot = fileRoot1[:-2]
+			ctx.name = sampleRoot
+			# All samples share the output folder, so the FAILED marker is named per sample. The
+			# logs are written there directly (they survive a failure); the IDCard is moved there
+			# only when the sample succeeds.
+			ctx.sample_dir = outputFolder
+			ctx.marker_name = fileRoot1+"_FAILED"
+			remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
 			outfile = open(fileRoot1+"_IDCard.txt","w")
-			logFile = open(fileRoot1+"_logFile.txt","w")
+			ctx.files.append(outfile)
+			logFile = open(os.path.join(outputFolder, fileRoot1+"_logFile.txt"),"w")
+			ctx.files.append(logFile)
+			ctx.logFile = logFile
+			toolsLog = os.path.join(outputFolder, fileRoot1+"_tools.log")
+			open(toolsLog, "w").close()
+			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
 			now = datetime.datetime.now()
 			logFile.write("Genotyping sample "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
 
@@ -306,8 +342,9 @@ class Ui_Form(object):
 			#print "Performing deduplication...."
 			dedupFile1 = fileRoot1+"_noDup_1.fq"
 			dedupFile2 = fileRoot2+"_noDup_2.fq"
-			os.system(installationDirectory+"src/conda/bin/fastuniq -i "+fileList+" -t q -o "+dedupFile1+" -p "+dedupFile2)
-			os.system("rm -f "+fileList)
+			ctx.stage = "deduplication"
+			runner.run("fastuniq", "-i", fileList, "-t", "q", "-o", dedupFile1, "-p", dedupFile2)
+			remove_files(fileList)
 
 			
 			
@@ -332,7 +369,8 @@ class Ui_Form(object):
 			
 			
 			
-			os.system(installationDirectory+"src/conda/bin/bowtie2 -1 "+dedupFile1+" -2 "+dedupFile2+" -x "+installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference -S alignmenthsbfy43223.sam >/dev/null 2>&1")
+			ctx.stage = "reference coverage"
+			runner.run("bowtie2", "-1", dedupFile1, "-2", dedupFile2, "-x", installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", "-S", "alignmenthsbfy43223.sam")
 			
 			
 			self.logArea.repaint()
@@ -349,7 +387,7 @@ class Ui_Form(object):
 			
 			
 			
-			os.system(installationDirectory+"src/conda/bin/samtools view -bS -h alignmenthsbfy43223.sam > alignmenthsbfy43223.bam")
+			runner.run("samtools", "view", "-bS", "-h", "alignmenthsbfy43223.sam", stdout="alignmenthsbfy43223.bam")
 			
 			
 			self.logArea.repaint()
@@ -366,7 +404,7 @@ class Ui_Form(object):
 			
 			
 			
-			os.system(installationDirectory+"src/conda/bin/samtools sort -o alignmenthsbfy43223_sorted.bam alignmenthsbfy43223.bam")
+			runner.run("samtools", "sort", "-o", "alignmenthsbfy43223_sorted.bam", "alignmenthsbfy43223.bam")
 			
 			
 			
@@ -383,7 +421,8 @@ class Ui_Form(object):
 			
 			
 			
-			os.system(installationDirectory+"src/conda/bin/samtools depth  alignmenthsbfy43223_sorted.bam  |  awk '{sum+=$3} END { print sum/NR}' >avCoverage.txt")
+			# Was `samtools depth | awk` into avCoverage.txt; the average is now taken in Python.
+			runner.run("samtools", "depth", "alignmenthsbfy43223_sorted.bam", stdout="alignmenthsbfy43223.depth")
 			
 			
 			
@@ -393,9 +432,7 @@ class Ui_Form(object):
 			
 			
 
-			avCovFile = open("avCoverage.txt")
-			avCov = float(avCovFile.readline().rstrip())
-			avCovFile.close()
+			avCov = average_depth("alignmenthsbfy43223.depth")
 			detectionTreshold = float(avCov*float(self.detectionThresholdEntry.text()))
 			
 			self.logArea.append("Average coverage for deduplicated reads: "+str(avCov)+"\n")
@@ -403,7 +440,7 @@ class Ui_Form(object):
 			
 			
 			
-			os.system("rm -f alignmenthsbfy43223.* avCoverage.txt "+fileList)
+			remove_files("alignmenthsbfy43223.*", fileList)
 			now = datetime.datetime.now()
 			logFile.write("Reference coverage calculation for dataset "+sampleRoot+"  ended at "+now.strftime("%H:%M")+"\n\n")
 
@@ -435,7 +472,8 @@ class Ui_Form(object):
 			
 			
 			
-			os.system(installationDirectory+"src/conda/bin/jellyfish count -m 17 -s 6G -t 8 -C "+dedupFile1+" -o "+dedupFile1+"_kmerCount.jf")
+			ctx.stage = "k-mer counting"
+			runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
 
 			
 			
@@ -454,7 +492,7 @@ class Ui_Form(object):
 			
 			
 
-			os.system(installationDirectory+"src/conda/bin/jellyfish count -m 17 -s 6G -t 8 -C "+dedupFile2+" -o "+dedupFile2+"_kmerCount.jf")
+			runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
 
 			
 			
@@ -470,7 +508,7 @@ class Ui_Form(object):
 			
 			
 
-			os.system(installationDirectory+"src/conda/bin/jellyfish merge "+dedupFile1+"_kmerCount.jf "+dedupFile2+"_kmerCount.jf")
+			runner.run("jellyfish", "merge", dedupFile1+"_kmerCount.jf", dedupFile2+"_kmerCount.jf")
 			
 			
 			
@@ -548,6 +586,7 @@ class Ui_Form(object):
 			
 
 
+			ctx.stage = "genotyping"
 			now = datetime.datetime.now()
 			logFile.write("Genotyping for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
 
@@ -588,13 +627,7 @@ class Ui_Form(object):
 					if not gr in numMatchedKmers:
 						numMatchedKmers[gr] = 0
 
-					command = installationDirectory+"src/conda/bin/jellyfish query mer_counts_merged.jf "
-					for querySeq in specificKmerGroup[gr]:
-						command += querySeq
-						command += " "
-					command += " >counts.txt"
-
-					os.system(command)
+					runner.run("jellyfish", "query", "mer_counts_merged.jf", *specificKmerGroup[gr], stdout="counts.txt")
 
 					countFile = open("counts.txt")
 
@@ -645,13 +678,37 @@ class Ui_Form(object):
 			logFile.write("Genotyping sample "+fileRoot1+"  ended at "+now.strftime("%H:%M")+"\n")
 			logFile.close()
 			outfile.close()
-			os.system("rm -f "+dedupFile1+" "+dedupFile2+" *.jf")
-			os.system("rm -f alignmenthsbfy43223_sorted.bam null counts.txt")
-			os.system("mv *IDCard.txt "+self.outputFolderEntry.text())
-			os.system("mv *_logFile.txt "+self.outputFolderEntry.text())
+			remove_files(dedupFile1, dedupFile2, "*.jf")
+			remove_files("alignmenthsbfy43223_sorted.bam", "null", "counts.txt")
+			shutil.move(fileRoot1+"_IDCard.txt", os.path.join(outputFolder, fileRoot1+"_IDCard.txt"))
+
+		results = []
+		for dataset in datasets:
+			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
+			os.chdir(workingDirectory)
+			ctx = batch.SampleContext(os.path.basename(dataset[0]))
+			try:
+				genotypeSample(dataset, ctx)
+				results.append(batch.SampleResult(ctx.name, ok=True))
+			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+				self.logArea.repaint()
+			finally:
+				ctx.close()
+		os.chdir(workingDirectory)
 
 		self.logArea.append("\n\nGenotyping complete!")
 		self.logArea.repaint()
+		summary = batch.format_summary(results)
+		batch.write_summary(outputFolder, results)
+		print(summary)
+		msg = QMessageBox()
+		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setWindowTitle("Genotyping finished")
+		msg.setText(summary)
+		msg.setStandardButtons(QMessageBox.Ok)
+		msg.exec_()
 
 	
 		
@@ -670,7 +727,7 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 		
-		os.system("mkdir "+self.outputFolderEntry.text())
+		os.makedirs(outputFolder, exist_ok=True)
 		packet = StringIO()
 		numberOfPlots,__ = QFileDialog.getOpenFileNames(None,"Select IDcard file(s)","./")
 

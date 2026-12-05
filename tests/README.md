@@ -141,6 +141,26 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   short): it must fail alone in stage "reference coverage" with `broken_1_FAILED` and no IDCard, the
   summary must say 2 of 3, and the other two must still match the golden.
 
+- **ENA submission** (#70): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`
+  (~15 s). **It never contacts ENA.** curl and webin-cli are recording stubs: a `curl` put first on PATH
+  (after `setupUi`, which puts the conda bins first, and conda ships a real curl), and a stand-in install
+  tree, with the real `src/scripts` symlinked in, whose `src/conda/bin/java` is a stub. Each call is
+  recorded with the password masked, and gets a canned ENA-style reply with fake accessions
+  (PRJEB99001, ERS/ERX/ERR 900000n). The password is a sentinel that must appear in no file. The wrapper
+  runs under `unshare -rn` (no network) with stdin from `/dev/null` (the module reads stdin, #90), and the
+  harness refuses to start if DNS or a TCP connection works, so running the `.py` directly refuses.
+  Inputs: the tables in `tests/fixtures/dbsubmission/`, and 250 merlin/merlinVar read pairs as
+  sampleA/sampleB, gzipped at run time with mtime 0. Three modes, each with a freshly loaded module
+  (the module keeps accessions in class attributes):
+  `test` (test submission, new project + samples: `wwwdev.ebi.ac.uk`, webin `-test -submit`), `live`
+  (not a test: `www.ebi.ac.uk`, `-submit`) and `existing` (accessions from the reads table). It
+  fingerprints every file in each mode's working folder plus the call log. Sanity: no dialog; the
+  expected files; the XMLs parse and carry the table values; the manifests carry the right study and
+  sample, with FASTQs symlinked to the inputs; the exact expected calls (URL, `-test`, user, masked
+  password); `accessionNumbersTable.txt`. Known bug **#91**: in `existing` mode every sample gets the
+  reads table's last sample accession. The harness notes it rather than failing, and the golden pins
+  it, so fixing #91 means re-recording.
+
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
 (`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the old Python 2 env

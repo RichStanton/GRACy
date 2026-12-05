@@ -1,0 +1,250 @@
+"""Fast tests for the ENA-submission smoke harness's pure parts (tests/harness/smoke_dbsubmission.py), #70.
+
+The real run (bash tests/harness/smoke_dbsubmission.sh) is manual. It must never contact ENA: curl and
+webin-cli (java) are recording stubs, the password is a sentinel that must reach no file, and the run
+happens with no network (unshare -rn), refusing to start if the network is reachable. These check the
+stubs' canned replies parse as the module parses them, the password masking, the network refusal and
+the sanity checks. Checks were fixed before the first real run.
+"""
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+HARNESS = REPO / "tests" / "harness" / "smoke_dbsubmission.py"
+WRAPPER = REPO / "tests" / "harness" / "smoke_dbsubmission.sh"
+FIXTURES = REPO / "tests" / "fixtures" / "dbsubmission"
+
+
+def load():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("smoke_dbsubmission", str(HARNESS))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+# The module's own receipt parsing (dbsubmissionQt.py createNewProject / createNewSample /
+# submitSamples), copied so the stubs' replies are checked against what the module will do with them.
+def module_first_quoted(text, needles):
+    for line in text.split("\n"):
+        line = line.rstrip()
+        if not line:
+            return None
+        for item in line.split("\""):
+            if any(n in item for n in needles):
+                return item
+    return None
+
+
+def module_webin_accessions(text):
+    """After the module's `sed -i '/Processed/d'` and `sed -i '/^$/d'`."""
+    lines = [l for l in text.split("\n") if "Processed" not in l and l != ""]
+    run = experiment = ""
+    for line in lines:
+        for item in line.rstrip().split(" "):
+            if ("ERR" in item or "SRR" in item or "DRR" in item) and "ERROR" not in item:
+                run = item
+            if "ERX" in item or "SRX" in item or "DRX" in item:
+                experiment = item
+    return run, experiment
+
+
+class StubReplies(unittest.TestCase):
+
+    def test_project_receipt_gives_the_fake_project_accession(self):
+        h = load()
+        for test in (True, False):
+            text = h.curl_receipt("PROJECT", "GRACY_SMOKE_PROJECT", h.FAKE_PROJECT, test)
+            self.assertEqual(module_first_quoted(text, ["PRJE"]), "PRJEB99001")
+
+    def test_sample_receipt_gives_the_fake_sample_accession(self):
+        h = load()
+        for n in (1, 2):
+            text = h.curl_receipt("SAMPLE", "sampleA", h.fake_accession("ERS", n), True)
+            self.assertEqual(module_first_quoted(text, ["ERS", "SRS", "DRS"]), "ERS%07d" % (9000000 + n))
+
+    def test_webin_output_gives_run_and_experiment_after_the_modules_sed(self):
+        h = load()
+        for test in (True, False):
+            text = h.webin_output(["sampleA_1.fastq.gz", "sampleA_2.fastq.gz"], [250, 250], 2, test)
+            self.assertIn("Processed", text)        # the lines the module deletes are there ...
+            self.assertIn("\n\n", text)            # ... and so is the blank line its loop would stop at
+            self.assertEqual(module_webin_accessions(text), ("ERR9000002", "ERX9000002"))
+
+    def test_webin_error_output_gives_no_accessions(self):
+        h = load()
+        text = h.webin_error("FASTQ file not found: sampleA_1.fastq.gz")
+        self.assertEqual(module_webin_accessions(text), ("", ""))
+
+
+class Masking(unittest.TestCase):
+
+    def test_password_is_masked_in_the_record(self):
+        h = load()
+        line = h.record_line("curl", ["-u", "%s:%s" % (h.USERNAME, h.SENTINEL), "-F", "x"])
+        self.assertNotIn(h.SENTINEL, line)
+        self.assertEqual(h.parse_record(line), ["curl", "-u", h.USERNAME + ":<PASSWORD>", "-F", "x"])
+
+    def test_finds_files_holding_the_sentinel(self):
+        h = load()
+        d = Path(tempfile.mkdtemp(prefix="dbsub_sentinel_"))
+        self.addCleanup(shutil.rmtree, str(d))
+        (d / "a").mkdir()
+        (d / "a" / "clean.txt").write_text("nothing here")
+        (d / "a" / "leak.txt").write_text("pw=%s\n" % h.SENTINEL)
+        self.assertEqual(h.files_containing(d, h.SENTINEL), ["a/leak.txt"])
+
+
+class NetworkRefusal(unittest.TestCase):
+
+    def test_no_network_is_ok(self):
+        h = load()
+
+        def fail(*a, **k):
+            raise OSError("unreachable")
+        self.assertEqual(h.network_reachable(resolve=fail, connect=fail), [])
+
+    def test_resolving_or_connecting_is_reported(self):
+        h = load()
+
+        def fail(*a, **k):
+            raise OSError("unreachable")
+
+        class Conn:
+            def close(self):
+                pass
+        self.assertEqual(len(h.network_reachable(resolve=lambda *a, **k: [("x",)], connect=fail)), 1)
+        self.assertEqual(len(h.network_reachable(resolve=fail, connect=lambda *a, **k: Conn())), 1)
+
+    def test_wrapper_runs_without_network_or_stdin(self):
+        text = WRAPPER.read_text()
+        self.assertRegex(text, r"exec unshare -rn timeout .*smoke_dbsubmission\.py\" \"\$@\" < /dev/null")
+
+
+def calls_for(h, mode):
+    """The calls a correct run of `mode` makes, as recorded (password masked, run folder as <RUN>)."""
+    test = h.MODES[mode]["testSubmissionCombo"] == "Yes"
+    url = h.TEST_URL if test else h.LIVE_URL
+    user = h.USERNAME + ":<PASSWORD>"
+    jar = "<RUN>/install/src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar"
+    calls = []
+    if h.MODES[mode]["newProjectCombo"] == "Yes":
+        calls.append(["curl", "-u", user, "-F", "SUBMISSION=@submission.xml", "-F", "PROJECT=@project.xml", url])
+    for s in h.SAMPLES:
+        if h.MODES[mode]["newSampleCombo"] == "Yes":
+            calls.append(["curl", "-u", user, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@%s_sample.xml" % s, url])
+        calls.append(["java", "-Xmx2048m", "-jar", jar, "-context", "reads", "-userName", h.USERNAME,
+                      "-password", "<PASSWORD>", "-manifest", s + "_manifestFile.txt"]
+                     + (["-test"] if test else []) + ["-submit"])
+    return calls
+
+
+class CallChecks(unittest.TestCase):
+
+    def test_correct_calls_pass(self):
+        h = load()
+        for mode in h.MODES:
+            with self.subTest(mode=mode):
+                self.assertEqual(h.check_calls(calls_for(h, mode), mode), [])
+
+    def test_wrong_url_missing_test_flag_and_extra_calls_fail(self):
+        h = load()
+        calls = calls_for(h, "test")
+        calls[0][-1] = h.LIVE_URL
+        self.assertTrue(h.check_calls(calls, "test"))
+        calls = calls_for(h, "test")
+        calls[2].remove("-test")
+        self.assertTrue(h.check_calls(calls, "test"))
+        self.assertTrue(h.check_calls(calls_for(h, "live") + [calls_for(h, "live")[-1]], "live"))
+        live = calls_for(h, "live")
+        live[2].insert(-1, "-test")
+        self.assertTrue(h.check_calls(live, "live"))
+
+    def test_modes(self):
+        h = load()
+        self.assertEqual(h.MODES["test"]["testSubmissionCombo"], "Yes")
+        self.assertEqual(h.MODES["live"]["testSubmissionCombo"], "No")
+        self.assertEqual(len(calls_for(h, "test")), 5)
+        self.assertEqual(len(calls_for(h, "existing")), 2)
+
+
+class AccessionChecks(unittest.TestCase):
+
+    def test_expected_accessions(self):
+        h = load()
+        self.assertEqual(h.expected_accessions("test")["sampleB"],
+                         ("PRJEB99001", "ERS9000002", "ERR9000002", "ERX9000002"))
+        # existing project and samples: the accessions come from the reads table
+        self.assertEqual(h.expected_accessions("existing")["sampleA"],
+                         ("PRJEB00000", "ERS0000001", "ERR9000001", "ERX9000001"))
+
+    def test_accession_table(self):
+        h = load()
+        want = h.expected_accessions("test")
+        good = "SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n" + "".join(
+            "%s\t%s\t%s\t%s\n" % (s, want[s][1], want[s][2], want[s][3]) for s in h.SAMPLES)
+        self.assertEqual(h.check_accession_table(good, want), [])
+        self.assertTrue(h.check_accession_table(good.replace("ERR9000002", ""), want))
+        self.assertTrue(h.check_accession_table(good.replace("ERS9000001", "ERS9000002"), want))
+
+    def test_known_bug_91_is_noted_not_failed(self):
+        # #91: with existing samples, every sample gets the reads table's last row's accession.
+        h = load()
+        want = h.expected_accessions("existing")
+
+        def table(sample_accessions):
+            return "SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n" + "".join(
+                "%s\t%s\t%s\t%s\n" % (s, a, want[s][2], want[s][3]) for s, a in zip(h.SAMPLES, sample_accessions))
+        buggy = table(["ERS0000002", "ERS0000002"])
+        correct = table(["ERS0000001", "ERS0000002"])
+        problems, note = h.accession_table_status(buggy, "existing")
+        self.assertEqual(problems, [])
+        self.assertIn("#91", note)
+        problems, note = h.accession_table_status(correct, "existing")
+        self.assertEqual(problems, [])
+        self.assertIn("no longer", note)
+        problems, _ = h.accession_table_status(table(["ERS0000001", "ERS0000001"]), "existing")
+        self.assertTrue(problems)
+        # new samples aren't affected: the buggy shape is a failure there
+        good_new = "".join(l + "\n" for l in [h.ACCESSION_HEADER] + ["%s\t%s\t%s\t%s" % ((s,) + h.expected_accessions("test")[s][1:]) for s in h.SAMPLES])
+        self.assertEqual(h.accession_table_status(good_new, "test"), ([], ""))
+        self.assertTrue(h.accession_table_status(good_new.replace("ERS9000001", "ERS9000002"), "test")[0])
+
+    def test_manifest(self):
+        h = load()
+        want = h.expected_accessions("test")["sampleA"]
+        text = ("INSTRUMENT\tIllumina MiSeq\nINSERT_SIZE\t300\nLIBRARY_SOURCE\tGENOMIC\nLIBRARY_SELECTION\tRANDOM\n"
+                "STUDY\tPRJEB99001\nSAMPLE\tERS9000001\nNAME\tsampleA\n"
+                "LIBRARY_STRATEGY\tWGS\nFASTQ\tsampleA_1.fastq.gz\nFASTQ\tsampleA_2.fastq.gz\n")
+        self.assertEqual(h.check_manifest(text, "sampleA", want), [])
+        self.assertTrue(h.check_manifest(text.replace("PRJEB99001", "PRJEB00000"), "sampleA", want))
+        self.assertTrue(h.check_manifest(text.replace("FASTQ\tsampleA_2.fastq.gz\n", ""), "sampleA", want))
+
+
+class Fixtures(unittest.TestCase):
+
+    def rows(self, name):
+        return [l.split("\t") for l in (FIXTURES / name).read_text().splitlines()]
+
+    def test_table_shapes(self):
+        # project: alias, name, title, description; samples: 14 columns; reads: 10 columns
+        for name, width in (("project.tsv", 4), ("samples.tsv", 14), ("reads.tsv", 10)):
+            with self.subTest(table=name):
+                rows = self.rows(name)
+                self.assertGreater(len(rows), 1)
+                self.assertEqual({len(r) for r in rows}, {width})
+
+    def test_reads_table_names_the_samples_and_their_files(self):
+        h = load()
+        rows = self.rows("reads.tsv")[1:]
+        self.assertEqual([r[2] for r in rows], list(h.SAMPLES))
+        for r in rows:
+            self.assertEqual(r[8:], [r[2] + "_1.fastq.gz", r[2] + "_2.fastq.gz"])
+        self.assertEqual([r[0] for r in self.rows("samples.tsv")[1:]], list(h.SAMPLES))
+
+
+if __name__ == "__main__":
+    unittest.main()

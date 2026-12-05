@@ -55,6 +55,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#76](https://github.com/RichStanton/GRACy/issues/76) | BUG-14: reads-filtering "original reads" Merlin statistics are computed after host removal and trimming (fixed, option c: original reads aligned before filtering, filtered-reads rows added, own denominators; golden re-recorded) — `ready-for-agent` | #69 | ✅ closed (PR #84) |
 | [#82](https://github.com/RichStanton/GRACy/issues/82) | BUG-15: SNP calling: no alignment BAM in the output with deduplication off; with it on, it's the pre-duplicate-marking BAM, not lofreq's (fixed, option a: lofreq's BAM + .bai as `_alignment_sorted.bam`; Deduplication = No never called SNPs (no index), now does, own golden) — `ready-for-agent` | #68 | ✅ closed (PR #85) |
 | [#86](https://github.com/RichStanton/GRACy/issues/86) | Check input FASTQ structure before processing (catches files cut off at a line break, which #52 can't) — `ready-for-human` (scope, cost, gzip) | #52 | open |
+| [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line — `ready-for-agent` | — | open |
+| [#91](https://github.com/RichStanton/GRACy/issues/91) | ENA submission: `accessionNumbersTable.txt` gives every existing sample the last reads-table row's accession (found by #70; golden pins it) — `ready-for-agent` | — | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 
@@ -73,7 +75,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#67](https://github.com/RichStanton/GRACy/issues/67) | Smoke test + golden: annotation (also provides Merlin GFF/CDS for #68) — `ready-for-agent` | — | ✅ closed (PR #71) |
 | [#68](https://github.com/RichStanton/GRACy/issues/68) | Smoke test + golden: SNP calling (merlinVar vs Merlin; threads pinned, #63) — `ready-for-agent` | #67 (fixture) | ✅ closed (PR #72) |
 | [#69](https://github.com/RichStanton/GRACy/issues/69) | Smoke test + golden: reads filtering (all five steps) — `ready-for-agent` | — | ✅ closed (PR #74) |
-| [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA — `ready-for-human` | — | open |
+| [#70](https://github.com/RichStanton/GRACy/issues/70) | Smoke test + golden: ENA submission, never contacting ENA (stub curl/webin-cli, sentinel password, `unshare -rn`; modes test/live/existing; found #91) — `ready-for-agent` | — | open (PR pending) |
 | [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke dataset with a deliberate coverage gap (exercise stage 5 gap-joining) — `ready-for-human` | #44 | open |
 | [#60](https://github.com/RichStanton/GRACy/issues/60) | Refactor: one per-portion consensus function (stages 4 & 6); delete dead `completeGenome.py` / `joinScaffolds_trivial.py` (done: `consensusPortion()`, -440 lines; both goldens + 4_/6_ file-by-file unchanged) — `ready-for-agent` | — | ✅ closed (PR #89) |
 

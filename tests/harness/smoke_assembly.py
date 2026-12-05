@@ -26,7 +26,7 @@ Usage:
     # or directly:
     src/conda/bin/python tests/harness/smoke_assembly.py [--run-dir DIR] [--keep] [--golden FILE]
 
-    # Two deliberate gaps (#58): A must be closed by stage 5, B left open (~12 min, ~9 GB; alone):
+    # Two deliberate gaps (#58): A must be closed by stage 5, B left open and reported (~8 min, ~9 GB; alone):
     bash tests/harness/smoke_assembly.sh --coverage-gap [--golden tests/expected/smoke_assembly_gap.fingerprint]
 
     # Validate the plausibility/fingerprint checks alone, no toolchain, in seconds:
@@ -315,7 +315,7 @@ def window_in(seq, ref, window):
 
 def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE_LEN):
     """The five coverage-gap checks (decisions on #58). Returns (problems, notes): problems fail
-    the run; notes are reported (which joiner closed A, what B holds, the #99 known-bug note)."""
+    the run; notes are reported (which joiner closed A, what B holds, how B is reported)."""
     windows = windows or GAP_WINDOWS
     run_dir = Path(run_dir)
     sample = run_dir / PROJECT_NAME
@@ -386,17 +386,28 @@ def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE
                 problems.append("window %s: Merlin's %s flank appears %d times in the final genome (expected once)"
                                 % (label, side, count))
 
-    # known bug #99: a gap left open is never reported
+    # #99: a gap left open is listed in notRefined.txt and under logFile.log's warning; a closed one isn't
     not_refined = refine / "notRefined.txt"
     log = sample / "logFile.log"
-    listed = not_refined.read_text().strip() if not_refined.is_file() else ""
-    warned = NOT_CLOSED_WARNING in (log.read_text() if log.is_file() else "")
-    if listed or warned:
-        notes.append("notRefined.txt is no longer empty (or logFile.log warns): #99 may be fixed, "
-                     "so make reporting window B a hard check")
-    else:
-        notes.append("known bug #99: window B was left open, but notRefined.txt is empty and logFile.log "
-                     "has no 'not closed' warning")
+    listed = not_refined.read_text().splitlines() if not_refined.is_file() else []
+    log_text = log.read_text() if log.is_file() else ""
+    warning = log_text.split(NOT_CLOSED_WARNING, 1)[1] if NOT_CLOSED_WARNING in log_text else ""
+    for label, rng in sorted(ranges.items()):
+        prefix = "%d-%d " % rng
+        in_list = any(l.startswith(prefix) for l in listed)
+        in_log = any(l.startswith(prefix) for l in warning.splitlines())
+        if label == "A":
+            if in_list or in_log:
+                problems.append("window A: reported as not closed (notRefined.txt / logFile.log), but it was")
+        else:
+            if not in_list:
+                problems.append("window %s: left open but not listed in notRefined.txt (#99)" % label)
+            if not in_log:
+                problems.append("window %s: left open but not under logFile.log's '%s' (#99)"
+                                % (label, NOT_CLOSED_WARNING))
+            if in_list and in_log:
+                notes.append("window %s reported as not closed: %s"
+                             % (label, next(l for l in listed if l.startswith(prefix))))
     return problems, notes
 
 
@@ -493,7 +504,7 @@ def main(argv=None):
                            "with --golden tests/expected/smoke_assembly_var.fingerprint (#44)")
     mode.add_argument("--coverage-gap", action="store_true",
                       help="assemble reads with two deliberate gaps (A closable, B not) and check stage 5 "
-                           "closes A and leaves B open (#58); ~12 min, ~9 GB, run it alone")
+                           "closes A and leaves B open and reported (#58, #99); ~8 min, ~9 GB, run it alone")
     parser.add_argument("--keep", action="store_true",
                         help="keep the run directory (default: kept anyway; reserved for future cleanup)")
     args = parser.parse_args(argv)
@@ -549,7 +560,7 @@ def main(argv=None):
             for p in problems:
                 print("  - %s" % p, file=sys.stderr)
             return 1
-        print("coverage gap: ok (A closed, B left open, flanks once each)")
+        print("coverage gap: ok (A closed, B left open and reported, flanks once each)")
 
     if args.golden:
         ok, msg = compare_to_golden(seq, args.golden)

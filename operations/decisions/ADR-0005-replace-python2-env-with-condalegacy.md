@@ -117,3 +117,34 @@ idempotent and fails loudly if the expected code isn't found (e.g. a different l
 the threshold is 48–56 depending on the thread count, while plain `lofreq call` on the same data uses
 69. So the SNP-calling module's results can depend on the threads chosen in the GUI. This is filed
 as its own issue (SNP calling, alongside #48), because fixing it changes results.
+
+## Addendum — 2026-12-05: the lofreq threshold numbers above don't reproduce (#63)
+
+Re-measured on the merlinVar stage-6 `dedupped.bam` against its `merlin_genome.fasta`, as
+`compare_legacy_env.sh` does. That covers both runs from 2026-11-29 (`f17a_var`, `f17b_var`) and a
+current one, all with `-q 30 -Q 30`, the SNP-calling module's arguments:
+
+| Command | Substitution tests | SNV quality threshold |
+|---|---|---|
+| `lofreq call` (lofreq's default `-q`/`-Q`) | 98,193 | 69 |
+| `lofreq call -q 30 -Q 30` | 9,525 | 59 |
+| `call-parallel`, patched wrapper (`//`), 1/2/4/8 threads | 9,525 | 60 |
+| `call-parallel`, unpatched wrapper (`/`), 1/4/8 threads | 9,525 | 60 |
+| `call-parallel`, `src/conda2` (Python 2), 4 threads | | 60 |
+
+Every row gives the same 24 records.
+
+- **The "69" above came from lofreq's default quality cut-offs.** It isn't the `-q 30 -Q 30` comparison, so "undercounts its tests" compared runs with different settings. lofreq's dynamic Bonferroni counts only tests actually performed, so stricter cut-offs give fewer tests and a lower threshold, by design.
+- **Splitting doesn't lose tests:** the two genome halves give 4,686 + 4,839 = 9,525. `call-parallel` sums the per-region counts, so it matches `lofreq call` by design. The 59 against 60 is only rounding (59.79: `call` rounds down, the wrapper rounds to nearest).
+- **The 48, 51 and 48–56 thresholds couldn't be reproduced** in any setup:
+  - the module's exact command;
+  - `compare_legacy_env.sh`'s PATH;
+  - `src/conda2`;
+  - the wrapper patched or unpatched.
+
+  Their source in November is unknown.
+
+**Consequences:**
+- #63 (thread-dependent threshold) is closed as not reproducible.
+- The install-time patch (`patch_condalegacy.sh`) is kept. It is harmless, and it made no difference to the threshold or the records on this data.
+- The decision above stands as recorded. Only its stated measurements are corrected here.

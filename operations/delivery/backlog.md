@@ -50,6 +50,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#61](https://github.com/RichStanton/GRACy/issues/61) | Move all envs to a supported Python and current tool versions (step 2) — `ready-for-human` | #17 | open |
 | [#63](https://github.com/RichStanton/GRACy/issues/63) | SNP calling: lofreq call-parallel's quality threshold depends on thread count (undercounts tests) — `ready-for-human` | — | open |
 | [#65](https://github.com/RichStanton/GRACy/issues/65) | `verify_toolchain.sh` still checks SPAdes in the base env (false `MISSING-BIN`) — `ready-for-agent` | — | open |
+| [#73](https://github.com/RichStanton/GRACy/issues/73) | BUG-12: SNP calling's per-sample SNP table never reaches the output folder (`mv … ./`+absolute path) — `ready-for-agent` | #68 | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 

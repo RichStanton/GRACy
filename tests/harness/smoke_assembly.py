@@ -536,8 +536,8 @@ def main(argv=None):
             for p in problems:
                 print("  - %s" % p, file=sys.stderr)
             return 1
-        print("\nfailover  : ok (%s marked FAILED at stage 1, no genome; batch summary 1 of 2)"
-              % FAILING_PROJECT)
+        print("\nfailover  : ok (%s marked FAILED at stage %s, no genome; batch summary 1 of 2)"
+              % (FAILING_PROJECT, FAILING_STAGE))
 
     fp = fingerprint(seq)
     print("\ngenome    : %s" % (run_dir / (PROJECT_NAME + "_genome.fasta")))

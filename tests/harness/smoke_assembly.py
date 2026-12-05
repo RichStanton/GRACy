@@ -35,6 +35,7 @@ was given); 1 = missing/empty/implausible genome or golden mismatch; 2 = harness
 import argparse
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -179,8 +180,9 @@ TRUNCATE_AT_BYTES = 120      # inside the first FASTQ record of testDataset's me
 def render_failing_conf(run_dir):
     """A conf for a sample whose reads are cut off inside their first record.
 
-    prinseq exits 0 even on bad input, but writes no output for it, so the stage-1 helper
-    chain (runQualityFiltering.py -> mergeQualFilteredMates.py) fails for real with exit 1.
+    prinseq exits 0 even on bad input. Since #52 the runner reads its "ERROR:" line, so prinseq
+    itself fails, inside the stage-1 helper runQualityFiltering.py (before, it "succeeded" with no
+    output and the next helper, mergeQualFilteredMates.py, was the one to fail).
     """
     reads_dir = run_dir / "failing_reads"
     reads_dir.mkdir(parents=True, exist_ok=True)
@@ -208,6 +210,8 @@ def check_failover(run_dir):
         problems.append("no FAILED marker at %s" % marker)
     elif "stage: 1 (clean reads)" not in marker.read_text():
         problems.append("FAILED marker doesn't name stage 1 (clean reads):\n%s" % marker.read_text())
+    elif not re.search(r"prinseq-lite\.pl failed \(exit 0, but it reported an error: ERROR:", marker.read_text()):
+        problems.append("FAILED marker doesn't show prinseq's own error (#52):\n%s" % marker.read_text())
     if (run_dir / (FAILING_PROJECT + "_genome.fasta")).exists():
         problems.append("the failed sample has a final genome file")
     summary = run_dir / "batch_summary.txt"

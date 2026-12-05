@@ -12,6 +12,7 @@ Python 3.7.
 """
 
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,21 +41,32 @@ TOOLS.update({
     "spades.py": ("condaSpades", "python", "spades.py"),
 })
 
+# Tools that exit 0 when they fail, and the stderr line that gives them away (#52, ADR-0004
+# addendum). Kept narrow: a tool is listed only when it's known to do this, so other tools' stderr
+# chatter can never fail a run. prinseq-lite 0.20.4 (the last release) ends every error with
+# exit(0): on a FASTQ broken part-way it prints "ERROR: ..." and keeps only the reads before it.
+STDERR_FAILURES = {
+    "prinseq-lite.pl": re.compile(r"^ERROR:.*$", re.M),
+}
+
 
 class UnknownToolError(ValueError):
     """A tool name that isn't in the table: a programming error, raised before anything runs."""
 
 
 class ToolError(Exception):
-    """A tool exited non-zero. Carries what's needed to diagnose it."""
+    """A tool failed: it exited non-zero, or (for a tool in STDERR_FAILURES) exited 0 but printed
+    an error, which is then `stderr_failure`. Carries what's needed to diagnose it."""
 
-    def __init__(self, tool, command, returncode, stderr_tail):
+    def __init__(self, tool, command, returncode, stderr_tail, stderr_failure=None):
         self.tool = tool
         self.command = list(command)
         self.returncode = returncode
         self.stderr_tail = stderr_tail
-        super().__init__("%s failed (exit %s): %s\n%s" % (
-            tool, returncode, " ".join(self.command), stderr_tail))
+        self.stderr_failure = stderr_failure
+        how = ("exit %s, but it reported an error: %s" % (returncode, stderr_failure)
+               if stderr_failure else "exit %s" % returncode)
+        super().__init__("%s failed (%s): %s\n%s" % (tool, how, " ".join(self.command), stderr_tail))
 
 
 def _tail(text, lines=STDERR_TAIL_LINES):
@@ -198,6 +210,11 @@ class ToolRunner:
         for (tool, command), proc, err in zip(commands, procs, stderrs):
             if proc.returncode != 0:
                 failure = ToolError(tool, command, proc.returncode, _tail(err))
+                break
+            pattern = STDERR_FAILURES.get(tool)
+            match = pattern.search(err) if pattern else None
+            if match:
+                failure = ToolError(tool, command, proc.returncode, _tail(err), stderr_failure=match.group(0).strip())
                 break
         name = " | ".join(tool for tool, _ in commands)
         full = [w for i, (_, c) in enumerate(commands) for w in (["|"] if i else []) + c]

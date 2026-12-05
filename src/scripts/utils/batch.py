@@ -61,6 +61,8 @@ def short_reason(exc):
     if isinstance(exc, ToolError):
         if exc.returncode is None:
             return "%s not installed" % exc.tool
+        if getattr(exc, "stderr_failure", None):   # exited 0 but printed an error (#52)
+            return "%s reported an error (exit %s)" % (exc.tool, exc.returncode)
         return "%s exited %s" % (exc.tool, exc.returncode)
     return "%s: %s" % (type(exc).__name__, exc)
 

@@ -54,6 +54,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#75](https://github.com/RichStanton/GRACy/issues/75) | BUG-13: reads-filtering summary percentages cut to 4 characters (truncated; small values garbled); "bases covered" is a fraction (fixed: rounded to 2 dp, breadth 0–100; golden re-recorded, only summaryTable.txt changed) — `ready-for-agent` | #69 | ✅ closed (PR #83) |
 | [#76](https://github.com/RichStanton/GRACy/issues/76) | BUG-14: reads-filtering "original reads" Merlin statistics are computed after host removal and trimming (fixed, option c: original reads aligned before filtering, filtered-reads rows added, own denominators; golden re-recorded) — `ready-for-agent` | #69 | ✅ closed (PR #84) |
 | [#82](https://github.com/RichStanton/GRACy/issues/82) | BUG-15: SNP calling: no alignment BAM in the output with deduplication off; with it on, it's the pre-duplicate-marking BAM, not lofreq's (fixed, option a: lofreq's BAM + .bai as `_alignment_sorted.bam`; Deduplication = No never called SNPs (no index), now does, own golden) — `ready-for-agent` | #68 | ✅ closed (PR #85) |
+| [#86](https://github.com/RichStanton/GRACy/issues/86) | Check input FASTQ structure before processing (catches files cut off at a line break, which #52 can't) — `ready-for-human` (scope, cost, gzip) | #52 | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 

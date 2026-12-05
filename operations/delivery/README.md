@@ -59,7 +59,8 @@ Other modules have their own smoke tests as they're added (#66–#70); run a mod
 any change to that module, e.g. annotation:
 `bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest`,
 or SNP calling: `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`,
-or reads filtering: `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`.
+or reads filtering: `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`,
+or genotyping (memory-heavy: run alone): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`.
 
 ## Autonomous (AFK) execution
 

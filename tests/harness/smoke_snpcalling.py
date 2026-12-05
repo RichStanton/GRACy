@@ -6,7 +6,13 @@ in tests/fixtures/snpcalling/):
   merlin    testDataset/reads/merlin_{1,2}.fastq    - reads from the reference itself: ~no SNPs
   merlinVar testDataset/reads/merlinVar_{1,2}.fastq - Merlin + ~3,900 SNPs
 Settings pinned: threads 4, base quality 30, deduplication Yes (lofreq's threshold depends on the
-thread count, #63).
+thread count, #63). --no-dedup runs Deduplication = No instead, against its own golden (#82):
+tests/expected/smoke_snpcalling_nodedup.manifest.
+
+Outputs per sample (#82, #73): VCF, _snpEffect.txt, _snpFreq.txt; <sample>_alignment_sorted.bam, the
+BAM lofreq called from (duplicate-marked, with read groups, when deduplication is on), with its
+.bam.bai index; and <sample>_snpTable.txt, one row per coding SNP in _snpEffect.txt. The index is
+fingerprinted as `samtools idxstats` (its bytes follow the BAM's, whose tied reads vary in order).
 
 Sanity (thresholds fixed before the first real run was examined): merlin has at most 5 passing
 SNVs; merlinVar recovers >= 95% of the truth set (tests/fixtures/snpcalling/merlinVar_vs_merlin_snps.tsv,
@@ -86,7 +92,54 @@ import time  # noqa: E402
 
 READS = REPO / "testDataset" / "reads"
 SAMPLES = ("merlin", "merlinVar")
-SETTINGS = {"numThreadsCombo": "4", "baseQualityCombo": "30", "deduplicationCombo": "Yes"}
+OUTPUT_SUFFIXES = ("_SNPs.vcf", "_SNPs.vcf_snpEffect.txt", "_SNPs.vcf_snpFreq.txt", "_alignment_sorted.bam",
+                   "_alignment_sorted.bam.bai", "_snpTable.txt")          # .bai and table since #82 / #73
+RUNNER_SUFFIXES = ("_logFile.txt", "_tools.log")
+
+
+def settings(dedup=True):
+    return {"numThreadsCombo": "4", "baseQualityCombo": "30", "deduplicationCombo": "Yes" if dedup else "No"}
+
+
+def expected_outputs(samples, failed):
+    """Every file the output folder should hold: results for the samples that completed, a FAILED
+    marker for the others, logs for all, and the batch summary."""
+    out = {s + x for s in samples for x in OUTPUT_SUFFIXES}
+    out |= {s + x for s in list(samples) + list(failed) for x in RUNNER_SUFFIXES}
+    return out | {s + "_FAILED" for s in failed} | {"batch_summary.txt"}
+
+
+def check_bam_header(header, dedup):
+    """#82: the delivered BAM is the one lofreq called from: picard's (read groups + MarkDuplicates)
+    when deduplication is on, the plain sorted alignment when it's off."""
+    marked = "\tID:MarkDuplicates" in header and "\n@RG\t" in "\n" + header
+    if dedup and not marked:
+        return ["the BAM has no read groups / MarkDuplicates record: not the BAM lofreq called from"]
+    if not dedup and "MarkDuplicates" in header:
+        return ["deduplication is off but the BAM went through MarkDuplicates"]
+    return []
+
+
+TABLE_HEADER = ["Gene", "PosGenome", "PosGene", "RefCodon", "AltCodon", "RefAA", "AltAA"]
+
+
+def check_snp_table(table_path, effect_path, sample):
+    """#73: the SNP table is delivered, headed by its 7 key columns and the sample's name, with one row
+    per distinct coding SNP of the sample's _snpEffect.txt (keyed as buildTable.py keys them: gene,
+    position, relative position, codons, AAs)."""
+    table_path, effect_path = Path(table_path), Path(effect_path)
+    if not table_path.is_file():
+        return ["%s missing" % table_path.name]
+    lines = table_path.read_text().splitlines()
+    header = lines[0].rstrip("\t").split("\t") if lines else []
+    if header != TABLE_HEADER + [sample]:
+        return ["%s header is %s" % (table_path.name, header)]
+    rows = [l for l in lines[1:] if l.strip()]
+    keys = {tuple(f[i] for i in (0, 1, 3, 8, 9, 10, 11))
+            for f in (l.split("\t") for l in effect_path.read_text().splitlines()[1:] if l.strip())}
+    if len(rows) != len(keys):
+        return ["%s has %d rows, %s has %d distinct coding SNPs" % (table_path.name, len(rows), effect_path.name, len(keys))]
+    return []
 REFERENCE = REPO / "data" / "merlinReference" / "hcmv_genome.fasta"
 GENOME = "merlin_reference.fasta"
 
@@ -101,7 +154,7 @@ def prepare_inputs(folder):
     return folder / GENOME, folder / (GENOME + "_annotation.gff"), folder / (GENOME + "_cds.fasta")
 
 
-def run_once(run_dir, failing=False):
+def run_once(run_dir, failing=False, dedup=True):
     run_dir = Path(run_dir).resolve()
     genome, gff, cds = prepare_inputs(run_dir / "inputs")
     work, out = run_dir / "work", run_dir / "output"
@@ -119,7 +172,7 @@ def run_once(run_dir, failing=False):
     ui.annotationFileEntry.setText(str(gff))
     ui.cdsFileEntry.setText(str(cds))
     ui.outputFolderEntry.setText(str(out))
-    for combo, value in SETTINGS.items():
+    for combo, value in settings(dedup).items():
         getattr(ui, combo).setCurrentText(value)
         assert getattr(ui, combo).currentText() == value, combo
     started = time.time()
@@ -152,13 +205,20 @@ def _bam_as_sam(path):
 RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt")   # added by the runner (#48)
 
 
+def _bai_as_idxstats(path):
+    """An index's per-contig mapped/unmapped counts, read through it (`samtools idxstats` on its BAM)."""
+    bam = str(path)[:-len(".bai")]
+    return subprocess.run([str(SAMTOOLS), "idxstats", bam], stdout=subprocess.PIPE,
+                          check=True, universal_newlines=True).stdout
+
+
 def fingerprints(out_dir, skip=()):
     """Output fingerprints: run folder, date and lofreq's temp name normalised; BAMs compared as
     header + sorted records (multi-threaded bowtie2 emits tied reads in varying order). Runner files
     and files of the samples in `skip` (the deliberately failing one) are left out."""
     out_dir = Path(out_dir).resolve()
     fp = ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], drop=DROP, replace=REPLACE,
-                               converters={".bam": _bam_as_sam}, canonical={".bam": ms.canonical_sam})
+                               converters={".bam": _bam_as_sam, ".bam.bai": _bai_as_idxstats}, canonical={".bam": ms.canonical_sam})
     return {rel: d for rel, d in fp.items()
             if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(s + "_" for s in skip))}
 
@@ -225,7 +285,10 @@ def main(argv=None):
                    help="check existing output folder(s) from an earlier run instead of running again")
     p.add_argument("--with-failing-sample", action="store_true",
                    help="put a sample trim_galore rejects first: it must fail alone, the others still match (#48)")
+    p.add_argument("--no-dedup", action="store_true",
+                   help="Deduplication = No (#82); compare with tests/expected/smoke_snpcalling_nodedup.manifest")
     args = p.parse_args(argv)
+    dedup = not args.no_dedup
     failing = args.with_failing_sample
     failed = [BROKEN] if failing else []
 
@@ -238,14 +301,10 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing, dedup) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
-    expected = {s + suffix for s in SAMPLES for suffix in
-                ("_SNPs.vcf", "_SNPs.vcf_snpEffect.txt", "_SNPs.vcf_snpFreq.txt", "_alignment_sorted.bam")}
-    expected |= {"batch_summary.txt"} | {s + suffix for s in list(SAMPLES) + failed
-                                          for suffix in ("_logFile.txt", "_tools.log")}
-    expected |= {s + "_FAILED" for s in failed}
+    expected = expected_outputs(SAMPLES, failed)
     problems = check_batch(outs[0], list(SAMPLES), failed)
     summary = outs[0] / "batch_summary.txt"
     print("batch     : %s" % (summary.read_text().strip().replace("\n", " | ") if summary.is_file() else "no summary"))
@@ -261,6 +320,15 @@ def main(argv=None):
         var_calls = passing_snvs(outs[0] / "merlinVar_SNPs.vcf")
         truth = load_truth()
         problems = check_reference_sample(ref_calls) + check_variant_sample(var_calls, truth)
+        for s in SAMPLES:
+            header = subprocess.run([str(SAMTOOLS), "view", "-H", str(outs[0] / (s + "_alignment_sorted.bam"))],
+                                    stdout=subprocess.PIPE, check=True, universal_newlines=True).stdout
+            problems += ["%s: %s" % (s, p) for p in check_bam_header(header, dedup)]
+            problems += ["%s: %s" % (s, p) for p in check_snp_table(outs[0] / (s + "_snpTable.txt"),
+                                                                    outs[0] / (s + "_SNPs.vcf_snpEffect.txt"), s)]
+            table = outs[0] / (s + "_snpTable.txt")
+            print("%-9s : deduplication %s; snpTable %s rows" % (s, "Yes" if dedup else "No",
+                  len(table.read_text().splitlines()) - 1 if table.is_file() else "no"))
         print("merlin    : %d passing SNVs" % len(ref_calls))
         print("merlinVar : %d passing SNVs; %d/%d truth SNPs recovered; %d outside the truth set"
               % (len(var_calls), len(var_calls & truth), len(truth), len(var_calls - truth)))

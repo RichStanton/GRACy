@@ -334,7 +334,6 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
-		outputFolderText = outputFolder
 		outputFolder = os.path.abspath(outputFolder)
 		os.makedirs(outputFolder, exist_ok=True)
 		workingDirectory = os.getcwd()
@@ -485,6 +484,9 @@ class Ui_Form(object):
 
 			else:
 				os.replace(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+			# lofreq call-parallel needs an index. Only picard made one (CREATE_INDEX), so with deduplication off
+			# lofreq failed ("fail to load the index") and, behind os.system, no SNPs were ever called (#82).
+			runner.run("samtools", "index", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
 			print("Calling snps with lofreq")
 			#Analyze snps with lowfreq
 			ctx.stage = "SNP calling"
@@ -510,9 +512,10 @@ class Ui_Form(object):
 
 
 
-			# Was `mv`, which failed silently when deduplication was off (the BAM was renamed above): same now.
-			if os.path.isfile(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam"):
-				shutil.move(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
+			# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be
+			# the pre-marking alignment with deduplication on, and nothing at all with it off (renamed above).
+			shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
+			shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))
 			remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
 			#os.system("rm -f inputFastUniq "+prefix1+"_val_1.fq "+prefix2+"_val_2.fq  "+sampleName+"_trimmed_dedup_* "+sampleName+"_markedDuplicates.ba* "+sampleName+"_rg_added_sorted.bam "+sampleName+"*vcf.idx*")
 			ctx.stage = "SNP annotation"
@@ -525,13 +528,10 @@ class Ui_Form(object):
 			for pattern in ("/*_snpEffect.txt", "/*_snpFreq.txt", "/*.vcf"):
 				for path in sorted(glob.glob(sampleTempFolder+pattern)):
 					shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
-			# Was `mv <temp>/* ./<outputFolder>/`. With the absolute folder the dialog gives, "./" makes that
-			# a path that doesn't exist, so mv failed silently and the rest (the SNP table among it) was
-			# deleted below: #73. Kept as it was; the migration doesn't change results.
-			leftovers = sorted(glob.glob(sampleTempFolder+"/*"))
-			if leftovers and os.path.isdir("./"+outputFolderText+"/"):
-				for path in leftovers:
-					shutil.move(path, os.path.join("./"+outputFolderText+"/", os.path.basename(path)))
+			# The SNP table, named per sample (buildTable.py names every sample's file2Plot_snpTable.txt) (#73).
+			# Was `mv <temp>/* ./<outputFolder>/`, which never matched the absolute folder, so the table was
+			# deleted with the temp folder. The other temp files are intermediates and go with it.
+			shutil.move(sampleTempFolder+"/file2Plot_snpTable.txt", os.path.join(outputFolder, sampleName+"_snpTable.txt"))
 			remove_all(sampleTempFolder)
 
 		results = []

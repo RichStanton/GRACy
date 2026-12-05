@@ -201,7 +201,9 @@ Refine_assembly=[yes/no]
 - Generates heatmap visualizations (`plotHeatmap.py`, Matplotlib)
 
 **Inputs:** Filtered FASTQ reads, assembled FASTA  
-**Outputs:** Filtered VCF, SNP table (TSV), heatmap PNG
+**Outputs:** Filtered VCF, SNP table (TSV), heatmap PNG. Per sample in the GUI module: VCF,
+`_snpEffect.txt`, `_snpFreq.txt`, `<sample>_snpTable.txt` (#73) and `<sample>_alignment_sorted.bam` + `.bai`,
+the BAM lofreq called from (duplicate-marked when deduplication is on, #82).
 
 ---
 

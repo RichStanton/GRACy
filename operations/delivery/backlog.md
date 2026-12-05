@@ -63,7 +63,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#44](https://github.com/RichStanton/GRACy/issues/44) | Migrate assembly stage 5 (refine assembly) — `ready-for-agent` | #12 | ✅ closed (PR #57) |
 | [#45](https://github.com/RichStanton/GRACy/issues/45) | Migrate assembly stage 6 (final consensus) — `ready-for-agent` | #12 | ✅ closed (PR #59) |
 | [#46](https://github.com/RichStanton/GRACy/issues/46) | Migrate reads filtering — `ready-for-human` (verification approach needed; delete dead `readsQualityCheck.py`) | #69 | open |
-| [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping — `ready-for-human` (verification approach needed) | #66 | open |
+| [#47](https://github.com/RichStanton/GRACy/issues/47) | Migrate genotyping (verified by the #66 golden; `--with-failing-sample` failover run) — `ready-for-agent` | #66 | ✅ closed (PR #78) |
 | [#48](https://github.com/RichStanton/GRACy/issues/48) | Migrate SNP calling — `ready-for-human` (verification approach needed) | #68 | open |
 | [#49](https://github.com/RichStanton/GRACy/issues/49) | Migrate annotation — `ready-for-human` (verification approach needed) | #67 | open |
 | [#50](https://github.com/RichStanton/GRACy/issues/50) | Migrate ENA submission — `ready-for-human` (verification must not submit real data) | #70 | open |

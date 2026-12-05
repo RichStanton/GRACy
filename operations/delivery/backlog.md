@@ -24,7 +24,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#30](https://github.com/RichStanton/GRACy/issues/30) | BUG-7: SPAdes 3.12 segfaults on WSL2 (spades-core/-hammer) — assembly can't run (`ready-for-human`) | — | ✅ closed (PR #35) |
 | [#33](https://github.com/RichStanton/GRACy/issues/33) | BUG-8: `varscan` silently no-ops without system `java` on PATH — SNP calling/consensus (`ready-for-human`) | — | ✅ closed (PR #36) |
 | [#37](https://github.com/RichStanton/GRACy/issues/37) | BUG-9: `mergeQualFilteredMates.py` writes reads in random set order → assembly not reproducible | — | ✅ closed (PR #38) |
-| [#52](https://github.com/RichStanton/GRACy/issues/52) | BUG-10: prinseq exits 0 on bad input; truncated FASTQ silently loses reads | — | open |
+| [#52](https://github.com/RichStanton/GRACy/issues/52) | BUG-10: prinseq exits 0 on bad input; truncated FASTQ silently loses reads (fixed: runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum; line-break cuts → #86) | — | ✅ closed (PR #87) |
 | [#54](https://github.com/RichStanton/GRACy/issues/54) | Harden: `tabix -f` so a stale index can't make consensus skip variants (edge case; no observed impact) | — | ✅ closed (PR #55) |
 
 ## Improvement plan — mechanical (`ready-for-agent`)

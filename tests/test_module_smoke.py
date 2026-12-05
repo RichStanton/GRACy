@@ -1,0 +1,127 @@
+"""Fast tests for the shared module smoke-test driver (tests/harness/module_smoke.py), #67.
+
+The heavy part (driving a real Qt module with the bioinformatics toolchain) is run by hand; these
+tests cover the pure parts every module's smoke test relies on: normalising outputs, fingerprinting
+a whole output folder, recording/reading a golden manifest and comparing against it.
+"""
+
+import os
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+DRIVER = REPO / "tests" / "harness" / "module_smoke.py"
+
+
+def load():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("module_smoke", str(DRIVER))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class Normalise(unittest.TestCase):
+
+    def setUp(self):
+        self.m = load()
+
+    def test_replaces_run_folder_paths_with_a_placeholder(self):
+        text = "/tmp/run_abc/merlin.fasta\tGRACy\tmRNA\t1\t99\n"
+        self.assertEqual(self.m.normalise(text, run_dirs=["/tmp/run_abc"]),
+                         "<RUN>/merlin.fasta\tGRACy\tmRNA\t1\t99\n")
+
+    def test_drops_lines_matching_volatile_patterns(self):
+        text = "Genotyping started at 14:02\nresult\t42\n"
+        self.assertEqual(self.m.normalise(text, drop=[r"started at \d\d:\d\d"]), "result\t42\n")
+
+
+class Fingerprints(unittest.TestCase):
+
+    def setUp(self):
+        self.m = load()
+        self.root = Path(tempfile.mkdtemp(prefix="msmoke_"))
+        self.addCleanup(shutil.rmtree, str(self.root))
+        (self.root / "sub").mkdir()
+        (self.root / "a.gff").write_text("/tmp/run_x/g.fasta\tCDS\n")
+        (self.root / "sub" / "b.txt").write_text("b\n")
+
+    def test_fingerprints_every_file_by_relative_path_after_normalising(self):
+        fp1 = self.m.fingerprint_folder(self.root, run_dirs=["/tmp/run_x"])
+        self.assertEqual(sorted(fp1), ["a.gff", "sub/b.txt"])
+        (self.root / "a.gff").write_text("/tmp/run_y/g.fasta\tCDS\n")     # another run folder
+        fp2 = self.m.fingerprint_folder(self.root, run_dirs=["/tmp/run_y"])
+        self.assertEqual(fp1, fp2, "only the run folder changed, so the fingerprints must match")
+
+    def test_manifest_round_trip_and_comparison(self):
+        fp = self.m.fingerprint_folder(self.root)
+        manifest = self.root.parent / (self.root.name + ".manifest")
+        self.addCleanup(lambda: manifest.exists() and manifest.unlink())
+        self.m.write_manifest(manifest, fp)
+        self.assertEqual(self.m.read_manifest(manifest), fp)
+        self.assertEqual(self.m.compare(fp, fp), [])
+        changed = dict(fp, **{"a.gff": "0" * 64})
+        missing = {k: v for k, v in fp.items() if k != "sub/b.txt"}
+        extra = dict(fp, **{"new.txt": "1" * 64})
+        problems = " ".join(self.m.compare(fp, changed) + self.m.compare(fp, missing) + self.m.compare(fp, extra))
+        self.assertIn("a.gff: differs", problems)
+        self.assertIn("sub/b.txt: missing", problems)
+        self.assertIn("new.txt: unexpected", problems)
+
+
+class Canonical(unittest.TestCase):
+    """Some modules write the same content in an order that depends on the filesystem (annotation
+    iterates os.listdir()); canonical forms compare content regardless of record order."""
+
+    def setUp(self):
+        self.m = load()
+
+    def test_gff_lines_sorted(self):
+        a = "g\tGRACy\tgene\t5\t9\n##comment\ng\tGRACy\tgene\t1\t4\n"
+        b = "g\tGRACy\tgene\t1\t4\ng\tGRACy\tgene\t5\t9\n##comment\n"
+        self.assertEqual(self.m.canonical_lines(a), self.m.canonical_lines(b))
+
+    def test_fasta_records_sorted_by_header_with_sequences_intact(self):
+        a = ">UL72\nMAAA\nCC\n>US24\nMKK\n"
+        b = ">US24\nMKK\n>UL72\nMAAA\nCC\n"
+        self.assertEqual(self.m.canonical_fasta(a), self.m.canonical_fasta(b))
+        self.assertNotEqual(self.m.canonical_fasta(a), self.m.canonical_fasta(">UL72\nMAAA\nCG\n>US24\nMKK\n"))
+
+    def test_paragraphs_sorted(self):
+        a = "A valid ORF for UL72!\n\nUL73\nrefined\n\n"
+        b = "UL73\nrefined\n\nA valid ORF for UL72!\n\n"
+        self.assertEqual(self.m.canonical_paragraphs(a), self.m.canonical_paragraphs(b))
+
+    def test_fingerprint_folder_applies_a_canonical_form_per_suffix(self):
+        root = Path(tempfile.mkdtemp(prefix="msmoke_canon_"))
+        self.addCleanup(shutil.rmtree, str(root))
+        (root / "x.fasta").write_text(">b\nT\n>a\nA\n")
+        fp1 = self.m.fingerprint_folder(root, canonical={".fasta": self.m.canonical_fasta})
+        (root / "x.fasta").write_text(">a\nA\n>b\nT\n")
+        fp2 = self.m.fingerprint_folder(root, canonical={".fasta": self.m.canonical_fasta})
+        self.assertEqual(fp1, fp2)
+
+
+class Widget(unittest.TestCase):
+
+    def test_widget_survives_garbage_collection(self):
+        # The window must stay referenced: if Python collects it, Qt deletes its child widgets
+        # ("wrapped C/C++ object ... has been deleted") and the module can't be driven.
+        try:
+            import PyQt5  # noqa: F401
+        except ImportError:
+            self.skipTest("PyQt5 not available (run with src/conda/bin/python)")
+        import gc
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        m = load()
+        mod = m.load_module("annotation/annotationQt.py")
+        app, ui, shown = m.make_widget(mod)
+        gc.collect()
+        ui.selectedFilesArea.setPlainText("x.fasta")       # raises RuntimeError if deleted
+        self.assertEqual(ui.selectedFilesArea.toPlainText(), "x.fasta")
+
+
+if __name__ == "__main__":
+    unittest.main()

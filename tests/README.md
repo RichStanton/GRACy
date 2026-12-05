@@ -59,6 +59,20 @@ inside their first record. It checks that the bad sample is marked `FAILED` at s
 genome, that the good sample still matches the golden, and that `batch_summary.txt` reports
 1 of 2. Run it with `--golden` whenever per-sample failover or the command runner changes.
 
+**Module smoke tests** (#66–#70) guard the other modules before their migration to the command runner
+(#46–#50). They share `tests/harness/module_smoke.py`: drive the real Qt module headless, fingerprint
+**every** output file (optionally in a canonical, order-independent form) and compare with a golden
+manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.py`.
+
+- **Annotation** (#67): `bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest`.
+  It annotates the Merlin reference and the merlinVar golden genome (`tests/fixtures/annotation/`),
+  ~11 min per genome. It checks plausibility (canonical genes such as UL55/UL83/UL123 annotated,
+  150–200 genes, every internal stop explained in the warnings file) and the golden. Outputs are
+  compared in canonical form (GFF lines and FASTA records sorted), because the module writes genes in
+  `os.listdir()` order, which depends on the filesystem. `--twice` checks determinism; `--record`
+  writes a new manifest (only when the checks pass). It also produced the Merlin GFF + CDS fixture
+  in `tests/fixtures/snpcalling/` that the SNP-calling smoke test (#68) uses as input.
+
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
 (`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the old Python 2 env

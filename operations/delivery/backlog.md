@@ -45,7 +45,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment module `align(reads, ref) → bam` | #12 | open |
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing | #14 | open |
-| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → no shell; **rescoped 2026-12-05** to the launcher's six module starts (install paths with spaces broke every button; fixed: `launcher.py`, Popen argument list, reaping, error dialog) — `ready-for-agent` | #12 | open (PR pending) |
+| [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → no shell; **rescoped 2026-12-05** to the launcher's six module starts (install paths with spaces broke every button; fixed: `launcher.py`, Popen argument list, reaping, error dialog) — `ready-for-agent` | #12 | ✅ closed (PR #95) |
 | [#17](https://github.com/RichStanton/GRACy/issues/17) | Replace the Python 2 env with `condaLegacy` (Py 3.6); **now `ready-for-agent`**, design in [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md) | — | ✅ closed (PRs #62, #64) |
 | [#61](https://github.com/RichStanton/GRACy/issues/61) | Move all envs to a supported Python and current tool versions (step 2) — `ready-for-human` | #17 | open |
 | [#63](https://github.com/RichStanton/GRACy/issues/63) | SNP calling: lofreq call-parallel's quality threshold depends on thread count (undercounts tests) — `ready-for-human` | — | open |
@@ -57,6 +57,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#86](https://github.com/RichStanton/GRACy/issues/86) | Check input FASTQ structure before processing (catches files cut off at a line break, which #52 can't) — `ready-for-human` (scope, cost, gzip) | #52 | open |
 | [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line (fixed in #50's PR) — `ready-for-agent` | — | ✅ closed (PR #93) |
 | [#91](https://github.com/RichStanton/GRACy/issues/91) | ENA submission: `accessionNumbersTable.txt` gives every existing sample the last reads-table row's accession (found by #70; fixed: set only from the sample's own row; golden re-recorded, one file) — `ready-for-agent` | — | ✅ closed (PR #94) |
+| [#96](https://github.com/RichStanton/GRACy/issues/96) | `install.sh`: `GRACy.py`'s shebang breaks when the install path contains a space (found by #16; check first whether Miniconda allows such paths) — `ready-for-human` | — | open |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 

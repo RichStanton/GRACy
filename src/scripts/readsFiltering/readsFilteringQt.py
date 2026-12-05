@@ -26,6 +26,14 @@ import matplotlib.pyplot as plt
 HCMV_GENOME_SIZE = 235646.0
 
 
+def filtered_reads_label(hostRemoval, trimming):
+	"""What the reads are after the filtering steps that ran, for the summary rows of their Merlin
+	alignment (#76): e.g. "reads after host reads removal and adaptor trimming"; None if neither ran
+	(the filtered reads would then be the original reads)."""
+	steps = [name for name, on in (("host reads removal", hostRemoval), ("adaptor trimming", trimming)) if on]
+	return "reads after " + " and ".join(steps) if steps else None
+
+
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
 # tools are invoked by absolute path, but wrappers such as varscan shell out to a
 # bare `java` internally. See src/scripts/utils/toolpath.py.
@@ -435,6 +443,15 @@ class Ui_Form(object):
 			statisticsToReport.append("Number of bases covered by original reads")
 			statisticsToReport.append("Percentage of bases covered by original reads")
 
+			# The original reads are aligned before any filtering; the filtered reads get their own rows (#76).
+			filteredReads = filtered_reads_label(self.humanReadsRemovalCheckbox.isChecked(), self.adaptersTrimmingCheckbox.isChecked())
+			if filteredReads is not None:
+				numTasks += 5
+				statisticsToReport.append("Merlin coverage for "+filteredReads)
+				statisticsToReport.append("Number of "+filteredReads+" mapping to Merlin")
+				statisticsToReport.append("Percentage of "+filteredReads+" mapping to Merlin")
+				statisticsToReport.append("Number of bases covered by "+filteredReads)
+				statisticsToReport.append("Percentage of bases covered by "+filteredReads)
 
 			if self.readsDeduplicationCheckbox.isChecked() == True:
 				numTasks += 5
@@ -465,6 +482,39 @@ class Ui_Form(object):
 				toolsLog = os.path.join(outputFolder, prefix+"_tools.log")
 				open(toolsLog, "w").close()
 				runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+
+				def merlinStatistics(reads1, reads2, plotName, readsNumber, description):
+					"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:
+					mean depth, reads mapping, % of readsNumber (the pair's own read count, #76), bases
+					covered, % of Merlin."""
+					self.logTextArea.append( "Performing alignment for "+description)
+					self.logTextArea.repaint()
+					runner.run("bowtie2", "-1", reads1, "-2", reads2, "-x", installationDirectory+"data/merlinReference/hcmv", "-p", self.numThreadsCombo.currentText(), "-S", "alignment_140875.sam")
+					self.logTextArea.append( "Done!")
+					self.logTextArea.append( "Convert sam to bam....")
+					self.logTextArea.repaint()
+					runner.run("samtools", "view", "-bS", "-h", "alignment_140875.sam", stdout="alignment_140875.bam")
+					self.logTextArea.append( "Done!")
+					self.logTextArea.append( "Sorting bam....")
+					self.logTextArea.repaint()
+					runner.run("samtools", "sort", "-o", "alignment_140875_sorted.bam", "alignment_140875.bam")
+					self.logTextArea.append( "Done!")
+					self.logTextArea.append( "Calculating coverage for "+description)
+					self.logTextArea.repaint()
+					# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l`
+					# (breadth) on the same output, now one depth file read in Python (#46).
+					runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
+					runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
+					self.plotCoveragePlot("coverage_140875.txt", plotName)
+					avCov = average_depth("depth_140875.txt")
+					self.logTextArea.append( "Done!")
+					self.logTextArea.repaint()
+					print("Average coverage for "+description, avCov)
+					# Was `samtools view -F 4 | wc -l`: -c counts the same records.
+					readsMapping = float(int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam")))
+					breadthValue = float(count_lines("depth_140875.txt"))
+					return [avCov, str(readsMapping), format_percent(readsMapping, readsNumber),
+					        str(breadthValue), format_percent(breadthValue, HCMV_GENOME_SIZE)]
 				ctx.stage = "copy reads"
 				self.refreshTextArea(self.getPrefix( (dataset[0].split("/"))[-1]))
 				for item in self.onlyfiles:
@@ -499,6 +549,12 @@ class Ui_Form(object):
 				self.logTextArea.repaint()
 				
 
+
+				# The original reads' Merlin statistics come from the reads as given, before host removal and
+				# trimming replace tempReads_140875_* (#76); they are reported after the filtering rows.
+				if self.merlinReferenceAlignmentCheckbox.isChecked() == True:
+					ctx.stage = "Merlin alignment (original reads)"
+					originalMerlinStatistics = merlinStatistics("tempReads_140875_1.fastq", "tempReads_140875_2.fastq", prefix, originalReadsNumber, "original reads")
 
 				suffixCode = ""
 				if self.humanReadsRemovalCheckbox.isChecked() == True:
@@ -625,6 +681,8 @@ class Ui_Form(object):
 
 
 
+				filteredReadsNumber = numberOfReads   # after host removal and trimming, whichever ran (#76)
+
 				if self.readsDeduplicationCheckbox.isChecked() == True:
 
 					
@@ -657,6 +715,7 @@ class Ui_Form(object):
 					
 
 					numberOfReads = lineCount/2
+					dedupReadsNumber = numberOfReads
 					datasetStatistics[dataset].append(str(numberOfReads))
 					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
 					
@@ -667,188 +726,14 @@ class Ui_Form(object):
 
 
 				if self.merlinReferenceAlignmentCheckbox.isChecked() == True:
-					
-					self.logTextArea.append( "Performing alignment for original dataset")
-					self.logTextArea.repaint()
-					
-					
-					
-					ctx.stage = "Merlin alignment"
-					runner.run("bowtie2", "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-x", installationDirectory+"data/merlinReference/hcmv", "-p", self.numThreadsCombo.currentText(), "-S", "alignment_140875.sam")
-					
-
-					
-					self.logTextArea.append( "Done!")
-					self.logTextArea.repaint()
-					
-					
-					
-
-
-					
-					self.logTextArea.append( "Convert sam to bam....")
-					self.logTextArea.repaint()
-					
-					
-					
-					runner.run("samtools", "view", "-bS", "-h", "alignment_140875.sam", stdout="alignment_140875.bam")
-					
-
-					self.logTextArea.append( "Done!")
-					
-					
-					
-
-
-					
-					self.logTextArea.append( "Sorting bam....")
-					self.logTextArea.repaint()
-					
-					
-					
-					runner.run("samtools", "sort", "-o", "alignment_140875_sorted.bam", "alignment_140875.bam")
-					
-					
-					
-					
-					self.logTextArea.append( "Done!")
-					
-					
-					
-
-
-					
-					self.logTextArea.append( "Calculating coverage for original dataset ")
-					self.logTextArea.repaint()
-					
-					
-					
-					# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l` (breadth,
-					# below) on the same output, now one depth file read in Python (#46).
-					runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
-					runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
-					self.plotCoveragePlot("coverage_140875.txt",self.getPrefix(codes[  (dataset[0].split("/"))[-1] ] ))
-					
-					
-					
-					
-					self.logTextArea.append( "Done!")
-					
-					
-					
-
-
-					avCov = average_depth("depth_140875.txt")
-					print("Average coverage",avCov)
-
-					datasetStatistics[dataset].append(avCov)
-
-					# Was `samtools view -F 4 | wc -l`: -c counts the same records.
-					readsMappingCount = int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam"))
-					
-					
-					
-					readsMapping = float(readsMappingCount)
-
-					datasetStatistics[dataset].append(str(readsMapping))
-					datasetStatistics[dataset].append(format_percent(readsMapping, originalReadsNumber))
-
-					breadthValue = float(count_lines("depth_140875.txt"))
-
-					datasetStatistics[dataset].append(str(breadthValue))
-					datasetStatistics[dataset].append(format_percent(breadthValue, HCMV_GENOME_SIZE))
-
-
-
+					datasetStatistics[dataset].extend(originalMerlinStatistics)
+					if filteredReads is not None:
+						ctx.stage = "Merlin alignment (filtered reads)"
+						datasetStatistics[dataset].extend(merlinStatistics("tempReads_140875_1.fastq", "tempReads_140875_2.fastq", prefix+suffixCode, filteredReadsNumber, filteredReads))
 					if self.readsDeduplicationCheckbox.isChecked() == True:
-						
-						self.logTextArea.append( "Performing alignment for deduplicated dataset")
-						self.logTextArea.repaint()
-						
-						
+						# The plot is named after the reads it shows (was always "_nh_tr_dd", whatever ran).
 						ctx.stage = "Merlin alignment (deduplicated)"
-						runner.run("bowtie2", "-1", dedupFileName1, "-2", dedupFileName2, "-x", installationDirectory+"data/merlinReference/hcmv", "-p", self.numThreadsCombo.currentText(), "-S", "alignment_140875.sam")
-						
-						
-						
-						
-						self.logTextArea.append( "Done!")
-						
-						
-						
-
-						
-						self.logTextArea.append( "Converting sam to bam....")
-						self.logTextArea.repaint()
-						
-						
-						
-						runner.run("samtools", "view", "-bS", "-h", "alignment_140875.sam", stdout="alignment_140875.bam")
-						
-						
-						
-						
-						self.logTextArea.append( "Done!")
-						
-						
-						
-
-						
-						self.logTextArea.append( "Sorting bam file....")
-						self.logTextArea.repaint()
-						
-						
-						
-						runner.run("samtools", "sort", "-o", "alignment_140875_sorted.bam", "alignment_140875.bam")
-						
-						
-						
-						
-						self.logTextArea.append( "Done!")
-						
-						
-						
-
-						
-						self.logTextArea.append( "Calculating coverage for deduplicated dataset ")
-						self.logTextArea.repaint()
-						
-						
-						
-						# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l` (breadth,
-						# below) on the same output, now one depth file read in Python (#46).
-						runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
-						runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
-						self.plotCoveragePlot("coverage_140875.txt",self.getPrefix(codes[(dataset[0].split("/"))[-1]])+"_nh_tr_dd")
-						
-						
-						
-						avCov = average_depth("depth_140875.txt")
-						
-						self.logTextArea.append( "Done!")
-						self.logTextArea.repaint()
-						
-						
-						
-
-						print("Average coverage for deduplicated ",avCov)
-
-						datasetStatistics[dataset].append(avCov)
-
-						# Was `samtools view -F 4 | wc -l`: -c counts the same records.
-						readsMappingCount = int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam"))
-						
-						
-						
-						readsMapping = float(readsMappingCount)
-
-						datasetStatistics[dataset].append(str(readsMapping))
-						datasetStatistics[dataset].append(format_percent(readsMapping, originalReadsNumber))
-
-						breadthValue = float(count_lines("depth_140875.txt"))
-
-						datasetStatistics[dataset].append(str(breadthValue))
-						datasetStatistics[dataset].append(format_percent(breadthValue, HCMV_GENOME_SIZE))
+						datasetStatistics[dataset].extend(merlinStatistics(dedupFileName1, dedupFileName2, prefix+suffixCode+"_dd", dedupReadsNumber, "deduplicated reads"))
 
 
 				ctx.stage = "outputs"

@@ -8,7 +8,8 @@ to a single named constant, `HCMV_GENOME_SIZE`, referenced in both coverage calc
   numbers are unchanged for the HCMV reference. Requires the bundled interpreter
   (imports PyQt5/matplotlib); skipped otherwise.
 - SourceGuardTest — the literal appears once (the definition) and both divisions use the
-  constant (since #75 the division is format_percent(breadthValue, HCMV_GENOME_SIZE)). No deps.
+  constant (since #75 the division is format_percent(breadthValue, HCMV_GENOME_SIZE); since #76
+  one helper computes it for every Merlin alignment). No deps.
 """
 import importlib.util
 import os
@@ -58,7 +59,7 @@ class SourceGuardTest(unittest.TestCase):
     def test_both_coverage_sites_use_the_constant(self):
         self.assertIn("HCMV_GENOME_SIZE = 235646.0", self.src)
         self.assertEqual(
-            len(re.findall(r"breadthValue\s*/\s*HCMV_GENOME_SIZE|format_percent\(\s*breadthValue\s*,\s*HCMV_GENOME_SIZE\s*\)", self.src)), 2,
+            len(re.findall(r"breadthValue\s*/\s*HCMV_GENOME_SIZE|format_percent\(\s*breadthValue\s*,\s*HCMV_GENOME_SIZE\s*\)", self.src)), 1,
             "both coverage calculations should divide by HCMV_GENOME_SIZE",
         )
 

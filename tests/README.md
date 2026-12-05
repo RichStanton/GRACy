@@ -97,17 +97,23 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   at 4. The host is a bowtie2 index of Merlin 100,001–110,000 and the recoding table is generated at
   run time. Sanity: read counts never increase, host removal takes 2–8% of reads (actual ~4.4%),
   renaming applied, ≥ 95% of Merlin covered (computed from the base count, not the module's "Percentage of
-  bases covered" row, which was a fraction until #75) and ≥ 90% mapping. Normalised (each observed between two
+  bases covered" row, which was a fraction until #75) and ≥ 90% mapping. Since #76 the "original reads"
+  rows describe the raw reads (aligned before host removal), so they must map ≥ 90% of the host-removed
+  reads more than the filtered reads do; the filtered-reads rows must exist; and every percentage must be
+  its own count over its own denominator. Normalised (each observed between two
   runs): FASTQs compared as sorted records (host removal's multi-threaded bowtie2 reorders reads),
   plot creation dates (eps/pdf/svg) and matplotlib's random SVG IDs. PDFs are decoded losslessly so a
   changed stream byte can't hide. Since the command-runner migration (#46), `<sample>_logFile.txt`,
   `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
   them; the summary is checked instead). `--with-failing-sample` puts `broken` (1,000 merlin pairs,
-  one quality line cut short) first: bowtie2 rejects it, so it must fail alone in stage "host
-  removal" with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
+  one quality line cut short) first: bowtie2 rejects it, so it must fail alone at its first bowtie2 run, stage
+  "Merlin alignment (original reads)" (host removal before #76), with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
   3, and sampleA/sampleB must still match the golden. The golden was re-recorded for #75 (summary
   percentages rounded to 2 decimals, breadth as 0–100): only `summaryTable.txt` changed, and its 14
-  percentages were checked against the counts.
+  percentages were checked against the counts. It was re-recorded again for #76: the original-reads
+  rows and plots now describe the raw reads, and filtered-reads rows and `_nh_tr_covPlot` plots were
+  added. The filtered rows equal the old "original" values exactly, and the reads and deduplicated plots
+  are unchanged.
 
 - **Genotyping** (#66): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
   (~5 min). **Memory-heavy: run it alone.** Each `jellyfish count -m 17 -s 6G` peaks at ~9.3 GB

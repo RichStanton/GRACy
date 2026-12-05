@@ -12,12 +12,16 @@ Threads pinned at 4.
 
 Sanity (thresholds fixed before the first real run was examined): read counts never increase from
 step to step; host removal removes 2-8% of reads; renaming applied; original reads cover >= 95% of
-Merlin with >= 90% mapping.
+Merlin with >= 90% mapping. #76: the "original reads" rows describe the raw reads (aligned before host
+removal), so the original reads mapping to Merlin exceed the filtered reads mapping by >= 90% of the
+reads removed as host (the host is a Merlin window); the filtered-reads rows exist; and every
+percentage is its own count over its own denominator (rounded to 2 decimals, #75).
 
 Since the command-runner migration (#46) the module also writes <sample>_logFile.txt,
 <sample>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the batch
 summary is checked instead. --with-failing-sample puts a sample bowtie2 rejects first (`broken`:
-1,000 merlin pairs with one quality line cut short): it must fail alone in stage "host removal"
+1,000 merlin pairs with one quality line cut short): it must fail alone in stage "Merlin alignment
+(original reads)", its first bowtie2 run (host removal before #76)
 (broken_FAILED, no reads, plots or summaryTable column), the summary must say 2 of 3, and sampleA
 and sampleB must still match the golden.
 """
@@ -35,6 +39,22 @@ MIN_BREADTH_PCT, MIN_MAPPING_PCT = 95.0, 90.0
 MERLIN_LENGTH = 235646            # data/merlinReference/hcmv_genome.fasta
 COUNT_ROWS = ("Original reads", "Number Reads after host reads removal",
               "Number Reads after adaptor trimming", "Number Reads after deduplication")
+FILTERED = "reads after host reads removal and adaptor trimming"   # all steps are on (#76)
+ORIGINAL_MAPPED = "Number Original reads mapping to Merlin"
+FILTERED_MAPPED = "Number of %s mapping to Merlin" % FILTERED
+# percentage row -> (count row, denominator row, or Merlin's length when None)
+PERCENT_OF = {
+    "Percentage Reads after host reads removal": ("Number Reads after host reads removal", "Original reads"),
+    "Percentage Reads after adaptor trimming": ("Number Reads after adaptor trimming", "Original reads"),
+    "Percentage Reads after deduplication": ("Number Reads after deduplication", "Original reads"),
+    "Percentage Original reads mapping to Merlin": (ORIGINAL_MAPPED, "Original reads"),
+    "Percentage of bases covered by original reads": ("Number of bases covered by original reads", None),
+    "Percentage of %s mapping to Merlin" % FILTERED: (FILTERED_MAPPED, "Number Reads after adaptor trimming"),
+    "Percentage of bases covered by %s" % FILTERED: ("Number of bases covered by %s" % FILTERED, None),
+    "Percentage of deduplicated reads mapping to Merlin": ("Number of deduplicated reads mapping to Merlin",
+                                                           "Number Reads after deduplication"),
+    "Percentage of bases covered by deduplicated reads": ("Number of bases covered by deduplicated reads", None),
+}
 
 
 # --- Pure parts ---------------------------------------------------------------------------------
@@ -79,6 +99,20 @@ def check_summary(path, expected_samples):
         mapping = t.get("Percentage Original reads mapping to Merlin")
         if not isinstance(mapping, float) or mapping < MIN_MAPPING_PCT:
             problems.append("%s: %s%% of original reads mapping to Merlin (expected >= %.0f%%)" % (s, mapping, MIN_MAPPING_PCT))
+        missing = [r for r in [FILTERED_MAPPED] + list(PERCENT_OF) + [c for c, _ in PERCENT_OF.values()]
+                   if not isinstance(t.get(r), float)]
+        if missing:
+            problems.append("%s: rows missing: %s" % (s, sorted(set(missing))))
+            continue
+        removed_reads = t["Original reads"] - t["Number Reads after host reads removal"]
+        if t[ORIGINAL_MAPPED] - t[FILTERED_MAPPED] < 0.9 * removed_reads:
+            problems.append("%s: the original reads mapping to Merlin (%d) don't include the %d reads removed as "
+                            "host (filtered: %d), so they aren't the original reads"
+                            % (s, t[ORIGINAL_MAPPED], removed_reads, t[FILTERED_MAPPED]))
+        for row, (count, whole) in sorted(PERCENT_OF.items()):
+            want = 100.0 * t[count] / (t[whole] if whole else MERLIN_LENGTH)
+            if abs(t[row] - want) > 0.0051:
+                problems.append("%s: %s = %s, but %s / %s = %.2f" % (s, row, t[row], count, whole or MERLIN_LENGTH, want))
     return problems
 
 
@@ -112,13 +146,13 @@ def write_recoding_table(folder, failing=False):
 # --- Per-sample failover (#46) -----------------------------------------------------------------
 BROKEN = "broken"
 BROKEN_READS, BROKEN_RECORD = 1000, 500     # pairs taken from merlin; record whose quality is cut
-FAILED_STAGE, FAILED_TOOL = "host removal", "bowtie2"
+FAILED_STAGE, FAILED_TOOL = "Merlin alignment (original reads)", "bowtie2"   # #76: first bowtie2 run; was host removal
 
 
 def write_broken_sample(folder):
     """broken_{1,2}.fastq: the first 1,000 merlin pairs with one quality line 10 characters short of
     its read. bowtie2 aborts on it ("more read characters than quality values"), so the sample
-    fails at host removal."""
+    fails at its first bowtie2 run: the original reads' Merlin alignment (#76; was host removal)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     pair = []
@@ -238,7 +272,7 @@ def _module_fingerprints(out_dir):
 EXPECTED_OUTPUTS = {"summaryTable.txt"} | {
     "%s%s" % (s, suffix) for _, s in RENAMES for suffix in
     ["_nh_tr_1.fastq", "_nh_tr_2.fastq", "_nh_tr_dd_1.fastq", "_nh_tr_dd_2.fastq"] +
-    ["%s_covPlot.%s" % (part, ext) for part in ("", "_nh_tr_dd") for ext in ("png", "pdf", "eps", "svg")]}
+    ["%s_covPlot.%s" % (part, ext) for part in ("", "_nh_tr", "_nh_tr_dd") for ext in ("png", "pdf", "eps", "svg")]}
 
 
 def main(argv=None):

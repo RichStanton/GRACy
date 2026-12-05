@@ -7,7 +7,8 @@ and a small value garbled through scientific notation (3/235646 -> 1.273e-05 -> 
 - FormatPercent: percent.format_percent(part, whole), two decimals, rounded half up exactly
   (computed on the counts, so 19999/20000 = 99.995 really rounds up). No deps.
 - SourceGuard: readsFilteringQt.py has no [:4] cuts left and every Percentage row goes through
-  format_percent, the breadth rows against HCMV_GENOME_SIZE. No deps.
+  format_percent, the breadth rows against HCMV_GENOME_SIZE. Since #76 the three Merlin alignments
+  share one helper, whose mapping percentage divides by the aligned reads' own count. No deps.
 """
 
 import os
@@ -59,8 +60,8 @@ class SourceGuard(unittest.TestCase):
         calls = re.findall(r"format_percent\(([^)]*)\)", self.src)
         self.assertEqual(sorted(c.replace(" ", "") for c in calls), sorted(
             ["numberOfReads,originalReadsNumber"] * 3
-            + ["readsMapping,originalReadsNumber"] * 2
-            + ["breadthValue,HCMV_GENOME_SIZE"] * 2))
+            + ["readsMapping,readsNumber"]
+            + ["breadthValue,HCMV_GENOME_SIZE"]))
 
 
 if __name__ == "__main__":

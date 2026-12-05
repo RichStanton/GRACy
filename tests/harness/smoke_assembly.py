@@ -178,14 +178,15 @@ def render_conf(run_dir, variant_reads=False):
 # --- Failing-sample mode (#12, ADR-0004): prove per-sample failover end to end -----------
 FAILING_PROJECT = "badsample"
 TRUNCATE_AT_BYTES = 120      # inside the first FASTQ record of testDataset's merlin reads
+FAILING_STAGE = "input check"   # #86: caught before any tool reads the reads
+FAILING_ERROR = "error: FastqError: bad_1.fastq: record 1 is incomplete (file ends before its quality line)"
 
 
 def render_failing_conf(run_dir):
     """A conf for a sample whose reads are cut off inside their first record.
 
-    prinseq exits 0 even on bad input. Since #52 the runner reads its "ERROR:" line, so prinseq
-    itself fails, inside the stage-1 helper runQualityFiltering.py (before, it "succeeded" with no
-    output and the next helper, mergeQualFilteredMates.py, was the one to fail).
+    Since #86 the input check catches them before any tool reads them: the sample fails in stage
+    "input check". (Before, prinseq failed on them in stage 1, through its "ERROR:" line, #52.)
     """
     reads_dir = run_dir / "failing_reads"
     reads_dir.mkdir(parents=True, exist_ok=True)
@@ -211,10 +212,10 @@ def check_failover(run_dir):
     marker = run_dir / FAILING_PROJECT / "FAILED"
     if not marker.is_file():
         problems.append("no FAILED marker at %s" % marker)
-    elif "stage: 1 (clean reads)" not in marker.read_text():
-        problems.append("FAILED marker doesn't name stage 1 (clean reads):\n%s" % marker.read_text())
-    elif not re.search(r"prinseq-lite\.pl failed \(exit 0, but it reported an error: ERROR:", marker.read_text()):
-        problems.append("FAILED marker doesn't show prinseq's own error (#52):\n%s" % marker.read_text())
+    elif "stage: %s\n" % FAILING_STAGE not in marker.read_text():
+        problems.append("FAILED marker doesn't name stage %s (#86):\n%s" % (FAILING_STAGE, marker.read_text()))
+    elif FAILING_ERROR not in marker.read_text():
+        problems.append("FAILED marker doesn't show the input check's message (#86):\n%s" % marker.read_text())
     if (run_dir / (FAILING_PROJECT + "_genome.fasta")).exists():
         problems.append("the failed sample has a final genome file")
     summary = run_dir / "batch_summary.txt"
@@ -535,8 +536,8 @@ def main(argv=None):
             for p in problems:
                 print("  - %s" % p, file=sys.stderr)
             return 1
-        print("\nfailover  : ok (%s marked FAILED at stage 1, no genome; batch summary 1 of 2)"
-              % FAILING_PROJECT)
+        print("\nfailover  : ok (%s marked FAILED at stage %s, no genome; batch summary 1 of 2)"
+              % (FAILING_PROJECT, FAILING_STAGE))
 
     fp = fingerprint(seq)
     print("\ngenome    : %s" % (run_dir / (PROJECT_NAME + "_genome.fasta")))

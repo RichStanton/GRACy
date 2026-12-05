@@ -12,8 +12,8 @@ also <sample>_1_tools.log and batch_summary.txt, and the runner's "HH:MM:SS OK t
 of these are fingerprinted (the golden predates them); the batch summary is checked instead.
 
 --with-failing-sample (#47) adds a third sample, `broken` (1,000 merlin pairs with one quality line
-cut short), which bowtie2 rejects: it must fail alone in stage "reference coverage" (broken_1_FAILED,
-no IDCard), the summary must say 2 of 3, and merlin + merlinVar must still match the golden.
+cut short), which the input check rejects (#86; before, bowtie2 did): it must fail alone in stage
+"input check" (broken_1_FAILED, no IDCard), the summary must say 2 of 3, and merlin + merlinVar must still match the golden.
 
 Sanity (thresholds fixed before the first real run was examined), against Merlin's genotypes in
 src/scripts/genotyping/fastaFiles/geneClassification.fasta: merlin must have Merlin's genotype as
@@ -105,13 +105,15 @@ def fingerprints(out_dir, skip_samples=()):
 BROKEN = "broken"
 BROKEN_READS = 1000          # read pairs taken from merlin
 BROKEN_RECORD = 500          # 0-based record whose quality line loses its last 10 characters
-FAILED_STAGE, FAILED_TOOL = "reference coverage", "bowtie2"
+FAILED_STAGE = "input check"   # #86: caught before any tool reads the reads
+FAILED_ERROR = ("error: FastqError: broken_1.fastq: record 501 has a quality line of length 140 "
+                "but a sequence of length 150")
 
 
 def write_broken_sample(folder):
     """broken_{1,2}.fastq: the first 1,000 merlin pairs, with one record's quality line shorter than
-    its read. fastuniq passes it through; bowtie2 aborts ("more read characters than quality
-    values"), so the sample fails in stage "reference coverage"."""
+    its read. The input check rejects it before any tool reads it, so the sample fails in stage
+    "input check" (#86; before, bowtie2 aborted on it in stage "reference coverage")."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     pair = []
@@ -127,7 +129,7 @@ def write_broken_sample(folder):
 
 
 def check_batch(out_dir, ok, failed):
-    """Problems with the batch outcome: the summary's count, a FAILED marker (stage, tool) and no
+    """Problems with the batch outcome: the summary's count, a FAILED marker (stage, the input check's message) and no
     IDCard for each failed sample, no marker for the others. [] if as expected."""
     out_dir = Path(out_dir)
     problems = []
@@ -141,8 +143,8 @@ def check_batch(out_dir, ok, failed):
         text = marker.read_text() if marker.is_file() else ""
         if not text:
             problems.append("%s: no FAILED marker" % s)
-        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
-            problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
+        elif "stage: %s\n" % FAILED_STAGE not in text or FAILED_ERROR not in text:
+            problems.append("%s: marker doesn't name stage %r and the input check's message (#86)" % (s, FAILED_STAGE))
         if (out_dir / (s + "_1_IDCard.txt")).exists():
             problems.append("%s: failed but has an IDCard in the output folder" % s)
     for s in ok:
@@ -225,7 +227,7 @@ def main(argv=None):
     p.add_argument("--outputs", type=Path, nargs="+", default=None,
                    help="check existing output folder(s) from an earlier run instead of running again")
     p.add_argument("--with-failing-sample", action="store_true",
-                   help="add a sample bowtie2 rejects: it must fail alone, and the others still match (#47)")
+                   help="add a sample the input check rejects: it must fail alone, and the others still match (#47, #86)")
     args = p.parse_args(argv)
     failing = args.with_failing_sample
     failed = [BROKEN] if failing else []

@@ -23,6 +23,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # #12 / ADR-0004: tools fail loudly; a failed sample doesn't stop the batch.
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
+# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
+from fastqcheck import check_pair
 from alignment import bowtie2_index, align_pe
 import batch
 import shutil
@@ -262,6 +264,13 @@ class Ui_Form(object):
 			logFile.write("Sample name: "+projectName)
 			logFile.write("Read1 fastq: "+read1)
 			logFile.write("Read2 fastq: "+read2+"\n\n\n")
+
+			# Both pairs the conf names, whichever stages are switched on (#86): the reads to assemble,
+			# and the reads stage 5 fills gaps with (often the same files).
+			ctx.stage = "input check"
+			check_pair(read1, read2)
+			if (read1_toFill, read2_toFill) != (read1, read2):
+				check_pair(read1_toFill, read2_toFill)
 
 			#***************************************************************
 			#**************** 1 Reads quality filtering ********************

@@ -216,7 +216,9 @@ class RunnerFilesAndFailover(unittest.TestCase):
         for s in ok:
             (self.d / (s + "_nh_tr_1.fastq")).write_text("@r\nA\n+\nI\n")
         for s in failed:
-            (self.d / (s + "_FAILED")).write_text("GRACy: this sample FAILED (now)\nstage: " + self.h.FAILED_STAGE + "\ntool: bowtie2\n")
+            (self.d / (s + "_FAILED")).write_text(
+                "GRACy: this sample FAILED (now)\nstage: input check\nerror: FastqError: broken_1.fastq: "
+                "record 501 has a quality line of length 140 but a sequence of length 150\n")
         (self.d / "batch_summary.txt").write_text("%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
 
     def test_batch_outcome(self):
@@ -226,6 +228,14 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.assertTrue(self.h.check_batch(self.d, good, []))
         (self.d / (self.h.BROKEN + "_covPlot.png")).write_bytes(b"x")
         self.assertTrue(any("output" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
+
+    def test_the_input_check_must_catch_the_broken_sample(self):
+        """#86: before, bowtie2 rejected it at the original reads' Merlin alignment."""
+        good = list(self.h.SAMPLE_NAMES)
+        self.write(good, [self.h.BROKEN])
+        (self.d / (self.h.BROKEN + "_FAILED")).write_text(
+            "GRACy: this sample FAILED (now)\nstage: Merlin alignment (original reads)\ntool: bowtie2\n")
+        self.assertTrue(any("input check" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
 
 
 if __name__ == "__main__":

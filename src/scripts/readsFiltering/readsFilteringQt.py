@@ -41,6 +41,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # Tools run through the command runner (#46, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
+# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
+from fastqcheck import check_pair
 from alignment import align_pe
 from shellfree import average_depth, count_lines   # were `| awk` and `| wc -l` stages
 from percent import format_percent   # summary percentages, rounded to 2 decimals (#75)
@@ -483,6 +485,8 @@ class Ui_Form(object):
 				toolsLog = os.path.join(outputFolder, prefix+"_tools.log")
 				open(toolsLog, "w").close()
 				runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+				ctx.stage = "input check"
+				check_pair(dataset[0], dataset[1])
 
 				def merlinStatistics(reads1, reads2, plotName, readsNumber, description):
 					"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:

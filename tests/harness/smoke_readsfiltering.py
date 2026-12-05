@@ -13,6 +13,13 @@ Threads pinned at 4.
 Sanity (thresholds fixed before the first real run was examined): read counts never increase from
 step to step; host removal removes 2-8% of reads; renaming applied; original reads cover >= 95% of
 Merlin with >= 90% mapping.
+
+Since the command-runner migration (#46) the module also writes <sample>_logFile.txt,
+<sample>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the batch
+summary is checked instead. --with-failing-sample puts a sample bowtie2 rejects first (`broken`:
+1,000 merlin pairs with one quality line cut short): it must fail alone in stage "host removal"
+(broken_FAILED, no reads, plots or summaryTable column), the summary must say 2 of 3, and sampleA
+and sampleB must still match the golden.
 """
 
 import sys
@@ -95,33 +102,89 @@ def write_host_fasta(folder):
     return path
 
 
-def write_recoding_table(folder):
+def write_recoding_table(folder, failing=False):
     path = Path(folder) / "recoding.tsv"
-    path.write_text("".join("%s_1.fastq\t%s_1.fastq\n" % pair for pair in RENAMES))
+    pairs = list(RENAMES) + ([(BROKEN, BROKEN)] if failing else [])
+    path.write_text("".join("%s_1.fastq\t%s_1.fastq\n" % pair for pair in pairs))
     return path
 
 
-def prepare_inputs(folder):
+# --- Per-sample failover (#46) -----------------------------------------------------------------
+BROKEN = "broken"
+BROKEN_READS, BROKEN_RECORD = 1000, 500     # pairs taken from merlin; record whose quality is cut
+FAILED_STAGE, FAILED_TOOL = "host removal", "bowtie2"
+
+
+def write_broken_sample(folder):
+    """broken_{1,2}.fastq: the first 1,000 merlin pairs with one quality line 10 characters short of
+    its read. bowtie2 aborts on it ("more read characters than quality values"), so the sample
+    fails at host removal."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    pair = []
+    for mate in (1, 2):
+        with open(str(READS / ("merlin_%d.fastq" % mate))) as fh:
+            lines = [next(fh).rstrip("\n") for _ in range(4 * BROKEN_READS)]
+        q = 4 * BROKEN_RECORD + 3
+        lines[q] = lines[q][:-10]
+        path = folder / ("%s_%d.fastq" % (BROKEN, mate))
+        path.write_text("\n".join(lines) + "\n")
+        pair.append(path)
+    return pair
+
+
+def check_batch(out_dir, ok, failed):
+    """Problems with the batch outcome: the summary's count, a FAILED marker naming stage and tool
+    and no outputs for each failed sample, no marker for the others. [] if as expected."""
+    out_dir = Path(out_dir)
+    problems = []
+    summary = out_dir / "batch_summary.txt"
+    want = "%d of %d samples completed." % (len(ok), len(ok) + len(failed))
+    first = summary.read_text().splitlines()[0] if summary.is_file() else "(no batch_summary.txt)"
+    if first != want:
+        problems.append("batch summary says %r, expected %r" % (first, want))
+    for s in failed:
+        marker = out_dir / (s + "_FAILED")
+        text = marker.read_text() if marker.is_file() else ""
+        if not text:
+            problems.append("%s: no FAILED marker" % s)
+        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
+            problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
+        extra = sorted(q.name for q in out_dir.glob(s + "_*")
+                       if not q.name.endswith(("_FAILED", "_logFile.txt", "_tools.log")))
+        if extra:
+            problems.append("%s: failed but has output files: %s" % (s, ", ".join(extra)))
+    for s in ok:
+        if (out_dir / (s + "_FAILED")).exists():
+            problems.append("%s: has a FAILED marker" % s)
+    return problems
+
+
+def prepare_inputs(folder, failing=False):
     """Host bowtie2 index + recoding table in `folder`; returns (index .rev.1.bt2 path, table)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     host = write_host_fasta(folder)
     subprocess.run([str(REPO / "src" / "conda" / "bin" / "python"), str(REPO / "src" / "conda" / "bin" / "bowtie2-build"),
                     "-q", str(host), str(folder / "host")], check=True)
-    return folder / "host.rev.1.bt2", write_recoding_table(folder)
+    return folder / "host.rev.1.bt2", write_recoding_table(folder, failing)
 
 
 # --- The run ------------------------------------------------------------------------------------
-def run_once(run_dir):
+def run_once(run_dir, failing=False):
     run_dir = Path(run_dir).resolve()
-    index, table = prepare_inputs(run_dir / "inputs")
+    index, table = prepare_inputs(run_dir / "inputs", failing)
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     mod = ms.load_module("readsFiltering/readsFilteringQt.py")
     app, ui, shown = ms.make_widget(mod)
     ui.onlyfiles = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s, _ in RENAMES]
-    ui.selectedFilesArea.setPlainText("\n".join(s for s, _ in RENAMES))
+    names = [s for s, _ in RENAMES]
+    if failing:   # first, so the run also shows a failed sample doesn't leak into the next one
+        ui.onlyfiles.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
+        names.insert(0, BROKEN)
+    ui.selectedFilesArea.setPlainText("\n".join(names))
     ui.outputFolderEntry.setText(str(out))
     ui.bowtieIndexEntry.setText(str(index))
     ui.recodingFileEntry.setText(str(table))
@@ -151,10 +214,20 @@ REPLACE = [
 ]
 
 
-def fingerprints(out_dir):
+RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt")   # added by the runner (#46)
+
+
+def fingerprints(out_dir, skip=()):
     """Output fingerprints. Text-like plots (svg/eps/pdf) are normalised as text; FASTQs compared
-    as sorted records; PNGs as bytes (they were byte-identical)."""
+    as sorted records; PNGs as bytes (they were byte-identical). Runner files and files of the
+    samples in `skip` (the deliberately failing one) are left out."""
     out_dir = Path(out_dir).resolve()
+    fp = _module_fingerprints(out_dir)
+    return {rel: d for rel, d in fp.items()
+            if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(s + "_" for s in skip))}
+
+
+def _module_fingerprints(out_dir):
     return ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], drop=DROP, replace=REPLACE,
                                  binary_suffixes=(".png",), canonical={".fastq": ms.canonical_fastq},
                                  # PDFs hold binary streams: decode losslessly (one char per byte),
@@ -178,7 +251,11 @@ def main(argv=None):
     p.add_argument("--record", type=Path, default=None, help="write the manifest here (after the checks pass)")
     p.add_argument("--outputs", type=Path, nargs="+", default=None,
                    help="check existing output folder(s) from an earlier run instead of running again")
+    p.add_argument("--with-failing-sample", action="store_true",
+                   help="put a sample bowtie2 rejects first: it must fail alone, the others still match (#46)")
     args = p.parse_args(argv)
+    failing = args.with_failing_sample
+    failed = [BROKEN] if failing else []
 
     if args.outputs:
         outs = [o.resolve() for o in args.outputs]
@@ -189,12 +266,21 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i)) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     present = {q.name for q in outs[0].iterdir()}
-    if present != EXPECTED_OUTPUTS:
-        print("output files differ from the expected set: %s" % sorted(present ^ EXPECTED_OUTPUTS))
+    expected = set(EXPECTED_OUTPUTS) | {"batch_summary.txt"} | {
+        s + suffix for s in list(SAMPLE_NAMES) + failed for suffix in ("_logFile.txt", "_tools.log")}
+    expected |= {s + "_FAILED" for s in failed}
+    problems = check_batch(outs[0], list(SAMPLE_NAMES), failed)
+    summary = outs[0] / "batch_summary.txt"
+    print("batch     : %s" % (summary.read_text().strip().replace("\n", " | ") if summary.is_file() else "no summary"))
+    for line in problems:
+        print("  - " + line)
+    status |= bool(problems)
+    if present != expected:
+        print("output files differ from the expected set: %s" % sorted(present ^ expected))
         status = 1
     else:
         problems = check_summary(outs[0] / "summaryTable.txt", SAMPLE_NAMES)
@@ -207,9 +293,9 @@ def main(argv=None):
         for line in problems:
             print("  - " + line)
         status |= bool(problems)
-    fp = fingerprints(outs[0])
+    fp = fingerprints(outs[0], failed)
     if len(outs) > 1:
-        diffs = ms.compare(fp, fingerprints(outs[1]))
+        diffs = ms.compare(fp, fingerprints(outs[1], failed))
         print("determinism: %s" % ("identical across two runs" if not diffs else "DIFFERENT"))
         for line in diffs:
             print("  - " + line)

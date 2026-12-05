@@ -143,5 +143,53 @@ class Fingerprint(unittest.TestCase):
         self.assertNotEqual(h.fingerprints(root / "a"), h.fingerprints(root / "b"))
 
 
+class RunnerFilesAndFailover(unittest.TestCase):
+    """#46: the command runner adds <sample>_logFile.txt, <sample>_tools.log and batch_summary.txt,
+    none fingerprinted (the golden predates them); --with-failing-sample puts a sample bowtie2
+    rejects first, which must fail alone, with a FAILED marker and no outputs or summary column."""
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="rf_runner_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def test_runner_files_and_the_failed_sample_are_not_fingerprinted(self):
+        (self.d / "summaryTable.txt").write_text("Statistics\tsampleA\t\n")
+        before = self.h.fingerprints(self.d)
+        (self.d / "sampleA_logFile.txt").write_text("\n12:00:01 OK bowtie2 (1.0 s)\n")
+        (self.d / "sampleA_tools.log").write_text("=== 12:00:01 bowtie2 exit 0\n")
+        (self.d / "batch_summary.txt").write_text("1 of 2 samples completed.\n")
+        (self.d / "broken_FAILED").write_text("stage: host removal\n")
+        self.assertEqual(self.h.fingerprints(self.d, skip=[self.h.BROKEN]), before)
+
+    def test_recoding_table_keeps_the_broken_sample_name(self):
+        text = self.h.write_recoding_table(self.d, failing=True).read_text()
+        self.assertTrue(text.startswith("merlin_1.fastq\tsampleA_1.fastq\n"))
+        self.assertIn("broken_1.fastq\tbroken_1.fastq\n", text)
+
+    def test_broken_sample_has_exactly_one_short_quality_line_per_mate(self):
+        pair = self.h.write_broken_sample(self.d)
+        self.assertEqual([p.name for p in pair], ["broken_1.fastq", "broken_2.fastq"])
+        for p in pair:
+            lines = p.read_text().splitlines()
+            short = [i for i in range(0, len(lines), 4) if len(lines[i + 3]) != len(lines[i + 1])]
+            self.assertEqual(len(short), 1)
+
+    def write(self, ok, failed):
+        for s in ok:
+            (self.d / (s + "_nh_tr_1.fastq")).write_text("@r\nA\n+\nI\n")
+        for s in failed:
+            (self.d / (s + "_FAILED")).write_text("GRACy: this sample FAILED (now)\nstage: host removal\ntool: bowtie2\n")
+        (self.d / "batch_summary.txt").write_text("%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
+
+    def test_batch_outcome(self):
+        good = list(self.h.SAMPLE_NAMES)
+        self.write(good, [self.h.BROKEN])
+        self.assertEqual(self.h.check_batch(self.d, good, [self.h.BROKEN]), [])
+        self.assertTrue(self.h.check_batch(self.d, good, []))
+        (self.d / (self.h.BROKEN + "_covPlot.png")).write_bytes(b"x")
+        self.assertTrue(any("output" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
+
+
 if __name__ == "__main__":
     unittest.main()

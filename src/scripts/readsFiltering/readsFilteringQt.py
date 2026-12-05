@@ -31,6 +31,13 @@ HCMV_GENOME_SIZE = 235646.0
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# Tools run through the command runner (#46, ADR-0004): a failure raises and fails that sample.
+from toolrunner import ToolRunner, SampleLog, remove_files
+from shellfree import average_depth, count_lines   # were `| awk` and `| wc -l` stages
+import batch
+import glob
+import shutil
+import traceback
 
 
 class Ui_Form(object):
@@ -397,6 +404,10 @@ class Ui_Form(object):
 					codes[justFile] = justFile
 
 
+		outputFolder = os.path.abspath(outputFolder)
+		os.makedirs(outputFolder, exist_ok=True)
+		workingDirectory = os.getcwd()
+
 		#Start filtering
 
 		statisticsToReport = []
@@ -435,11 +446,25 @@ class Ui_Form(object):
 
 
 
-		for dataset in self.onlyfiles:
+		def filterSample(dataset, ctx):
 			if not dataset[0] ==".":
 				if not dataset in datasetStatistics:
 					datasetStatistics[dataset] = []
 				
+				prefix = self.getPrefix(codes[(dataset[0].split("/"))[-1]])
+				# All samples share the output folder, so the FAILED marker is named per sample. The logs are
+				# written there directly (they survive a failure); the reads are moved there on success.
+				ctx.name = prefix
+				ctx.sample_dir = outputFolder
+				ctx.marker_name = prefix+"_FAILED"
+				remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
+				logFile = open(os.path.join(outputFolder, prefix+"_logFile.txt"), "w")
+				ctx.files.append(logFile)
+				ctx.logFile = logFile
+				toolsLog = os.path.join(outputFolder, prefix+"_tools.log")
+				open(toolsLog, "w").close()
+				runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+				ctx.stage = "copy reads"
 				self.refreshTextArea(self.getPrefix( (dataset[0].split("/"))[-1]))
 				for item in self.onlyfiles:
 					print(item)
@@ -449,29 +474,25 @@ class Ui_Form(object):
 				
 
 
-				os.system("cp "+dataset[0] + " tempReads_140875_1.fastq")
-				os.system("cp "+dataset[1] + " tempReads_140875_2.fastq")
+				shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")
+				shutil.copyfile(dataset[1], "tempReads_140875_2.fastq")
 				#Check the format of the input fastq file header
 				fqfile = open("tempReads_140875_1.fastq")
 				header = fqfile.readline().rstrip()
-				time.sleep(1)
 				if " 1" in header:
-					os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py tempReads_140875_1.fastq tempReads_140875_2.fastq")
+					runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 				
 				self.logTextArea.append( "Calculating the number of reads")
 				self.logTextArea.repaint()
 				
-				os.system("wc -l "+dataset[0]+"   >numReads_140875")
+				lineCount = count_lines(dataset[0])   # was `wc -l`
 				
 
-				numreads = open("numReads_140875")
 
-				numberOfReads = int(((numreads.readline().rstrip()).split(" "))[0])/2
+				numberOfReads = lineCount/2
 				originalReadsNumber = numberOfReads
 				datasetStatistics[dataset].append(numberOfReads)
-				numreads.close()
-				os.system("rm -f numReads_140875")
 				
 				self.logTextArea.append( "Done!\nNumber of reads: "+str(numberOfReads)+"")
 				self.logTextArea.repaint()
@@ -481,6 +502,7 @@ class Ui_Form(object):
 				suffixCode = ""
 				if self.humanReadsRemovalCheckbox.isChecked() == True:
 					suffixCode+="_nh"
+					ctx.stage = "host removal"
 					
 					self.logTextArea.append( "Removing human reads from dataset "+self.getPrefix(codes[(dataset[0].split("/"))[-1]]))
 					self.logTextArea.repaint()
@@ -489,17 +511,16 @@ class Ui_Form(object):
 					self.logTextArea.repaint()
 
 
-					os.system(installationDirectory+"src/conda/bin/bowtie2 --local -x "+bowtie2Ref.replace(".rev.1.bt2","")+" -1 tempReads_140875_1.fastq -2 tempReads_140875_2.fastq -p "+self.numThreadsCombo.currentText()+" -S hostAlignment_140875.sam")
+					runner.run("bowtie2", "--local", "-x", bowtie2Ref.replace(".rev.1.bt2",""), "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-p", self.numThreadsCombo.currentText(), "-S", "hostAlignment_140875.sam")
 					#subprocess.call(installationDirectory+"src/conda/bin/bowtie2 --local -x "+bowtie2Ref.replace(".1.bt2","")+" -1 tempReads_140875_1.fastq -2 tempReads_140875_2.fastq -p "+self.numThreadsCombo.currentText()+" -S hostAlignment_140875.sam",shell=True)
 
-					time.sleep(2)
 
 					
 					self.logTextArea.append( "Converting alignment format for reads")
 					self.logTextArea.repaint()
 					
 					
-					os.system(installationDirectory+"src/conda/bin/samtools view -bS -h hostAlignment_140875.sam >hostAlignment_140875.bam")
+					runner.run("samtools", "view", "-bS", "-h", "hostAlignment_140875.sam", stdout="hostAlignment_140875.bam")
 					
 					self.logTextArea.append( "Done!")
 					self.logTextArea.repaint()
@@ -507,14 +528,13 @@ class Ui_Form(object):
 					
 					
 
-					time.sleep(2)
 					
 					self.logTextArea.append( "Extracting unmapped reads")
 					self.logTextArea.repaint()
 					
 					
 					
-					os.system(installationDirectory+"src/conda/bin/bam2fastq --no-aligned --force --strict -o unmapped_140875#.fq hostAlignment_140875.bam")
+					runner.run("bam2fastq", "--no-aligned", "--force", "--strict", "-o", "unmapped_140875#.fq", "hostAlignment_140875.bam")
 					
 
 					
@@ -523,24 +543,21 @@ class Ui_Form(object):
 					
 					
 					
-					os.system("mv unmapped_140875_1.fq tempReads_140875_1.fastq")
-					os.system("mv unmapped_140875_2.fq tempReads_140875_2.fastq")
-					os.system("rm -f hostAlignment_140875.bam ")
+					os.replace("unmapped_140875_1.fq", "tempReads_140875_1.fastq")
+					os.replace("unmapped_140875_2.fq", "tempReads_140875_2.fastq")
+					remove_files("hostAlignment_140875.bam")
 
 					
 					self.logTextArea.append( "Calculating the number of host free reads")
 					self.logTextArea.repaint()
 					
 					
-					os.system("wc -l tempReads_140875_1.fastq >numReads_140875")
+					lineCount = count_lines("tempReads_140875_1.fastq")
 					
 
-					numreads = open("numReads_140875")
-					numberOfReads = int(((numreads.readline().rstrip()).split(" "))[0])/2
+					numberOfReads = lineCount/2
 					datasetStatistics[dataset].append(str(numberOfReads))
 					datasetStatistics[dataset].append(str(numberOfReads*100/originalReadsNumber)[:4])
-					numreads.close()
-					os.system("rm -f numReads_140875")
 					
 					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
 					self.logTextArea.repaint()
@@ -553,7 +570,6 @@ class Ui_Form(object):
 					#step += 1
 					#self.progressbar['value']=int( (step/numStep)*100)
 
-					time.sleep(2)
 
 				if self.adaptersTrimmingCheckbox.isChecked() == True:
 					suffixCode += "_tr"
@@ -564,14 +580,15 @@ class Ui_Form(object):
 					
 					
 					
+					ctx.stage = "trimming"
 					print("Performing trim_galore")
 					if len(self.adapter1Entry.text())>5 and len(self.adapter2Entry.text())>5:
 						adpt1 = self.adapter1Entry.text()
 						adpt2 = self.adapter2Entry.text()
-						os.system(installationDirectory+"src/conda/bin/trim_galore --path_to_cutadapt "+installationDirectory+"src/conda/bin/cutadapt -paired -a "+adpt1+" -a2 "+adpt2+" tempReads_140875_1.fastq tempReads_140875_2.fastq ")
+						runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 					else:
-						os.system(installationDirectory+"src/conda/bin/trim_galore --path_to_cutadapt "+installationDirectory+"src/conda/bin/cutadapt -paired tempReads_140875_1.fastq tempReads_140875_2.fastq ")
+						runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 					
 
@@ -582,24 +599,21 @@ class Ui_Form(object):
 					
 					
 
-					os.system("mv tempReads_140875_1_val_1.fq tempReads_140875_1.fastq")
-					os.system("mv tempReads_140875_2_val_2.fq tempReads_140875_2.fastq")
-					os.system("rm -f tempReads_140875_1.fastq_trimming_report.txt tempReads_140875_2.fastq_trimming_report.txt")
+					os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
+					os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
+					remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
 
 					
 					self.logTextArea.append( "Calculating the number reads after trimming")
 					self.logTextArea.repaint()
 					
 					
-					os.system("wc -l tempReads_140875_1.fastq >numReads_140875")
+					lineCount = count_lines("tempReads_140875_1.fastq")
 					
 
-					numreads = open("numReads_140875")
-					numberOfReads = int(((numreads.readline().rstrip()).split(" "))[0])/2
+					numberOfReads = lineCount/2
 					datasetStatistics[dataset].append(str(numberOfReads))
 					datasetStatistics[dataset].append(str(numberOfReads*100/originalReadsNumber)[:4])
-					numreads.close()
-					os.system("rm -f numReads_140875")
 					
 					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
 					self.logTextArea.repaint()
@@ -618,10 +632,11 @@ class Ui_Form(object):
 					
 					
 					
-					os.system("echo tempReads_140875_1.fastq >dedupTemplate.txt")
-					os.system("echo tempReads_140875_2.fastq >> dedupTemplate.txt")
-					os.system(installationDirectory+"src/conda/bin/fastuniq -i dedupTemplate.txt -t q -o "+ self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_1.fastq -p "+self.getPrefix( codes[ (dataset[0].split("/"))[-1] ]) +suffixCode+"_dd_2.fastq")
-					os.system("rm -f dedupTemplate.txt")
+					ctx.stage = "deduplication"
+					with open("dedupTemplate.txt", "w") as fh:
+						fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
+					runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_1.fastq", "-p", self.getPrefix( codes[ (dataset[0].split("/"))[-1] ]) +suffixCode+"_dd_2.fastq")
+					remove_files("dedupTemplate.txt")
 					dedupFileName1 = self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_1.fastq"
 					dedupFileName2 = self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_2.fastq"
 					
@@ -637,15 +652,12 @@ class Ui_Form(object):
 					
 					
 					
-					os.system("wc -l "+dedupFileName1+" >numReads_140875")
+					lineCount = count_lines(dedupFileName1)
 					
 
-					numreads = open("numReads_140875")
-					numberOfReads = int(((numreads.readline().rstrip()).split(" "))[0])/2
+					numberOfReads = lineCount/2
 					datasetStatistics[dataset].append(str(numberOfReads))
 					datasetStatistics[dataset].append(str(numberOfReads*100/originalReadsNumber)[:4])
-					numreads.close()
-					os.system("rm -f numReads_140875")
 					
 					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
 					
@@ -660,7 +672,8 @@ class Ui_Form(object):
 					
 					
 					
-					os.system(installationDirectory+"src/conda/bin/bowtie2 -1 tempReads_140875_1.fastq -2 tempReads_140875_2.fastq -x "+installationDirectory+"data/merlinReference/hcmv -p "+ self.numThreadsCombo.currentText()+" -S alignment_140875.sam")
+					ctx.stage = "Merlin alignment"
+					runner.run("bowtie2", "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-x", installationDirectory+"data/merlinReference/hcmv", "-p", self.numThreadsCombo.currentText(), "-S", "alignment_140875.sam")
 					
 
 					
@@ -677,7 +690,7 @@ class Ui_Form(object):
 					
 					
 					
-					os.system(installationDirectory+"src/conda/bin/samtools view -bS -h  alignment_140875.sam >alignment_140875.bam")
+					runner.run("samtools", "view", "-bS", "-h", "alignment_140875.sam", stdout="alignment_140875.bam")
 					
 
 					self.logTextArea.append( "Done!")
@@ -692,7 +705,7 @@ class Ui_Form(object):
 					
 					
 					
-					os.system(installationDirectory+"src/conda/bin/samtools sort -o alignment_140875_sorted.bam alignment_140875.bam")
+					runner.run("samtools", "sort", "-o", "alignment_140875_sorted.bam", "alignment_140875.bam")
 					
 					
 					
@@ -709,10 +722,11 @@ class Ui_Form(object):
 					
 					
 					
-					os.system(installationDirectory+"src/conda/bin/samtools depth -d 10000000 alignment_140875_sorted.bam  |  awk '{sum+=$3} END { print sum/NR}' >avCoverage_140875.txt")
-					os.system(installationDirectory+"src/conda/bin/samtools depth -a -d 10000000 alignment_140875_sorted.bam >coverage_140875.txt")
+					# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l` (breadth,
+					# below) on the same output, now one depth file read in Python (#46).
+					runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
+					runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
 					self.plotCoveragePlot("coverage_140875.txt",self.getPrefix(codes[  (dataset[0].split("/"))[-1] ] ))
-					os.system(installationDirectory+"src/conda/bin/samtools depth -d 10000000 alignment_140875_sorted.bam  | wc -l >breadth_140875.txt")
 					
 					
 					
@@ -723,27 +737,22 @@ class Ui_Form(object):
 					
 
 
-					avCovFile = open("avCoverage_140875.txt")
-					avCov = float(avCovFile.readline().rstrip())
-					avCovFile.close()
+					avCov = average_depth("depth_140875.txt")
 					print("Average coverage",avCov)
 
 					datasetStatistics[dataset].append(avCov)
 
-					os.system(installationDirectory+"src/conda/bin/samtools view -F 4 alignment_140875.sam | wc -l > readsMapping_140875")
+					# Was `samtools view -F 4 | wc -l`: -c counts the same records.
+					readsMappingCount = int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam"))
 					
 					
 					
-					readsMappingFile = open("readsMapping_140875")
-					readsMapping = float(readsMappingFile.readline().rstrip())
-					readsMappingFile.close()
+					readsMapping = float(readsMappingCount)
 
 					datasetStatistics[dataset].append(str(readsMapping))
 					datasetStatistics[dataset].append(str(readsMapping*100/originalReadsNumber)[:4])
 
-					bfile = open("breadth_140875.txt")
-					breadthValue = float(bfile.readline().rstrip())
-					bfile.close()
+					breadthValue = float(count_lines("depth_140875.txt"))
 
 					datasetStatistics[dataset].append(str(breadthValue))
 					datasetStatistics[dataset].append(str( breadthValue / HCMV_GENOME_SIZE )[:4])
@@ -756,7 +765,8 @@ class Ui_Form(object):
 						self.logTextArea.repaint()
 						
 						
-						os.system(installationDirectory+"src/conda/bin/bowtie2 -1 "+dedupFileName1+" -2 "+ dedupFileName2+ "  -x "+installationDirectory+"data/merlinReference/hcmv -p "+self.numThreadsCombo.currentText()+" -S alignment_140875.sam")
+						ctx.stage = "Merlin alignment (deduplicated)"
+						runner.run("bowtie2", "-1", dedupFileName1, "-2", dedupFileName2, "-x", installationDirectory+"data/merlinReference/hcmv", "-p", self.numThreadsCombo.currentText(), "-S", "alignment_140875.sam")
 						
 						
 						
@@ -772,7 +782,7 @@ class Ui_Form(object):
 						
 						
 						
-						os.system(installationDirectory+"src/conda/bin/samtools view -bS -h  alignment_140875.sam >alignment_140875.bam")
+						runner.run("samtools", "view", "-bS", "-h", "alignment_140875.sam", stdout="alignment_140875.bam")
 						
 						
 						
@@ -788,7 +798,7 @@ class Ui_Form(object):
 						
 						
 						
-						os.system(installationDirectory+"src/conda/bin/samtools sort -o alignment_140875_sorted.bam alignment_140875.bam")
+						runner.run("samtools", "sort", "-o", "alignment_140875_sorted.bam", "alignment_140875.bam")
 						
 						
 						
@@ -804,16 +814,15 @@ class Ui_Form(object):
 						
 						
 						
-						os.system(installationDirectory+"src/conda/bin/samtools depth -d 10000000 alignment_140875_sorted.bam  |  awk '{sum+=$3} END { print sum/NR}' >avCoverage_140875.txt")
-						os.system(installationDirectory+"src/conda/bin/samtools depth -a -d 10000000 alignment_140875_sorted.bam   >coverage_140875.txt")
+						# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l` (breadth,
+						# below) on the same output, now one depth file read in Python (#46).
+						runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
+						runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
 						self.plotCoveragePlot("coverage_140875.txt",self.getPrefix(codes[(dataset[0].split("/"))[-1]])+"_nh_tr_dd")
-						os.system(installationDirectory+"src/conda/bin/samtools depth -d 10000000 alignment_140875_sorted.bam  | wc -l >breadth_140875.txt")
 						
 						
 						
-						avCovFile = open("avCoverage_140875.txt")
-						avCov = float(avCovFile.readline().rstrip())
-						avCovFile.close()
+						avCov = average_depth("depth_140875.txt")
 						
 						self.logTextArea.append( "Done!")
 						self.logTextArea.repaint()
@@ -825,36 +834,35 @@ class Ui_Form(object):
 
 						datasetStatistics[dataset].append(avCov)
 
-						os.system(installationDirectory+"src/conda/bin/samtools view -F 4 alignment_140875.sam | wc -l > readsMapping_140875")
+						# Was `samtools view -F 4 | wc -l`: -c counts the same records.
+						readsMappingCount = int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam"))
 						
 						
 						
-						readsMappingFile = open("readsMapping_140875")
-						readsMapping = float(readsMappingFile.readline().rstrip())
-						readsMappingFile.close()
+						readsMapping = float(readsMappingCount)
 
 						datasetStatistics[dataset].append(str(readsMapping))
 						datasetStatistics[dataset].append(str(readsMapping*100/originalReadsNumber)[:4])
 
-						bfile = open("breadth_140875.txt")
-						breadthValue = float(bfile.readline().rstrip())
-						bfile.close()
+						breadthValue = float(count_lines("depth_140875.txt"))
 
 						datasetStatistics[dataset].append(str(breadthValue))
 						datasetStatistics[dataset].append(str( breadthValue / HCMV_GENOME_SIZE )[:4])
 
 
-				os.system("mv tempReads_140875_1.fastq "+outputFolder+"/"+self.getPrefix(codes[(dataset[0].split("/"))[-1]])  +suffixCode+"_1.fastq")
-				os.system("mv tempReads_140875_2.fastq "+outputFolder+"/"+self.getPrefix(codes[(dataset[0].split("/"))[-1]]) +suffixCode+"_2.fastq")
+				ctx.stage = "outputs"
+				shutil.move("tempReads_140875_1.fastq", outputFolder+"/"+self.getPrefix(codes[(dataset[0].split("/"))[-1]])  +suffixCode+"_1.fastq")
+				shutil.move("tempReads_140875_2.fastq", outputFolder+"/"+self.getPrefix(codes[(dataset[0].split("/"))[-1]]) +suffixCode+"_2.fastq")
 				if self.readsDeduplicationCheckbox.isChecked() == True:
-					os.system("mv "+dedupFileName1+" "+outputFolder+"/")
-					os.system("mv "+dedupFileName2+" "+outputFolder+"/")
-				os.system("mv "+self.getPrefix(codes[(dataset[0].split("/"))[-1]])+"* "+outputFolder+"/")
+					shutil.move(dedupFileName1, os.path.join(outputFolder, dedupFileName1))
+					shutil.move(dedupFileName2, os.path.join(outputFolder, dedupFileName2))
+				for path in sorted(glob.glob(self.getPrefix(codes[(dataset[0].split("/"))[-1]])+"*")):   # was `mv <prefix>* <outputFolder>/`
+					shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
 
 				for a in range(len(statisticsToReport)):
 					print(statisticsToReport[a],datasetStatistics[dataset][a])
 
-				os.system("rm -f *.sam *.bam readsMapping avCoverage.txt breadth.txt")
+				remove_files("*.sam", "*.bam", "readsMapping", "avCoverage.txt", "breadth.txt")
 
 
 
@@ -865,6 +873,25 @@ class Ui_Form(object):
 				print("\n")
 
 
+		results = []
+		for dataset in self.onlyfiles:
+			if dataset[0] == ".":
+				continue
+			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
+			os.chdir(workingDirectory)
+			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
+			try:
+				filterSample(dataset, ctx)
+				results.append(batch.SampleResult(ctx.name, ok=True))
+			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+				# A failed sample's partial statistics stay out of summaryTable.txt (the batch summary names it).
+				datasetStatistics.pop(dataset, None)
+				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+				self.logTextArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+				self.logTextArea.repaint()
+			finally:
+				ctx.close()
+		os.chdir(workingDirectory)
 		outfile = open("summaryTable.txt","w")
 		outfile.write("Statistics\t")
 
@@ -880,12 +907,21 @@ class Ui_Form(object):
 
 
 		outfile.close()
-		os.system("mv summaryTable.txt "+outputFolder+"/")
-		os.system("rm -f coverage.txt *140875*")
+		shutil.move("summaryTable.txt", os.path.join(outputFolder, "summaryTable.txt"))
+		remove_files("coverage.txt", "*140875*")
 		print("finished")
 				
 		self.logTextArea.append( "\n\nFiltering complete on all datasets!\n")
 		self.logTextArea.repaint()
+		summary = batch.format_summary(results)
+		batch.write_summary(outputFolder, results)
+		print(summary)
+		msg = QMessageBox()
+		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setWindowTitle("Reads filtering finished")
+		msg.setText(summary)
+		msg.setStandardButtons(QMessageBox.Ok)
+		msg.exec_()
 
 
 		

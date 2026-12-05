@@ -57,7 +57,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#86](https://github.com/RichStanton/GRACy/issues/86) | Check input FASTQ structure before processing (catches files cut off at a line break, which #52 can't) — `ready-for-human` (scope, cost, gzip) | #52 | open |
 | [#90](https://github.com/RichStanton/GRACy/issues/90) | ENA submission blocks on the terminal: `sys.stdin.read(1)` on every receipt line (fixed in #50's PR) — `ready-for-agent` | — | ✅ closed (PR #93) |
 | [#91](https://github.com/RichStanton/GRACy/issues/91) | ENA submission: `accessionNumbersTable.txt` gives every existing sample the last reads-table row's accession (found by #70; fixed: set only from the sample's own row; golden re-recorded, one file) — `ready-for-agent` | — | ✅ closed (PR #94) |
-| [#96](https://github.com/RichStanton/GRACy/issues/96) | `install.sh`: `GRACy.py`'s shebang breaks when the install path contains a space (found by #16; check first whether Miniconda allows such paths) — `ready-for-human` | — | open |
+| [#96](https://github.com/RichStanton/GRACy/issues/96) | `install.sh`: refuse installation directories containing whitespace or `` " ' \ $ ` `` (decided in a grill session: refuse, not support; checked first via `check_install_path.sh`) — `ready-for-agent` | — | open (PR pending) |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
 

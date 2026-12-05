@@ -1,0 +1,62 @@
+"""Every module that processes reads checks each sample's FASTQ pair first (#86, ADR-0006).
+
+Source-level (the module GUIs can't be imported standalone): in each module's per-sample code the
+check runs in stage "input check", after the sample's log and FAILED marker are set up (so a damaged
+input is recorded like any other failure) and before the first tool or copy reads the files. Each
+module's smoke test --with-failing-sample proves it end to end.
+"""
+
+import os
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(REPO, "src", "scripts")
+
+
+def source(rel):
+    with open(os.path.join(SCRIPTS, rel)) as fh:
+        return fh.read()
+
+
+class InputCheckWiring(unittest.TestCase):
+
+    def assertChecksFirst(self, src, call, after, before):
+        """`call` runs in stage "input check", after the text `after` and before the text `before`."""
+        self.assertTrue("from fastqcheck import check_pair" in src, "module doesn't import check_pair")
+        stage = src.index('ctx.stage = "input check"')
+        at = src.index(call)
+        self.assertLess(src.index(after), stage)
+        self.assertLess(stage, at)
+        self.assertLess(at, src.index(before))
+
+    def test_reads_filtering(self):
+        self.assertChecksFirst(source(os.path.join("readsFiltering", "readsFilteringQt.py")),
+                               "check_pair(dataset[0], dataset[1])",
+                               after="ctx.logFile = logFile",
+                               before='shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")')
+
+    def test_genotyping(self):
+        self.assertChecksFirst(source(os.path.join("genotyping", "genotypingQt.py")),
+                               "check_pair(read1, read2)",
+                               after="ctx.logFile = logFile",
+                               before='runner.run("fastuniq"')
+
+    def test_snp_calling(self):
+        self.assertChecksFirst(source(os.path.join("snpCalling", "snpCallingQt.py")),
+                               "check_pair(read1, read2)",
+                               after="ctx.logFile = logFile",
+                               before="os.makedirs(sampleTempFolder, exist_ok=True)")
+
+    def test_assembly_checks_both_read_pairs_its_conf_names(self):
+        """The conf names the reads to assemble and the reads stage 5 fills gaps with; both are
+        checked, whichever stages are switched on (the toFill pair once, if it's the same files)."""
+        src = source(os.path.join("assembly", "assemblyQt.py"))
+        before = 'ctx.stage = "1 (clean reads)"'
+        self.assertChecksFirst(src, "check_pair(read1, read2)", after="ctx.logFile = logFile", before=before)
+        self.assertChecksFirst(src, "check_pair(read1_toFill, read2_toFill)", after="ctx.logFile = logFile",
+                               before=before)
+        self.assertIn("if (read1_toFill, read2_toFill) != (read1, read2):", src)
+
+
+if __name__ == "__main__":
+    unittest.main()

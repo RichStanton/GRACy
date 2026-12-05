@@ -19,6 +19,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # Tools run through the command runner (#48, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
+# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
+from fastqcheck import check_pair
 from alignment import bowtie2_index, align_pe
 import batch
 import glob
@@ -360,6 +362,8 @@ class Ui_Form(object):
 			toolsLog = os.path.join(outputFolder, sampleName+"_tools.log")
 			open(toolsLog, "w").close()
 			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+			ctx.stage = "input check"
+			check_pair(read1, read2)
 			
 
 			sampleTempFolder = sampleName+"_4864985345_tempFolder"

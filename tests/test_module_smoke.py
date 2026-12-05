@@ -126,6 +126,14 @@ class Converters(unittest.TestCase):
         fp = m.fingerprint_folder(root, converters={".bam": decode})
         self.assertEqual(fp["a.bam"], fp["b.bam"])
 
+    def test_fastq_canonical_sorts_whole_four_line_records(self):
+        m = load()
+        a = "@r2/1\nCC\n+\nII\n@r1/1\nAA\n+\nHH\n"
+        b = "@r1/1\nAA\n+\nHH\n@r2/1\nCC\n+\nII\n"
+        self.assertEqual(m.canonical_fastq(a), m.canonical_fastq(b))
+        # a base moved to another read is a real change, not a reordering
+        self.assertNotEqual(m.canonical_fastq(a), m.canonical_fastq("@r2/1\nCA\n+\nII\n@r1/1\nAC\n+\nHH\n"))
+
     def test_sam_canonical_keeps_header_order_and_sorts_records(self):
         m = load()
         a = "@HD\tVN:1.0\n@SQ\tSN:g\nr2\t0\tg\t5\nr1\t0\tg\t5\n"

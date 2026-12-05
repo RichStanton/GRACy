@@ -51,6 +51,14 @@ def canonical_paragraphs(text):
     return "".join(b + "\n\n" for b in sorted(blocks))
 
 
+def canonical_fastq(text):
+    """FASTQ records (4 lines each) sorted: the same reads in any order compare equal. Multi-threaded
+    aligners and anything fed by them (e.g. reads left after host removal) can reorder reads."""
+    lines = text.splitlines()
+    records = ["\n".join(lines[i:i + 4]) + "\n" for i in range(0, len(lines), 4)]
+    return "".join(sorted(records))
+
+
 def canonical_sam(text):
     """SAM text (e.g. a decoded BAM): header lines in order, alignment records sorted. Records that
     tie on position can come out in any order from a multi-threaded aligner."""

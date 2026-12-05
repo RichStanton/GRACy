@@ -1,0 +1,147 @@
+"""Fast tests for the reads-filtering smoke harness's pure parts (tests/harness/smoke_readsfiltering.py), #69.
+
+Thresholds were fixed before the first real run was examined:
+  read counts never increase from step to step;
+  host removal (a 10 kb Merlin window, 4.2% of the genome) removes 2-8% of reads;
+  renaming is applied (sampleA/sampleB, never the original names);
+  Merlin alignment of the original reads: >= 95% of the genome covered, >= 90% of reads mapping.
+"""
+
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+HARNESS = REPO / "tests" / "harness" / "smoke_readsfiltering.py"
+
+
+def load():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("smoke_readsfiltering", str(HARNESS))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+ROWS = ["Original reads", "Number Reads after host reads removal", "Percentage Reads after host reads removal",
+        "Number Reads after adaptor trimming", "Percentage Reads after adaptor trimming",
+        "Number Reads after deduplication", "Percentage Reads after deduplication",
+        "Merlin coverage for original reads", "Number Original reads mapping to Merlin",
+        "Percentage Original reads mapping to Merlin", "Number of bases covered by original reads",
+        "Percentage of bases covered by original reads"]
+
+
+def table(samples):
+    """samples: {name: [values in ROWS order]} -> summaryTable.txt text (the module's layout)."""
+    names = list(samples)
+    out = "Statistics\t" + "".join(n + "\t" for n in names) + "\n"
+    for i, row in enumerate(ROWS):
+        out += row + "\t" + "".join(str(samples[n][i]) + "\t" for n in names) + "\n"
+    return out
+
+
+def good():
+    # As the module writes it: the "Percentage of bases covered" row is really a FRACTION (0.99),
+    # unlike every other Percentage row (0-100). Breadth is judged from the base count instead.
+    return [100000, 95800, 95.8, 95700, 95.7, 95000, 95.0, 50.0, 99000, 99.0, 235000, 0.99]
+
+
+class SummaryTable(unittest.TestCase):
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="rf_sum_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def check(self, samples):
+        (self.d / "summaryTable.txt").write_text(table(samples))
+        return self.h.check_summary(self.d / "summaryTable.txt", self.h.SAMPLE_NAMES)
+
+    def test_parses_the_module_layout(self):
+        (self.d / "summaryTable.txt").write_text(table({"sampleA": good()}))
+        t = self.h.read_summary(self.d / "summaryTable.txt")
+        self.assertEqual(t["sampleA"]["Original reads"], 100000.0)
+
+    def test_accepts_a_plausible_table(self):
+        self.assertEqual(self.check({"sampleA": good(), "sampleB": good()}), [])
+
+    def test_counts_must_not_increase(self):
+        bad = good()
+        bad[5] = 96000                                   # more reads after dedup than after trimming
+        self.assertTrue(any("increase" in p for p in self.check({"sampleA": good(), "sampleB": bad})))
+
+    def test_host_removal_must_remove_two_to_eight_percent(self):
+        none_removed = good()
+        none_removed[1] = 100000
+        self.assertTrue(any("host" in p for p in self.check({"sampleA": none_removed, "sampleB": good()})))
+        too_many = good()
+        too_many[1] = 80000
+        self.assertTrue(any("host" in p for p in self.check({"sampleA": too_many, "sampleB": good()})))
+
+    def test_merlin_alignment_thresholds(self):
+        low = good()
+        low[10] = 212000                                 # 90% of Merlin's 235,646 bases covered
+        self.assertTrue(any("covered" in p for p in self.check({"sampleA": low, "sampleB": good()})))
+        low = good()
+        low[9] = 85.0                                    # 85% of reads mapping
+        self.assertTrue(any("mapping" in p for p in self.check({"sampleA": low, "sampleB": good()})))
+
+    def test_renaming_must_be_applied(self):
+        self.assertTrue(any("sample" in p for p in self.check({"merlin": good(), "merlinVar": good()})))
+
+
+class Inputs(unittest.TestCase):
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="rf_in_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def test_host_is_the_fixed_10kb_merlin_window(self):
+        path = self.h.write_host_fasta(self.d)
+        lines = path.read_text().splitlines()
+        ref = "".join(l.strip() for l in (REPO / "data" / "merlinReference" / "hcmv_genome.fasta").read_text().splitlines()
+                      if not l.startswith(">"))
+        self.assertEqual(lines[0], ">host_window_100001_110000")
+        self.assertEqual(lines[1], ref[100000:110000])
+
+    def test_recoding_table_renames_both_samples_by_read1_filename(self):
+        text = self.h.write_recoding_table(self.d).read_text()
+        self.assertEqual(text, "merlin_1.fastq\tsampleA_1.fastq\nmerlinVar_1.fastq\tsampleB_1.fastq\n")
+
+
+class Fingerprint(unittest.TestCase):
+
+    def plots(self, folder, date, ids, y="10"):
+        folder.mkdir()
+        (folder / "s_covPlot.svg").write_text(
+            '<dc:date>%s</dc:date>\n<path id="%s" d="M 0 %s"/>\n<use xlink:href="#%s" x="1"/>\n'
+            '<clipPath id="%s"><rect/></clipPath>\n' % (date, ids[0], y, ids[0], ids[1]))
+        (folder / "s_covPlot.eps").write_text("%%!PS\n%%%%CreationDate: %s\n0 %s moveto\n" % (date, y))
+        (folder / "s_covPlot.pdf").write_bytes(b"%%PDF-1.4\n<< /CreationDate (D:%s) >>\nstream 0 %s\n" % (date.encode(), y.encode()))
+
+    def test_plot_dates_and_svg_ids_are_ignored_but_content_is_not(self):
+        h = load()
+        root = Path(tempfile.mkdtemp(prefix="rf_fp_"))
+        self.addCleanup(shutil.rmtree, str(root))
+        self.plots(root / "a", "20261205142831", ("mad228d3bb3", "p1a2b3c4d5e"))
+        self.plots(root / "b", "20261205142952", ("m0123456789", "pfedcba9876"))
+        self.assertEqual(h.fingerprints(root / "a"), h.fingerprints(root / "b"))
+        self.plots(root / "c", "20261205142952", ("m0123456789", "pfedcba9876"), y="11")
+        fa, fc = h.fingerprints(root / "a"), h.fingerprints(root / "c")
+        self.assertEqual([k for k in fa if fa[k] != fc[k]], ["s_covPlot.eps", "s_covPlot.pdf", "s_covPlot.svg"])
+
+    def test_a_change_in_binary_pdf_stream_bytes_is_detected(self):
+        # 0x80 and 0x81 are both invalid UTF-8: a lossy UTF-8 decode would map both to U+FFFD
+        h = load()
+        root = Path(tempfile.mkdtemp(prefix="rf_pdf_"))
+        self.addCleanup(shutil.rmtree, str(root))
+        for name, byte in (("a", b"\x80"), ("b", b"\x81")):
+            (root / name).mkdir()
+            (root / name / "s_covPlot.pdf").write_bytes(b"%PDF-1.4\nstream " + byte + b" endstream\n")
+        self.assertNotEqual(h.fingerprints(root / "a"), h.fingerprints(root / "b"))
+
+
+if __name__ == "__main__":
+    unittest.main()

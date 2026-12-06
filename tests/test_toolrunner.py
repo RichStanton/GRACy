@@ -81,8 +81,8 @@ class TestRunRaisesOnFailure(RunnerTestCase):
         self.inst.tool("conda", "python", "exit 1")
         r = self.runner({"python3": ("conda", "python")})
         with self.assertRaises(toolrunner.ToolError) as ctx:
-            r.run("python3", "/g/src/scripts/assembly/utils/runQualityFiltering.py", "q.conf")
-        self.assertEqual(ctx.exception.tool, "python3 runQualityFiltering.py")
+            r.run("python3", "/g/src/scripts/assembly/utils/mergeQualFilteredMates.py", "a.fq", "b.fq")
+        self.assertEqual(ctx.exception.tool, "python3 mergeQualFilteredMates.py")
 
 
 class TestRedirection(RunnerTestCase):

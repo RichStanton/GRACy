@@ -22,7 +22,6 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "assembly", "utils")
 
-FASTQ = "".join("@r%d/%d\nACGTACGTAC\n+\nIIIIIIIIII\n" for i in range(8) for _ in [0])
 
 
 class HelperTestCase(unittest.TestCase):
@@ -56,25 +55,6 @@ class HelperTestCase(unittest.TestCase):
         with open(path, "w") as fh:
             fh.write(text)
         return path
-
-
-def quality_conf(r1, r2):
-    return ("ProjectName\tallSamples\nSample_start****\nSampleName\ts1\nRead1\t%s\nRead2\t%s\n"
-            "Sample_start***Filtering and trimming options\nminQualMean\t28\ntrimLeft\t7\n"
-            "trimQualRight\t28\ntrimQualWindow\t30\ntrimQualStep\t5\nminLen\t50\n"
-            "SampleEnd****\n" % (r1, r2))
-
-
-class TestRunQualityFiltering(HelperTestCase):
-
-    def test_exits_nonzero_when_prinseq_fails(self):
-        self.tool("conda", "prinseq-lite.pl", 'echo "prinseq: cannot read input" >&2; exit 2')
-        r1 = self.write("r_1.fastq", FASTQ)
-        r2 = self.write("r_2.fastq", FASTQ)
-        conf = self.write("qualityFiltering.conf", quality_conf(r1, r2))
-        proc = self.helper("runQualityFiltering.py", conf, self.inst + "/")
-        self.assertNotEqual(proc.returncode, 0, "prinseq failed but the helper reported success")
-        self.assertIn("prinseq", proc.stderr)
 
 
 READS50 = "".join("@r%d/1\nACGTACGTAC\n+\nIIIIIIIIII\n" % i for i in range(50))

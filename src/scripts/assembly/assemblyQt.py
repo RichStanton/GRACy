@@ -29,6 +29,7 @@ from fastqcheck import check_pair
 import uiscale
 # Each conf is read by key and checked before any sample runs (#15).
 import assemblyconf
+import qualityfilter
 import gapreport
 from alignment import bowtie2_index, align_pe
 import batch
@@ -308,23 +309,10 @@ class Ui_Form(object):
 				now = datetime.datetime.now()
 				logFile.write("Quality filtering started at "+now.strftime("%H:%M"))
 
-				qualConfFile = open("qualityFiltering.conf","w")
-				qualConfFile.write("ProjectName\tallSamples\n")
-				qualConfFile.write("Sample_start****************************************\n")
-				qualConfFile.write("SampleName\t"+projectName+"\n")
-				qualConfFile.write("Read1\t"+read1+"\n")
-				qualConfFile.write("Read2\t"+read2+"\n")
-				qualConfFile.write("Sample_start***Filtering and trimming options\n")
-				qualConfFile.writelines(assemblyconf.filter_lines(config))
-				qualConfFile.write("SampleEnd*******************************************\n")
-				qualConfFile.close()
-				
 				self.logArea.append("*  Running prinseq.....")
 				self.logArea.repaint() 
 				
-				
-				
-				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/runQualityFiltering.py", "qualityFiltering.conf", installationDirectory)
+				qualityfilter.quality_filter(config, read1, read2, projectName, runner)
 				os.makedirs("1_cleanReads", exist_ok=True)
 				testFormat = open(projectName+"_hq_1.fastq")
 				header = testFormat.readline().rstrip()
@@ -339,7 +327,7 @@ class Ui_Form(object):
 
 				now = datetime.datetime.now()
 				logFile.write("Quality filtering ended at "+now.strftime("%H:%M")+"\n\n")
-				remove_files("badReads1.fastq", "badReads2.fastq", "*filterStats.txt", "*singletons.fastq", "paired_normalized.fq", "paired.fq", "qualityFiltering.conf")
+				remove_files("badReads1.fastq", "badReads2.fastq", "*filterStats.txt", "*singletons.fastq", "paired_normalized.fq", "paired.fq")
 				
 				self.logArea.append("Filtering completed for sample "+projectName+"!!")
 				self.logArea.repaint() 

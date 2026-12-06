@@ -175,7 +175,7 @@ class FailingSampleMode(unittest.TestCase):
 
     def test_check_failover_requires_the_input_check_to_catch_the_bad_reads(self):
         """#86: before, prinseq caught them in stage 1 (its ERROR: line, #52)."""
-        prinseq = "stage: 1 (clean reads)\ntool: python3 runQualityFiltering.py\nexit code: 1\n" \
+        prinseq = "stage: 1 (clean reads)\ntool: prinseq-lite.pl\nexit code: 1\n" \
                   "stderr (last lines):\ntoolrunner.ToolError: prinseq-lite.pl failed (exit 0, but it reported an " \
                   "error: ERROR: The number of bases and quality scores are not the same for sequence \"x\".)\n"
         self._lay_out(prinseq, self.GOOD_SUMMARY)

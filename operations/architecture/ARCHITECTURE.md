@@ -34,6 +34,12 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   joined across it) or **left open**, and every gap left open is reported in `logFile.log`. A
   genome's first and last few bases, where reads always run out (under 100 bp), aren't gaps. (Not
   "low-coverage range", "N range" or "region"; not "refined" or "filled".)
+- **Missing end**: sequence the reference has before a sample genome's first base or after its last:
+  the genome starts later or ends earlier than the reference, because no assembled sequence reached
+  that far. Stage 6 tries to rebuild each end; reporting a missing end that remains is #116. Not a
+  gap: a gap is in the genome but poorly covered, a missing end isn't in the genome at all; and not
+  the under-100 bp edge taper, which is in the genome. (Not "truncated genome", "short end" or
+  "lost end".)
 - **Joined piece**: the sequence a joiner builds across a gap from the fill reads, running from just
   before the gap to just after it; stage 5 splices it into the genome to close the gap, unless it is
   too short to use. (Not "new bit" or "filled region".)

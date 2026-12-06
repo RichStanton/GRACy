@@ -22,9 +22,11 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   "dataset".)
 - **Genome**: the assembled consensus sequence a sample produces (`<Project_name>_genome.fasta`).
   A failed sample has no genome. Assembly delivers it to the batch folder only in stage 6, so a
-  run with stage 6 off delivers none (an earlier run's may still be there).
-- **Batch**: the set of samples selected together in one run of a module, processed one after
-  another.
+  run with stage 6 off delivers none (an earlier run's may still be there). In annotation, the
+  genome files given to it make up its batch, and each one completes or fails as a sample does
+  (its summary still counts them as "samples").
+- **Batch**: the set of samples (in annotation, genomes) selected together in one run of a module,
+  processed one after another.
 - **Batch folder**: the folder a batch's results and `batch_summary.txt` go in. Assembly uses the
   folder of the first `.conf` selected, with a sample folder per sample in it; reads filtering uses
   the output folder the user picks. (Not "working folder" or "working directory".)

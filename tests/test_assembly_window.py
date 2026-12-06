@@ -10,6 +10,8 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -106,6 +108,161 @@ class WindowTestCase(unittest.TestCase):
         self.addCleanup(setattr, assemblyQt.assemblypipeline, "assemble_batch", real)
         return calls
 
+    def replace_batch(self, fake):
+        real = assemblyQt.assemblypipeline.assemble_batch
+        assemblyQt.assemblypipeline.assemble_batch = fake
+        self.addCleanup(setattr, assemblyQt.assemblypipeline, "assemble_batch", real)
+
+    def wait_until(self, condition, timeout=10):
+        """Run the GUI's event loop until `condition()` holds; fail after `timeout` seconds."""
+        end = time.monotonic() + timeout
+        while not condition():
+            if time.monotonic() > end:
+                self.fail("timed out waiting")
+            self.app.processEvents()
+            time.sleep(0.005)
+
+    def run_batch(self):
+        """Press Run and wait for the end-of-batch dialog."""
+        before = len(self.dialogs)
+        self.ui.performAssembly()
+        self.wait_until(lambda: len(self.dialogs) > before)
+
+
+class TheWindowStaysResponsive(WindowTestCase):
+    """#126: the batch runs off the GUI thread, so the window repaints and answers while it runs."""
+
+    def test_a_timer_keeps_firing_during_the_batch(self):
+        ticks = []
+        timer = assemblyQt.QtCore.QTimer()
+        timer.timeout.connect(lambda: ticks.append(1))
+        timer.start(10)
+        self.addCleanup(timer.stop)
+        during = []
+
+        def slow(configs, settings, log=print, on_sample=None):
+            start = len(ticks)
+            time.sleep(0.5)
+            during.append(len(ticks) - start)
+            return [batch.SampleResult("a", ok=True)]
+        self.replace_batch(slow)
+        self.select(self.conf("a"))
+        self.run_batch()
+        self.assertGreater(during[0], 5)
+
+    def test_log_lines_and_the_current_sample_arrive_in_order(self):
+        seen = []
+        self.ui.logArea.textChanged.connect(
+            lambda: seen.append(("log", self.ui.logArea.toPlainText().splitlines()[-1])))
+        self.ui.selectedFilesArea.textChanged.connect(
+            lambda: seen.append(("conf", self.ui.selectedFilesArea.toPlainText())))
+
+        def chatty(configs, settings, log=print, on_sample=None):
+            for config in configs:
+                on_sample(config)
+                for i in range(200):
+                    log("%s line %d" % (config.project_name, i))
+            return [batch.SampleResult(c.project_name, ok=True) for c in configs]
+        self.replace_batch(chatty)
+        self.select(self.conf("a"), self.conf("b"))
+        seen.clear()
+        self.run_batch()
+
+        logged = [text for kind, text in seen if kind == "log"]
+        self.assertEqual(logged, ["%s line %d" % (p, i) for p in "ab" for i in range(200)])
+        # The highlight moves to b before b's first line.
+        marks = [(kind, text) for kind, text in seen if kind == "conf" and "<---" in text]
+        self.assertEqual(marks[-1][1], "a.conf\nb.conf  <---")
+        self.assertLess(seen.index(marks[-1]), seen.index(("log", "b line 0")))
+        self.assertGreater(seen.index(marks[-1]), seen.index(("log", "a line 199")))
+
+
+class DuringABatch(WindowTestCase):
+    """#126: a batch that waits, on its own thread, until the test lets it finish."""
+
+    def setUp(self):
+        super().setUp()
+        self.started, self.release = threading.Event(), threading.Event()
+        self.addCleanup(self.release.set)
+
+        def held(configs, settings, log=print, on_sample=None):
+            self.started.set()
+            self.release.wait(10)
+            return [batch.SampleResult("a", ok=True)]
+        self.replace_batch(held)
+        self.select(self.conf("a"))
+        self.ui.performAssembly()
+        self.wait_until(self.started.is_set)
+
+    def finish(self):
+        self.release.set()
+        self.wait_until(lambda: self.dialogs)
+
+    def inputs(self):
+        ui = self.ui
+        return [w.isEnabled() for w in (ui.runButton, ui.inputFileButton, ui.numThreadsCombo, ui.memoryCombo,
+                                        ui.intermediateFilesCombo)]
+
+    def test_the_inputs_are_disabled_and_run_says_running(self):
+        self.assertEqual(self.inputs(), [False] * 5)
+        self.assertEqual(self.ui.runButton.text(), "Running\u2026")
+        self.finish()
+
+    def test_closing_is_refused_until_it_finishes(self):
+        self.form.show()
+        self.assertFalse(self.form.close())
+        self.assertTrue(self.form.isVisible())
+        self.assertEqual(len(self.dialogs), 1)
+        icon, title, text = self.dialogs[0]
+        self.assertEqual(icon, assemblyQt.QMessageBox.Information)
+        self.assertIn("A batch is running. The window can be closed when it finishes.", text)
+        self.assertIn("Ctrl-C in the terminal GRACy was started from", text)
+        self.release.set()
+        self.wait_until(lambda: len(self.dialogs) == 2)
+        self.assertTrue(self.form.close())
+
+    def test_the_inputs_come_back_when_it_finishes(self):
+        self.finish()
+        self.assertEqual(self.inputs(), [True] * 5)
+        self.assertEqual(self.ui.runButton.text(), "Run")
+        self.assertEqual(os.getcwd(), self.batch_dir)
+        self.assertEqual(self.dialogs[0][:2], (assemblyQt.QMessageBox.Information, "Assembly finished"))
+
+
+class APipelineCrash(WindowTestCase):
+    """#126: an exception escaping the pipeline is a bug; the window says so instead of hanging."""
+
+    def test_it_is_reported_and_the_window_can_be_used_again(self):
+        def broken(configs, settings, log=print, on_sample=None):
+            log("first sample done")
+            raise RuntimeError("boom")
+        self.replace_batch(broken)
+        self.select(self.conf("a"))
+        self.run_batch()
+
+        self.assertEqual(self.dialogs, [(assemblyQt.QMessageBox.Critical, "Assembly stopped",
+                                         "Assembly stopped unexpectedly. Samples that had finished keep "
+                                         "their results; see the log for details.")])
+        log = self.ui.logArea.toPlainText()
+        self.assertIn("first sample done", log)
+        self.assertIn("Assembly stopped: RuntimeError: boom", log)
+        self.assertIn("Traceback (most recent call last)", log)
+        self.assertIn('raise RuntimeError("boom")', log)
+        self.assertTrue(self.ui.runButton.isEnabled())
+        self.assertEqual(self.ui.runButton.text(), "Run")
+
+
+@unittest.skipUnless(assemblyQt is not None, "assemblyQt not importable: %s" % _IMPORT_ERR)
+class CtrlCInTheTerminal(unittest.TestCase):
+    """#126: the window can't be closed mid-batch, so Ctrl-C in the terminal must still end GRACy.
+    Python's own handler would only raise KeyboardInterrupt once Qt hands control back, which a
+    running batch never does."""
+
+    def test_it_ends_the_module(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_module_scaling import open_window
+        self.assertTrue(open_window("assembly/assemblyQt.py")["ctrl_c_ends_it"])
+
 
 class TheWindowDelegates(WindowTestCase):
 
@@ -115,7 +272,7 @@ class TheWindowDelegates(WindowTestCase):
         self.ui.numThreadsCombo.setCurrentText("6")
         self.ui.memoryCombo.setCurrentText("16")
         self.ui.intermediateFilesCombo.setCurrentText("Yes")
-        self.ui.performAssembly()
+        self.run_batch()
 
         self.assertEqual(len(calls), 1)
         configs, settings = calls[0]
@@ -128,7 +285,7 @@ class TheWindowDelegates(WindowTestCase):
     def test_an_invalid_batch_shows_its_problems_and_runs_nothing(self):
         calls = self.record_batches()
         self.select(self.conf("a", extra="Bogus_key\tyes\n"))
-        self.ui.performAssembly()
+        self.run_batch()
 
         self.assertEqual(calls, [])
         self.assertEqual(len(self.dialogs), 1)
@@ -140,7 +297,7 @@ class TheWindowDelegates(WindowTestCase):
                                     marker="/x/a/FAILED")
         self.record_batches([failed])
         self.select(self.conf("a"))
-        self.ui.performAssembly()
+        self.run_batch()
 
         self.assertEqual(len(self.dialogs), 1)
         icon, title, text = self.dialogs[0]
@@ -152,13 +309,13 @@ class TheWindowDelegates(WindowTestCase):
         # #123: a sample that completed with a gap left open is something to check.
         self.record_batches([batch.SampleResult("a", ok=True, warnings=["1 gap left open"], log="/x/a/logFile.log")])
         self.select(self.conf("a"))
-        self.ui.performAssembly()
+        self.run_batch()
         self.assertEqual(self.dialogs[0][0], assemblyQt.QMessageBox.Warning)
 
     def test_a_clean_batch_is_information(self):
         self.record_batches([batch.SampleResult("a", ok=True)])
         self.select(self.conf("a"))
-        self.ui.performAssembly()
+        self.run_batch()
         self.assertEqual(self.dialogs[0][0], assemblyQt.QMessageBox.Information)
 
 
@@ -167,7 +324,7 @@ class TheWindowRunsARealBatch(WindowTestCase):
     def test_a_sample_that_fails_the_input_check(self):
         self.select(self.conf("cut", read1_text="@r1/1\nACGT\n"))
         os.chdir(self.dir)
-        self.ui.performAssembly()
+        self.run_batch()
 
         self.assertTrue(os.path.isfile(os.path.join(self.batch_dir, "cut", batch.MARKER_NAME)))
         self.assertEqual(len(self.dialogs), 1)

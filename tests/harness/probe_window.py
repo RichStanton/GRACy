@@ -7,7 +7,8 @@ so that, once the window is shown, this prints one JSON line and exits instead o
 user:
     {"scale": <device pixel ratio Qt applied>, "font_dpi": <logical DPI text is drawn at>,
      "qt_font_dpi": <QT_FONT_DPI the module started Qt with, or null>,
-     "clipped": [[widget, text, width its text needs, width it has], ...]}
+     "clipped": [[widget, text, width its text needs, width it has], ...],
+     "ctrl_c_ends_it": <true when Ctrl-C (SIGINT) has its default action, ending the process (#126)>}
 A label's or button's text is "clipped" when it is wider than the widget (the #108 symptom).
 Run it with QT_QPA_PLATFORM=offscreen. The offscreen platform draws text at 100 dpi whatever
 QT_FONT_DPI says (only the X platform reads it), so qt_font_dpi reports what the module asked for.
@@ -16,6 +17,7 @@ QT_FONT_DPI says (only the X platform reads it), so qt_font_dpi reports what the
 import json
 import os
 import runpy
+import signal
 import sys
 
 from PyQt5 import QtWidgets
@@ -40,7 +42,8 @@ def report(app):
     print(json.dumps({"scale": screen.devicePixelRatio(),
                       "font_dpi": screen.logicalDotsPerInch(),
                       "qt_font_dpi": os.environ.get("QT_FONT_DPI"),
-                      "clipped": [c for w in windows for c in clipped(w)]}))
+                      "clipped": [c for w in windows for c in clipped(w)],
+                      "ctrl_c_ends_it": signal.getsignal(signal.SIGINT) == signal.SIG_DFL}))
     return 0
 
 

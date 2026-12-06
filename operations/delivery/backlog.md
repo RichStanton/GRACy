@@ -95,7 +95,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | # | Title | Blocked by | State |
 |---|---|---|---|
 | [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc (tracking; decisions, chapter plan and the 2020 PDF's known drift recorded on the issue; split with `to-issues` when unblocked) — `ready-for-human` | #14, #61, and all other open issues (maintainer's choice) | open |
-| [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | in PR #120 |
+| [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status
 
@@ -242,4 +242,4 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   PR #114) and #110 (duplicate `Project_name`, PR #115). #63 was closed as not reproducible. #103 (gaps near a genome end reported, PR #117) merged. Triage needed: #111, #112, #116.
   Detail in the [journal](../journal/2026-12-06.md).
   - **Manual:** decided the 2020 PDF is replaced by a Markdown manual for this fork (#118, tracking,
-    held until the open issues are done); tool name fixed in the docs (#119, PR #120).
+    held until the open issues are done); tool name fixed in the docs (#119, PR #120, merged).

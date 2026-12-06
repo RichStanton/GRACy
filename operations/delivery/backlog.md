@@ -26,7 +26,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#37](https://github.com/RichStanton/GRACy/issues/37) | BUG-9: `mergeQualFilteredMates.py` writes reads in random set order → assembly not reproducible | — | ✅ closed (PR #38) |
 | [#52](https://github.com/RichStanton/GRACy/issues/52) | BUG-10: prinseq exits 0 on bad input; truncated FASTQ silently loses reads (fixed: runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum; line-break cuts → #86) | — | ✅ closed (PR #87) |
 | [#54](https://github.com/RichStanton/GRACy/issues/54) | Harden: `tabix -f` so a stale index can't make consensus skip variants (edge case; no observed impact) | — | ✅ closed (PR #55) |
-| [#108](https://github.com/RichStanton/GRACy/issues/108) | GUI doesn't scale on high-DPI displays: tiny at 100%, text cut off when Linux scaling is raised (plan: one factor from `GRACY_SCALE`, else the desktop's `Xft.dpi` ÷ 96; launcher scales itself and starts modules with `QT_SCALE_FACTOR` + `QT_FONT_DPI=96`) | — | open |
+| [#108](https://github.com/RichStanton/GRACy/issues/108) | GUI doesn't scale on high-DPI displays: tiny at 100%, text cut off when Linux scaling is raised (fixed: `uiscale.py`, one factor from `GRACY_SCALE`, else the user's `QT_SCALE_FACTOR`, else `Xft.dpi` ÷ 96 floored at 1; each module sets `QT_SCALE_FACTOR` + `QT_FONT_DPI=96` before its QApplication; launcher layout scales; 7 labels cut off at 1× widened. Laptop/VM check by maintainer pending; assembly and genotyping smoke not run) | — | ✅ closed (PR #114) |
 
 ## Improvement plan — mechanical (`ready-for-agent`)
 

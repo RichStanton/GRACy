@@ -112,7 +112,7 @@ SITES = {
     "snpCalling/snpCallingQt.py": (0, 0),
     "genotyping/genotypingQt.py": (0, 0),
     "assembly/utils/gapPrediction.py": (0, 0),
-    "readsFiltering/readsFilteringQt.py": (1, 0),  # host removal stays (--local, unmapped reads only)
+    "utils/readsfilteringpipeline.py": (1, 0),  # host removal stays (--local, unmapped reads only); #133
 }
 
 

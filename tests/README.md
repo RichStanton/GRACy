@@ -109,8 +109,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   thresholds as Yes.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
-  (~1.5 min). All five steps on, for merlin + merlinVar renamed to sampleA/sampleB, with threads pinned
-  at 4. The host is a bowtie2 index of Merlin 100,001–110,000 and the recoding table is generated at
+  (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it
+  drove the window offscreen). All five steps on, for merlin + merlinVar renamed to sampleA/sampleB, with
+  threads pinned at 4. The host is a bowtie2 index of Merlin 100,001–110,000 and the recoding table is generated at
   run time. Sanity: read counts never increase, host removal takes 2–8% of reads (actual ~4.4%),
   renaming applied, ≥ 95% of Merlin covered (computed from the base count, not the module's "Percentage of
   bases covered" row, which was a fraction until #75) and ≥ 90% mapping. Since #76 the "original reads"
@@ -245,6 +246,13 @@ plain, variant and `--with-failing-genome` runs, whose summary must read as befo
 (before #128 three of them ran into the next line). `test_assemblypipeline.py`'s `LogFileText` checks
 the header lines and that a stage switched off with its output missing fails once, naming the file,
 with no "Now exiting" or "ERROR!" lines (CI, no tools).
+
+**The headless reads filtering pipeline** (#133). `test_readsfilteringpipeline.py` runs `filter_batch()`
+with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,
+and a sample whose reads fail the input check fails before any tool runs. It checks the results, the
+`<prefix>_FAILED` marker, `summaryTable.txt`, recoding, `on_sample`, the scratch folder and each of
+`check_inputs()`'s checks. `test_coverageplot.py` draws a plot with no Qt (skipped without matplotlib);
+`test_readsfiltering_window.py` drives the window offscreen with `filter_batch` replaced by a recorder.
 
 **The headless assembly pipeline** (#14, ADR-0007). `test_assemblypipeline.py` runs
 `assemble_batch()` / `assemble_sample()` with no Qt and no toolchain, so it runs in CI: a sample whose

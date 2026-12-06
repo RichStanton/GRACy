@@ -238,5 +238,59 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.assertTrue(any("input check" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
 
 
+DRIVE_HEADLESS = r"""
+import json, sys
+sys.path.insert(0, %(utils)r)
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("smoke_readsfiltering", %(harness)r)
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+import readsfilteringpipeline, batch
+seen = {}
+def fake(pairs, settings, log=print, on_sample=None):
+    seen["pairs"] = [[Path(a).name, Path(b).name] for a, b in pairs]
+    seen["settings"] = {k: getattr(settings, k) for k in settings.__dataclass_fields__}
+    return []
+readsfilteringpipeline.filter_batch = fake
+h.prepare_inputs = lambda folder, failing=False: (Path(folder) / "host.rev.1.bt2", Path(folder) / "codes.txt")
+h.write_broken_sample = lambda folder: (Path(folder) / "broken_1.fastq", Path(folder) / "broken_2.fastq")
+seen["out"] = str(h.run_once(Path(%(run_dir)r), failing=%(failing)r))
+seen["qt"] = sorted(m for m in sys.modules if m.startswith("PyQt"))
+print(json.dumps(seen))
+"""
+
+
+class DrivesThePipelineHeadless(unittest.TestCase):
+    """#133: the harness calls readsfilteringpipeline.filter_batch itself, with no window and no Qt."""
+
+    def drive(self, failing):
+        import json, subprocess, sys
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = DRIVE_HEADLESS % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                                 "run_dir": run_dir, "failing": failing}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return run_dir, json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_the_smoke_settings_all_five_steps_on(self):
+        run_dir, seen = self.drive(failing=False)
+        self.assertEqual(seen["pairs"], [["merlin_1.fastq", "merlin_2.fastq"], ["merlinVar_1.fastq", "merlinVar_2.fastq"]])
+        self.assertEqual(seen["settings"], {
+            "threads": 4, "batch_dir": run_dir + "/output", "host_removal": True, "name_recoding": True,
+            "trimming": True, "deduplication": True, "merlin_alignment": True,
+            "installation_directory": str(REPO) + "/", "scratch_dir": run_dir + "/work",
+            "adapter1": "", "adapter2": "", "bowtie_index": run_dir + "/inputs/host.rev.1.bt2",
+            "recoding_file": run_dir + "/inputs/codes.txt"})
+        self.assertEqual(seen["out"], run_dir + "/output")
+        self.assertEqual(seen["qt"], [])
+
+    def test_the_failing_sample_goes_first(self):
+        _, seen = self.drive(failing=True)
+        self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
+        self.assertEqual(len(seen["pairs"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

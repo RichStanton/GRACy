@@ -125,14 +125,14 @@ def _clean_reads(s):
 	ctx.stage = "1 (clean reads)"
 	#***************************************************************
 
-	logFile.write("Quality filtering: "+("yes" if config.quality_filter else "no"))
+	logFile.write("Quality filtering: "+("yes" if config.quality_filter else "no")+"\n")
 
 	if config.quality_filter:
 
 		log("Starting filtering for sample "+projectName)
 
 		now = datetime.datetime.now()
-		logFile.write("Quality filtering started at "+now.strftime("%H:%M"))
+		logFile.write("Quality filtering started at "+now.strftime("%H:%M")+"\n")
 
 		log("*  Running prinseq.....")
 
@@ -193,7 +193,7 @@ def _denovo_assembly(s):
 		log("*  Normalizing reads....")
 
 		now = datetime.datetime.now()
-		logFile.write("De novo assembly started at "+now.strftime("%H:%M"))
+		logFile.write("De novo assembly started at "+now.strftime("%H:%M")+"\n")
 		log("\nPerforming denovo assembly.......")
 		runner.run("interleave-reads.py", "1_cleanReads/qualityFiltered_1.fq", "1_cleanReads/qualityFiltered_2.fq", "-o", "paired.fq")
 		availableMemory = str(settings.memory_gb)
@@ -220,12 +220,8 @@ def _denovo_assembly(s):
 		log("\nNo de novo required for sample "+projectName+"")
 
 		if os.path.isfile("./2_spadesAssembly/scaffolds.fasta") == False:
-			log("You chose not to run assembler but scaffolds.fasta file is not there. Now exiting......")
-			logFile.write("ERROR!\n You chose not to run assembler but scaffolds.fasta file is not there\n")
 			raise FileNotFoundError("de novo assembly is off but ./2_spadesAssembly/scaffolds.fasta is not there")
 	if os.path.isfile("./2_spadesAssembly/scaffolds.fasta") == False:
-		log("Something went wrong with the assembly. Now exiting......")
-		logFile.write("ERROR!\n Something went wrong with the assembly\n")
 		raise RuntimeError("de novo assembly produced no ./2_spadesAssembly/scaffolds.fasta")
 	else:
 		shutil.rmtree("./2_spadesAssembly/corrected", ignore_errors=True)
@@ -241,7 +237,7 @@ def _scaffold(s):
 	#***************************************************************
 	if config.scaffolding:
 		now = datetime.datetime.now()
-		logFile.write("Scaffolding started at "+now.strftime("%H:%M")+"")
+		logFile.write("Scaffolding started at "+now.strftime("%H:%M")+"\n")
 
 		log("\nPerforming scaffodling on sample "+projectName)
 
@@ -305,15 +301,13 @@ def _scaffold(s):
 
 		log("Scaffolding completed on sample "+projectName+"!!")
 
-		logFile.write("Scaffolding finishes at "+now.strftime("%H:%M"))
+		logFile.write("Scaffolding ended at "+now.strftime("%H:%M")+"\n")
 		os.chdir("../")
 	else:
 
 		log("\nNo scaffolding required for sample "+projectName)
 
 		if os.path.isfile("./3_scaffoldsOrientation/finalScaffold.fasta") == False:
-			log("You chose not to run the scaffolding step but finalScaffold.fasta file is not there. Now exiting......")
-			logFile.write("You chose not to run the scaffolding step but finalScaffold.fasta file is not there. Now exiting......")
 			raise FileNotFoundError("scaffolding is off but ./3_scaffoldsOrientation/finalScaffold.fasta is not there")
 
 
@@ -358,8 +352,6 @@ def _first_consensus(s):
 		os.chdir("../")
 	else:
 		if os.path.isfile("./4_createConsensus/"+projectName+"_genome.fasta")==False:
-			log("You chose not to run the consensus call step but "+projectName+"_genome.fasta  file is not there. Now exiting......")
-			logFile.write("You chose not to run the consensus call step but "+projectName+"_genome.fasta  file is not there. Now exiting......")
 			raise FileNotFoundError("first consensus is off but ./4_createConsensus/"+projectName+"_genome.fasta is not there")
 
 
@@ -515,15 +507,13 @@ def _refine_assembly(s):
 		finalScaffoldFile.close()
 
 		now = datetime.datetime.now()
-		logFile.write("Assembly sequence refining ended at "+now.strftime("%H:%M"))
+		logFile.write("Assembly sequence refining ended at "+now.strftime("%H:%M")+"\n")
 
 		os.chdir("../")
 
 	else:
 		if os.path.isfile("./5_refineAssembly/finalScaffold.fasta")==False:
-			log("You chose not to run the assembly refining step but the finalScaffold.fasta file is not there. Now exiting......")
-			logFile.write("You chose not to run the assembly refining step but the finalScaffold.fasta file is not there. Now exiting......")
-			raise FileNotFoundError("refine assembly is off but its expected output is not there (see logFile.log)")
+			raise FileNotFoundError("refine assembly is off but ./5_refineAssembly/finalScaffold.fasta is not there")
 
 
 def _final_consensus(s):
@@ -658,8 +648,6 @@ def _final_consensus(s):
 		os.chdir("../")
 	else:
 		if os.path.isfile("./6_createConsensus/"+projectName+"_genome.fasta")==False:
-			log("You chose not to run the consensus call step but "+projectName+"_genome.fasta  file is not there. Now exiting......")
-			logFile.write("You chose not to run the consensus call step but "+projectName+"_genome.fasta  file is not there. Now exiting......")
 			raise FileNotFoundError("final consensus is off but ./6_createConsensus/"+projectName+"_genome.fasta is not there")
 
 
@@ -704,9 +692,9 @@ def _run_sample(config, settings, log, ctx):
 	read1, read2, read1_toFill, read2_toFill = s.read1, s.read2, s.read1_toFill, s.read2_toFill
 
 	now = datetime.datetime.now()
-	logFile.write("Date: "+now.strftime("%Y-%m-%d"))
-	logFile.write("Sample name: "+projectName)
-	logFile.write("Read1 fastq: "+read1)
+	logFile.write("Date: "+now.strftime("%Y-%m-%d")+"\n")
+	logFile.write("Sample name: "+projectName+"\n")
+	logFile.write("Read1 fastq: "+read1+"\n")
 	logFile.write("Read2 fastq: "+read2+"\n\n\n")
 
 	# Both pairs the conf names, whichever stages are switched on (#86): the reads to assemble,

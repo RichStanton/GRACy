@@ -344,6 +344,67 @@ class OnlyTheCoverageGapRunKeepsIntermediateFiles(unittest.TestCase):
 
 
 
+# The stage time lines of a plain smoke run's logFile.log on master before #128 (2026-12-06).
+MASTER_TIMES = """Quality filtering: yesQuality filtering started at 18:49
+Quality filtering ended at 18:49
+De novo assembly started at 18:49
+De novo assembly ended at 18:51
+Scaffolding started at 18:51
+Scaffolding finishes at 18:52First consensus calling started at 18:52
+First consensus calling ended at 18:53
+Assembly sequence refining started at 18:53
+Assembly sequence refining ended at 18:53Second consensus calling started at 18:53
+Second consensus calling ended at 18:56
+"""
+FIXED_TIMES = """Quality filtering: yes
+Quality filtering started at 18:49
+
+\n[prinseq] ...
+Quality filtering ended at 18:49
+
+De novo assembly started at 18:49
+De novo assembly ended at 18:51
+
+Scaffolding started at 18:51
+Scaffolding ended at 18:52
+First consensus calling started at 18:52
+
+First consensus calling ended at 18:53
+
+Assembly sequence refining started at 18:53
+
+Assembly sequence refining ended at 18:53
+Second consensus calling started at 18:53
+
+Second consensus calling ended at 18:56
+
+"""
+
+
+class StageTimeLines(unittest.TestCase):
+    """#128: every stage's started at / ended at line ends straight after its time, and each of the
+    six stages (all on in every smoke run) has both."""
+
+    def setUp(self):
+        self.h = _load_harness()
+
+    def test_the_fixed_log_passes(self):
+        self.assertEqual(self.h.check_stage_times(FIXED_TIMES), [])
+
+    def test_master_before_128_fails(self):
+        problems = self.h.check_stage_times(MASTER_TIMES)
+        joined = "\n".join(problems)
+        self.assertIn("Quality filtering: yesQuality filtering started at 18:49", joined)
+        self.assertIn("Scaffolding finishes at 18:52First consensus calling started at 18:52", joined)
+        self.assertIn("Assembly sequence refining ended at 18:53Second consensus", joined)
+        self.assertIn("Scaffolding ended at", joined)   # missing: master says "finishes"
+
+    def test_a_stage_without_its_pair(self):
+        text = FIXED_TIMES.replace("First consensus calling ended at 18:53\n", "")
+        self.assertEqual(self.h.check_stage_times(text),
+                         ["logFile.log has no 'First consensus calling ended at HH:MM' line"])
+
+
 class ThroughTheWindow(unittest.TestCase):
     """#126 --via-window: the batch runs through the real window, offscreen, on its worker thread."""
 

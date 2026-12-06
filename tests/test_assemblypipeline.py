@@ -264,5 +264,56 @@ class IntermediateFiles(BatchFolder):
             self.assertIn("s: intermediate files not all removed (see ", fh.read())
 
 
+
+class LogFileText(BatchFolder):
+    """#128: logFile.log's lines each end in a newline, and a failure is reported once, by the error.
+
+    Every stage is switched off; whatever the off stages need from an earlier run is put in place up
+    to the stage under test, so the sample fails there without running a tool."""
+
+    STAGES = [   # stage, what it needs from an earlier run when off
+        ("2 (de novo assembly)", "2_spadesAssembly/scaffolds.fasta"),
+        ("3 (scaffolding)", "3_scaffoldsOrientation/finalScaffold.fasta"),
+        ("4 (first consensus)", "4_createConsensus/s_genome.fasta"),
+        ("5 (refine assembly)", "5_refineAssembly/finalScaffold.fasta"),
+        ("6 (final consensus)", "6_createConsensus/s_genome.fasta"),
+    ]
+
+    def fail_in(self, index):
+        """Run sample s with STAGES[index]'s output missing; return its result and logFile.log."""
+        for _, name in self.STAGES[:index]:
+            path = os.path.join(self.batch_dir, "s", name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(">x\nACGT\n")
+        result = self.run_batch(self.conf("s", **ALL_STAGES_OFF))[0]
+        with open(os.path.join(self.batch_dir, "s", "logFile.log")) as fh:
+            return result, fh.read()
+
+    def test_the_header_lines_each_have_their_own_line(self):
+        result, text = self.fail_in(0)
+        lines = [l for l in text.splitlines() if l.strip()]
+        self.assertEqual([l.split(":")[0] for l in lines[:5]],
+                         ["Date", "Sample name", "Read1 fastq", "Read2 fastq", "Quality filtering"])
+        self.assertEqual(lines[4], "Quality filtering: no")
+        self.assertTrue(lines[2].endswith("merlin_1.fastq"), lines[2])
+        self.assertEqual(text.count("ERROR in stage 2 (de novo assembly)"), 1)
+
+    def test_a_stage_that_is_off_with_its_output_missing_fails_once_naming_the_file(self):
+        for index, (stage, name) in enumerate(self.STAGES):
+            with self.subTest(stage=stage):
+                shutil.rmtree(self.batch_dir)
+                os.mkdir(self.batch_dir)
+                shutil.rmtree(os.path.join(self.dir, "s_reads"), ignore_errors=True)
+                self.lines.clear()
+                result, text = self.fail_in(index)
+                self.assertFalse(result.ok)
+                self.assertEqual(result.stage, stage)
+                self.assertIn("./" + name, result.reason)
+                for where, words in (("logFile.log", text), ("the window log", "\n".join(self.lines))):
+                    self.assertNotIn("Now exiting", words, where)
+                    self.assertNotIn("ERROR!", words, where)
+
+
 if __name__ == "__main__":
     unittest.main()

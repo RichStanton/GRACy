@@ -241,7 +241,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 - **2026-12-05 / 06** — **the command-runner rollout is complete** (#46–#50, launcher #16; no `os.system`
   left), with a smoke test + golden per module first (#66–#70). Also merged: #13, #15, #52, #58, #60,
   #65, #73/#82, #75, #76, #86 (ADR-0006), #91, #96, #99, #102, #104 and #108 (high-DPI scaling,
-  PR #114) and #110 (duplicate `Project_name`, PR #115). #63 was closed as not reproducible. #103 (gaps near a genome end reported, PR #117) merged. #112 (a joined piece is spliced only if its ends lie in their flanks, PR #125) merged. Triage needed: #111, #116.
+  PR #114) and #110 (duplicate `Project_name`, PR #115). #63 was closed as not reproducible. #103 (gaps near a genome end reported, PR #117) merged. #112 (a joined piece is spliced only if its ends lie in their flanks, PR #125) merged. Triage needed: #111, #122, #123.
   Detail in the [journal](../journal/2026-12-06.md).
   - **Manual:** decided the 2020 PDF is replaced by a Markdown manual for this fork (#118, tracking,
     held until the open issues are done); tool name fixed in the docs (#119, PR #120, merged).

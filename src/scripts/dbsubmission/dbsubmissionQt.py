@@ -18,6 +18,8 @@ import os,sys,time,shutil,traceback
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# The window scales as a whole on high-DPI displays (#108).
+import uiscale
 # Tools run through the command runner, no shell (#50, ADR-0004); helpers stdlib-only, in utils/.
 from toolrunner import ToolRunner, ToolError, SampleLog, remove_files
 import batch
@@ -82,7 +84,7 @@ class Ui_Form(object):
 		self.newProjectCombo.addItem("")
 		self.newProjectCombo.addItem("")
 		self.label_8 = QtWidgets.QLabel(Form)
-		self.label_8.setGeometry(QtCore.QRect(530, 20, 161, 20))
+		self.label_8.setGeometry(QtCore.QRect(530, 20, 171, 20))
 		self.label_8.setObjectName("label_8")
 		self.newSampleCombo = QtWidgets.QComboBox(Form)
 		self.newSampleCombo.setGeometry(QtCore.QRect(530, 110, 90, 28))
@@ -90,7 +92,7 @@ class Ui_Form(object):
 		self.newSampleCombo.addItem("")
 		self.newSampleCombo.addItem("")
 		self.label_9 = QtWidgets.QLabel(Form)
-		self.label_9.setGeometry(QtCore.QRect(530, 90, 181, 20))
+		self.label_9.setGeometry(QtCore.QRect(530, 90, 191, 20))
 		self.label_9.setObjectName("label_9")
 		self.testSubmissionCombo = QtWidgets.QComboBox(Form)
 		self.testSubmissionCombo.setGeometry(QtCore.QRect(530, 190, 90, 28))
@@ -584,6 +586,7 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()
 	installationDirectory = sys.argv[1]

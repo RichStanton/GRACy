@@ -40,6 +40,21 @@ This runs once. It installs the bundled Conda environments (`src/conda/`, plus `
 
 This opens the main launcher window with six module buttons.
 
+### High-DPI displays
+
+GRACy's windows scale with your desktop's display scaling (for example 150% in your Linux display
+settings). Text and boxes grow together, so nothing is cut off. If the size still isn't right, such
+as on a high-DPI screen left at 100%, or in a virtual machine, set the scale yourself with
+`GRACY_SCALE`:
+
+```bash
+GRACY_SCALE=1.5 ./GRACy.py
+```
+
+Any positive number works: `2` doubles everything, and `0.8` makes it smaller. The setting covers
+the launcher and every module it opens. One scale applies to the whole screen, so on a setup with
+two monitors at different scalings, pick the one that suits the monitor you use GRACy on.
+
 ---
 
 ## Pipeline Modules

@@ -42,6 +42,8 @@ def collectKmers(sequence, kmerLength):
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# The window scales as a whole on high-DPI displays (#108).
+import uiscale
 # Tools run through the command runner (#47, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
@@ -69,7 +71,7 @@ class Ui_Form(object):
 		self.label_3.setGeometry(QtCore.QRect(550, 80, 211, 20))
 		self.label_3.setObjectName("label_3")
 		self.label_4 = QtWidgets.QLabel(Form)
-		self.label_4.setGeometry(QtCore.QRect(550, 160, 231, 20))
+		self.label_4.setGeometry(QtCore.QRect(550, 160, 261, 20))
 		self.label_4.setObjectName("label_4")
 		self.label_5 = QtWidgets.QLabel(Form)
 		self.label_5.setGeometry(QtCore.QRect(550, 240, 171, 20))
@@ -121,7 +123,7 @@ class Ui_Form(object):
 		self.selectedFilesArea.setReadOnly(True)
 		self.selectedFilesArea.setObjectName("selectedFilesArea")
 		self.label_8 = QtWidgets.QLabel(Form)
-		self.label_8.setGeometry(QtCore.QRect(820, 160, 211, 20))
+		self.label_8.setGeometry(QtCore.QRect(820, 160, 231, 20))
 		self.label_8.setObjectName("label_8")
 		self.minimumReadsEntry = QtWidgets.QLineEdit(Form)
 		self.minimumReadsEntry.setGeometry(QtCore.QRect(820, 180, 211, 32))
@@ -816,6 +818,7 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()
 	installationDirectory = sys.argv[1]

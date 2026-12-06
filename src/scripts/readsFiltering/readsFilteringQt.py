@@ -39,6 +39,8 @@ def filtered_reads_label(hostRemoval, trimming):
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
+# The window scales as a whole on high-DPI displays (#108).
+import uiscale
 # Tools run through the command runner (#46, ADR-0004): a failure raises and fails that sample.
 from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
@@ -115,13 +117,13 @@ class Ui_Form(object):
 		self.adaptersTrimmingCheckbox.setGeometry(QtCore.QRect(30, 60, 191, 25))
 		self.adaptersTrimmingCheckbox.setObjectName("adaptersTrimmingCheckbox")
 		self.sampleNameRecodingCheckbox = QtWidgets.QCheckBox(self.frame)
-		self.sampleNameRecodingCheckbox.setGeometry(QtCore.QRect(30, 100, 251, 25))
+		self.sampleNameRecodingCheckbox.setGeometry(QtCore.QRect(30, 100, 259, 25))
 		self.sampleNameRecodingCheckbox.setObjectName("sampleNameRecodingCheckbox")
 		self.readsDeduplicationCheckbox = QtWidgets.QCheckBox(self.frame)
 		self.readsDeduplicationCheckbox.setGeometry(QtCore.QRect(30, 140, 231, 25))
 		self.readsDeduplicationCheckbox.setObjectName("readsDeduplicationCheckbox")
 		self.merlinReferenceAlignmentCheckbox = QtWidgets.QCheckBox(self.frame)
-		self.merlinReferenceAlignmentCheckbox.setGeometry(QtCore.QRect(30, 180, 251, 25))
+		self.merlinReferenceAlignmentCheckbox.setGeometry(QtCore.QRect(30, 180, 259, 25))
 		self.merlinReferenceAlignmentCheckbox.setObjectName("merlinReferenceAlignmentCheckbox")
 		self.label_9 = QtWidgets.QLabel(Form)
 		self.label_9.setGeometry(QtCore.QRect(860, 10, 161, 21))
@@ -870,6 +872,7 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()
 	installationDirectory = sys.argv[1]

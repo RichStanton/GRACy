@@ -23,7 +23,9 @@ import os
 # `installationDirectory` is defined by the header install.sh prepends to GRACy.py.
 sys.path.insert(0, os.path.join(installationDirectory, "src", "scripts", "utils"))
 from toolpath import ensure_tool_path
-from launcher import ModuleLauncher, MODULES, LaunchError
+from launcher import ModuleLauncher, MODULES, LaunchError, layout
+# The window scales as a whole on high-DPI displays (#108); the modules scale themselves.
+import uiscale
 from tkinter import messagebox
 
 ensure_tool_path(installationDirectory)
@@ -76,27 +78,6 @@ class Toplevel1:
 
 		top.after(5000, reapModules)
 
-		def launchQC():
-			launch("readsFiltering")
-
-		def denovoAssembly():
-			launch("assembly")
-
-		def genotyping():
-			launch("genotyping")
-
-		def annotation():
-			launch("annotation")
-
-		def snpAnalysis():
-			launch("snpCalling")
-
-		def dbSubmission():
-			launch("dbsubmission")
-
-
-
-
 		'''This class configures and populates the toplevel window.
 		   top is the toplevel containing window.'''
 		_bgcolor = '#d9d9d9'  # X11 color: 'gray85'
@@ -113,8 +94,14 @@ class Toplevel1:
 		self.style.map('.',background=
 			[('selected', _compcolor), ('active',_ana2color)])
 
-		w=1000
-		h=700
+		# One factor for the window, its buttons, icons and Tk's text (#108): GRACY_SCALE, else the
+		# desktop's display scaling (Xft.dpi / 96), else 1. At 1 it is the layout GRACy always had.
+		factor = uiscale.scale_factor(os.environ, uiscale.read_xft_dpi)
+		top.tk.call("tk", "scaling", factor * 96.0 / 72.0)
+		scaled = layout(factor)
+		icons = installationDirectory + "src/GUI/IconsFinal/"
+
+		w, h = scaled["window"]
 		ws = root.winfo_screenwidth() # width of the screen
 		hs = root.winfo_screenheight() # height of the screen
 
@@ -125,47 +112,21 @@ class Toplevel1:
 		top.title("GRACy")
 		top.configure(highlightcolor="black",background="white")
 
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/filtering.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		readsQCButton = tk.Button(top, compound=tk.TOP,height=200,width=200,command=launchQC,image=photo1)
-		readsQCButton.place(x=30,y=30)
-		readsQCButton.image = photo1
+		def scaledIcon(icon, size):
+			return ImageTk.PhotoImage(Image.open(icons + icon).resize((size, size), Image.LANCZOS))
 
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/Classification.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		gentypingButton = tk.Button(top, compound=tk.TOP,height=200,width=200,command=genotyping,image=photo1)
-		gentypingButton.place(x=280,y=30)
-		gentypingButton.image = photo1
-	
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/Assembly.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		assemblyButton = tk.Button(top, compound=tk.TOP,height=200,width=200,command=denovoAssembly,image=photo1)
-		assemblyButton.place(x=530,y=30)
-		assemblyButton.image = photo1
+		for module, icon, x, y, size in scaled["tiles"]:
+			photo = scaledIcon(icon, size)
+			button = tk.Button(top, compound=tk.TOP, height=size, width=size, image=photo,
+				command=lambda module=module: launch(module))
+			button.place(x=x, y=y)
+			button.image = photo
 
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/Annotation.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		annotationButton = tk.Button(top, compound=tk.TOP,height=200,width=200,command=annotation,image=photo1)
-		annotationButton.place(x=780,y=30)
-		annotationButton.image = photo1
-
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/SNPcalling.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		snpAnalysisButton = tk.Button(top, compound=tk.TOP,height=200,width=200,command=snpAnalysis,image=photo1)
-		snpAnalysisButton.place(x=30,y=280)
-		snpAnalysisButton.image = photo1
-
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/DB.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		dbSubmissionButton = tk.Button(top, compound=tk.TOP,height=200,width=200,command=dbSubmission,image=photo1)
-		dbSubmissionButton.place(x=280,y=280)
-		dbSubmissionButton.image = photo1
-
-		image = Image.open(installationDirectory+"src/GUI/IconsFinal/IconGRACy.jpg")
-		photo1 =ImageTk.PhotoImage(image)
-		logoLabel = tk.Label(top, compound=tk.TOP,height=150,width=150,image=photo1,borderwidth=0,highlightthickness=0)
-		logoLabel.place(x=820,y=520)
-		logoLabel.image = photo1
+		icon, x, y, size = scaled["logo"]
+		photo = scaledIcon(icon, size)
+		logoLabel = tk.Label(top, compound=tk.TOP, height=size, width=size, image=photo, borderwidth=0, highlightthickness=0)
+		logoLabel.place(x=x, y=y)
+		logoLabel.image = photo
 	
 
 

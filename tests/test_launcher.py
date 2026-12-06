@@ -10,7 +10,6 @@ Real processes, no mocks: a throwaway install folder (with spaces in its path) w
 """
 
 import os
-import re
 import shutil
 import stat
 import sys
@@ -132,8 +131,10 @@ class LauncherSource(unittest.TestCase):
         self.assertEqual([l for l in self.lines if "os.system" in l or "shell=True" in l or "os.popen" in l], [])
 
     def test_every_button_launches_its_module_through_the_helper(self):
-        launched = re.findall(r'launch\("(\w+)"\)', self.src)
-        self.assertEqual(sorted(launched), sorted(launcher.MODULES))
+        """The buttons come from launcher.layout(), one per module (#108, test_launcher_scaling.py);
+        each calls launch(), which goes through ModuleLauncher."""
+        self.assertIn("command=lambda module=module: launch(module)", self.src)
+        self.assertIn("modules.launch(MODULES[name])", self.src)
         self.assertIn("ModuleLauncher(installationDirectory)", self.src)
 
     def test_finished_modules_are_reaped_periodically_and_failures_shown(self):

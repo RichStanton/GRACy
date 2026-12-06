@@ -485,12 +485,44 @@ def check_summary(run_dir, expected):
     return []
 
 
+# --- Intermediate files (#129): what "Leave intermediate files: No" leaves --------------------
+import intermediates  # noqa: E402
+REMOVED_LINE = "Intermediate files removed: "
+SAMPLE_FILES = ("logFile.log", "tools.log", "{name}.conf")   # outside the stage folders: never removed
+
+
+def _files_under(root):
+    root = Path(root)
+    return sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file() or p.is_symlink())
+
+
+def check_intermediates(run_dir, failed=None):
+    """merlin's folder must hold exactly the keep-list and its log the removal line; the sample
+    `failed`, if given, must not have been cleaned. Returns problems."""
+    problems = []
+    sample = Path(run_dir) / PROJECT_NAME
+    expected = sorted([n.format(name=PROJECT_NAME) for n in SAMPLE_FILES]
+                      + ["%s/%s" % (folder, n.format(name=PROJECT_NAME))
+                         for folder, names in intermediates.KEEP.items() for n in names])
+    found = _files_under(sample)
+    problems += ["intermediate file left in %s: %s" % (PROJECT_NAME, n) for n in found if n not in expected]
+    problems += ["kept file missing from %s: %s" % (PROJECT_NAME, n) for n in expected if n not in found]
+    log = sample / "logFile.log"
+    if not log.is_file() or REMOVED_LINE not in log.read_text():
+        problems.append("%s's logFile.log has no '%s...' line (#129)" % (PROJECT_NAME, REMOVED_LINE))
+    if failed is not None:
+        failed_log = Path(run_dir) / failed / "logFile.log"
+        if failed_log.is_file() and REMOVED_LINE in failed_log.read_text():
+            problems.append("the failed sample %s was cleaned; it must keep everything (#129)" % failed)
+    return problems
+
+
 def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False, missing_end=False):
     """Run the real assembly pipeline headless and return the produced genome's sequence.
 
     Calls `assemblypipeline.assemble_batch` directly (#14), with the run settings the smoke runs
-    have always used (4 threads, 8 GB, intermediate files not kept) and the run directory as the
-    batch folder. Returns the genome sequence (str). Raises RuntimeError if the merlin sample didn't
+    have always used (4 threads, 8 GB) and the run directory as the batch folder. Intermediate files
+    are removed (#129) except in the coverage-gap run, whose checks read stage 5's joined pieces. Returns the genome sequence (str). Raises RuntimeError if the merlin sample didn't
     deliver its `<project>_genome.fasta`. With `with_failing_sample`, a sample that must fail runs
     first in the same batch (see render_failing_conf).
     """
@@ -504,7 +536,7 @@ def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, covera
     confs = [str(conf_path)]
     if with_failing_sample:
         confs.insert(0, str(render_failing_conf(run_dir)))
-    settings = assemblypipeline.RunSettings(threads=4, memory_gb=8, keep_intermediate=False,
+    settings = assemblypipeline.RunSettings(threads=4, memory_gb=8, keep_intermediate=coverage_gap,
                                             installation_directory=str(REPO) + "/", batch_dir=str(run_dir))
     results = assemblypipeline.assemble_batch(assemblyconf.load_all(confs), settings)
 
@@ -631,6 +663,19 @@ def main(argv=None):
                 print("  - %s" % p, file=sys.stderr)
             return 1
         print("genome ends: ok (no missing end reported)")
+
+    if args.coverage_gap:
+        print("intermediate files: kept (this run keeps them for its stage 5 checks)")
+    else:
+        problems = check_intermediates(run_dir, failed=FAILING_PROJECT if args.with_failing_genome else None)
+        if problems:
+            print("\nINTERMEDIATE FILES check FAILED:", file=sys.stderr)
+            for p in problems:
+                print("  - %s" % p, file=sys.stderr)
+            return 1
+        removed = next(l for l in (run_dir / PROJECT_NAME / "logFile.log").read_text().splitlines()
+                       if REMOVED_LINE in l)
+        print("intermediate files: ok (exactly the keep-list left; %s)" % removed.split(REMOVED_LINE, 1)[1])
 
     expected = (SUMMARY_GAP if args.coverage_gap else SUMMARY_MISSING_END if args.missing_end else None)
     problems = check_summary(run_dir, expected)

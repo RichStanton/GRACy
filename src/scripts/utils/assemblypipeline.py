@@ -24,11 +24,12 @@ from Bio import SeqIO
 # GRACy's bundled conda bins must be on PATH before any tool runs (#33). See toolpath.py.
 from toolpath import ensure_tool_path
 # #12 / ADR-0004: tools fail loudly; a failed sample doesn't stop the batch.
-from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
+from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
 import qualityfilter
 import genomeends
+import intermediates
 import gapreport
 from alignment import bowtie2_index, align_pe
 import batch
@@ -257,7 +258,7 @@ def _denovo_assembly(s):
 
 
 def _scaffold(s):
-	config, settings, ctx, log, runner, logFile, projectName, installationDirectory, threads = s.config, s.settings, s.ctx, s.log, s.runner, s.logFile, s.projectName, s.installationDirectory, s.threads
+	config, ctx, log, runner, logFile, projectName, installationDirectory, threads = s.config, s.ctx, s.log, s.runner, s.logFile, s.projectName, s.installationDirectory, s.threads
 	#***************************************************************
 	#******************* 3 Scaffold Orientation ********************
 	ctx.stage = "3 (scaffolding)"
@@ -347,8 +348,6 @@ def _scaffold(s):
 		
 		
 		logFile.write("Scaffolding finishes at "+now.strftime("%H:%M"))
-		if not settings.keep_intermediate:
-			remove_all("*.bam", "*.sam", "*.bt2", "*txt", "*ap*", "cent*", "filled*", "hcmv*", "join*", "last*", "long*", "merlin*", "null", "*fastq", "sb*", "sequence*", "standard*", "temp*", "two*", "*.py", "found*", "new*")
 		os.chdir("../")
 	else:
 		
@@ -840,6 +839,14 @@ def _run_sample(config, settings, log, ctx):
 	_first_consensus(s)
 	_refine_assembly(s)
 	_final_consensus(s)
+
+	# The sample completed: with "Leave intermediate files: No" (the default) remove its intermediate
+	# files, once, now. A sample that failed never gets here, so it keeps them for diagnosis. Best
+	# effort: a file that can't be removed is a warning, not a failure (#129).
+	if not settings.keep_intermediate:
+		removed, warnings = intermediates.clean_up(ctx.sample_dir, projectName)
+		logFile.write(removed)
+		ctx.warnings += warnings   # for the batch summary (#123)
 
 	log("\n\nAll processes completed on sample "+projectName+"!!\n")
 

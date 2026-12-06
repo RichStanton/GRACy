@@ -245,6 +245,14 @@ conf runs nothing and the dialog shows the results; one test runs a real batch w
 input check. The stage-level wiring guards (`test_assembly_migrated_stages.py`, `test_gapreport.py`,
 `test_genomeends.py`, …) read `src/scripts/utils/assemblypipeline.py`.
 
+**Intermediate files** (#129). `test_intermediates.py` builds a fake sample folder from the real file
+list a plain smoke run left before #129 (`tests/fixtures/intermediates/plain_smoke_merlin_files.txt`,
+175 files) and checks exactly the keep-list survives. `test_assemblypipeline.py`'s `IntermediateFiles`
+runs a sample with every stage switched off (no tools) to check the pipeline removes them only when a
+sample completes with the setting at `No`. Every smoke run except `--coverage-gap` (whose checks read
+stage 5's joined pieces, so it keeps them) then checks merlin's folder holds exactly the keep-list,
+its log has the removal line, and with `--with-failing-genome` the failed sample wasn't cleaned.
+
 **GUI windows** (#108). `tests/harness/probe_window.py` opens a module window through its real
 `__main__`, exactly as the launcher starts it. It replaces `QApplication.exec_()` to print one JSON
 line and exit, reporting:

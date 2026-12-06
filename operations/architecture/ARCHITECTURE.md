@@ -27,6 +27,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Run settings**: the choices that apply to a whole batch rather than to one sample (threads,
   memory, whether to keep intermediate files), made in the module's window or by whatever runs the
   batch. Never in a `.conf`: what's in a `.conf` describes one sample.
+- **Intermediate file**: a file a pipeline stage writes for its own work, in the sample's stage
+  folders, that the delivered genome, the reports a user reads and a re-run with stages switched off
+  don't need. With "Leave intermediate files: No" (the default), they're removed when a sample
+  completes; a failed sample keeps them for diagnosis. (Not "temporary file" or "scratch file".)
 - **Repeat region**: parts of the HCMV genome present in more than one copy (the terminal and
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
   variant comparisons exclude them.
@@ -48,7 +52,8 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   the under-100 bp edge taper, which is in the genome. (Not "truncated genome", "short end" or
   "lost end".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
-  a missing end, or an end that could not be checked. A sample's warnings are listed in its
+  a missing end, an end that could not be checked, or intermediate files that could not all be
+  removed. A sample's warnings are listed in its
   `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
   (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
 - **Flank**: the 1 kb of genome on each side of a gap, 500 bp out from it, that the joiners work
@@ -95,6 +100,7 @@ GRACy/
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
+│       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
 │       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
 │       │   └── uiscale.py          # GUI scale factor for high-DPI displays (#108)
 │       ├── readsFiltering/
@@ -394,7 +400,8 @@ bundled tools without a shell and raises `ToolError` on a non-zero exit: `ToolRu
 run in `logFile.log`, full output in `tools.log`) and `remove_files()` (`rm -f`). `batch.py` holds
 the per-sample failover pieces: the `FAILED` marker and `batch_summary.txt`. The summary also lists
 samples that completed with **warnings** (#123), which a module adds to the sample's context as it
-writes them to the sample's log (so far only assembly: gaps left open, missing or unchecked ends);
+writes them to the sample's log (so far only assembly: gaps left open, missing or unchecked ends,
+intermediate files not all removed);
 the end-of-batch dialog shows the Warning icon for them too. Migrated: **the whole
 assembly module** (all six stages and their helpers; guarded by `tests/test_assembly_migrated_stages.py`),
 **genotyping** (#47; guarded by `tests/test_genotyping_runner.py`), **annotation** with its
@@ -433,7 +440,14 @@ installation directory and the **batch folder**. `SampleResult.genome` is the ge
 (`None` with stage 6 off). The six stages were moved from the window as they were, one function each
 (tidy-ups: #127, #128, #129); they still move between the stage folders with relative `os.chdir`s, and
 both functions give the caller's working directory back. Its tests run in CI
-(`tests/test_assemblypipeline.py`).
+(`tests/test_assemblypipeline.py`). With `keep_intermediate` false (the window's "Leave intermediate
+files: No", the default), a sample that completes has its **intermediate files** removed by
+`intermediates.py` (#129): everything in the six stage folders except `KEEP`, its keep-list (each
+stage's hand-off, the statistics, histogram and open-gap list a user reads, and stage 6's BAM and
+VCF), with a line in `logFile.log` saying how much went. It's the only place the setting is read;
+stage 3's own pattern clean-up was removed. A failed sample keeps everything. It's best effort, as
+the genome is already delivered: a file that can't be removed stops the clean-up and gives a
+**warning** (`logFile.log` and the batch summary), never a failure.
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 

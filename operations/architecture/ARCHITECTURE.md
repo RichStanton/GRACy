@@ -104,7 +104,7 @@ GRACy/
 |------|---------|
 | `scaffold_builder.py` | Needleman-Wunsch reference-guided scaffolding |
 | `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6); the old `completeGenome.py` was dead code, deleted in #60 |
-| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60 |
+| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99, or the joined piece is 1,600 bp or less, #102) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
 | `cleanSoftAndUnmapped.py` | SAM/BAM filtering (remove soft-clipped + unmapped) |
 | `getBestAssembly.py` | Rank assemblies by N50 metric |
 | `varscanFilter.py` | VCF variant filtering |

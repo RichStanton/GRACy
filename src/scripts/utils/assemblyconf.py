@@ -161,14 +161,34 @@ def load(path):
 
 
 def load_all(paths):
-    """Load every conf of a batch; raise one ConfigError listing every problem in every file."""
+    """Load every conf of a batch; raise one ConfigError listing every problem in every file.
+
+    Two confs with the same Project_name are a problem too (#110). A conf is named by its file name,
+    or by its path when both have the same file name (e.g. a/sample.conf and b/sample.conf).
+    """
     configs = []
     problems = []
+    first_with_name = {}   # Project_name -> the conf that used it first
     for path in paths:
         try:
-            configs.append(load(path))
+            config = load(path)
         except ConfigError as exc:
             problems += exc.problems
+            continue
+        configs.append(config)
+        # Each sample's folder is named after its Project_name, so a name used twice would put two
+        # samples in one folder, the second overwriting the first (#110).
+        name = config.project_name
+        if name in first_with_name:
+            first = first_with_name[name]
+            if os.path.basename(path) == os.path.basename(first):   # e.g. a/sample.conf, b/sample.conf
+                this, other = path, first
+            else:
+                this, other = os.path.basename(path), os.path.basename(first)
+            problems.append("%s: Project_name %s is also used by %s (each sample needs its own name)"
+                            % (this, name, other))
+        else:
+            first_with_name[name] = path
     if problems:
         raise ConfigError(problems)
     return configs

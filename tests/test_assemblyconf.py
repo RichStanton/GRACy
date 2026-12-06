@@ -239,6 +239,30 @@ class Batch(ConfTestCase):
             "bad2.conf: Project_name is missing",
         ])
 
+    def test_two_confs_with_the_same_project_name_are_reported_with_the_others(self):
+        """#110: each sample's folder is named after its Project_name, so two samples with the same
+        name share a folder and the second overwrites the first (red on master, recorded on #110)."""
+        a = self.write(self.template(), "a.conf")
+        bad = self.write(self.template().replace("Scaffolding\tyes", "Scaffolding\tmaybe"), "bad.conf")
+        b = self.write(self.template(), "b.conf")
+        with self.assertRaises(assemblyconf.ConfigError) as cm:
+            assemblyconf.load_all([a, bad, b])
+        self.assertEqual(cm.exception.problems, [
+            "bad.conf line 17: Scaffolding must be yes or no, not 'maybe'",
+            "b.conf: Project_name merlin is also used by a.conf (each sample needs its own name)",
+        ])
+
+    def test_same_name_confs_in_different_folders_are_told_apart_by_their_paths(self):
+        """The #110 reproduction: a/sample.conf and b/sample.conf, both Project_name merlin."""
+        paths = []
+        for folder in ("a", "b"):
+            os.mkdir(os.path.join(self.dir, folder))
+            paths.append(self.write(self.template(), os.path.join(folder, "sample.conf")))
+        with self.assertRaises(assemblyconf.ConfigError) as cm:
+            assemblyconf.load_all(paths)
+        self.assertEqual(cm.exception.problems, [
+            "%s: Project_name merlin is also used by %s (each sample needs its own name)" % (paths[1], paths[0])])
+
     def test_a_file_that_is_not_text_is_reported_with_the_others(self):
         # e.g. reads picked by mistake in the file dialog: a problem in the report, not a crash.
         binary = os.path.join(self.dir, "reads.fastq.gz")

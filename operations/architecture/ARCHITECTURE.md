@@ -2,7 +2,7 @@
 
 ## Overview
 
-**GRACy** (Genome Research Assistant for CytomegaloVirus) is a desktop bioinformatics pipeline application for end-to-end HCMV (Human Cytomegalovirus) genome analysis. It wraps ~25 command-line bioinformatics tools in a two-layer GUI (Tkinter launcher + PyQt5 module windows) and orchestrates them via `os.system()` calls. The application targets Linux HPC environments and wet-lab scientists who are not command-line proficient.
+**GRACy** (Genome Research Assistant for CytomegaloVirus) is a desktop bioinformatics pipeline application for end-to-end HCMV (Human Cytomegalovirus) genome analysis. It wraps ~25 command-line bioinformatics tools in a two-layer GUI (Tkinter launcher + PyQt5 module windows) and runs them through a shell-free command runner (`toolrunner.py`, ADR-0004; originally `os.system()` calls). The application targets Linux HPC environments and wet-lab scientists who are not command-line proficient.
 
 **Tech stack:** Python 3 (no Python 2 since #17), Tkinter, PyQt5, BioPython, Matplotlib, BLAST, Bowtie2, BWA, SPAdes, Lofreq, VarScan, Trim-galore, Jellyfish, Samtools, Seqtk, Fastuniq.
 
@@ -63,8 +63,13 @@ GRACy/
 │   │   ├── IconsFinal/             # 6 PNG module icons
 │   │   └── *.jpg                   # Screenshot docs
 │   └── scripts/
-│       ├── utils/
-│       │   └── biomodule.py        # Shared: reverseComplement(), ambiguityCode()
+│       ├── utils/                  # Shared helpers (see Shared Utilities), e.g.
+│       │   ├── biomodule.py        # reverseComplement(), ambiguityCode()
+│       │   ├── toolrunner.py       # command runner (ADR-0004); batch.py: per-sample failover
+│       │   ├── assemblyconf.py     # assembly .conf loader (#15)
+│       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
+│       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
+│       │   └── uiscale.py          # GUI scale factor for high-DPI displays (#108)
 │       ├── readsFiltering/
 │       │   ├── readsFilteringQt.py # PyQt5 GUI for read QC
 │       │   └── utils/changeHeaderFormat.py
@@ -124,10 +129,22 @@ User runs: ./GRACy.py
                     ├─ Reads INSTALLATION_DIRECTORY from sys.argv[1]
                     │   (set by install.sh shebang rewrite)
                     │
+                    ├─ Scales its window, buttons and icons by one factor (#108; utils/uiscale.py,
+                    │   launcher.layout())
+                    │
                     └─ 6 clickable module buttons, each starts (no shell, #16; utils/launcher.py):
                        [<installDir>/src/conda/bin/python, <installDir>/src/scripts/<module>/<module>Qt.py, <installDir>]
                        (each a SEPARATE Python process; finished ones reaped every 5 s)
 ```
+
+**Display scaling (#108):** every window places its widgets at fixed pixels, so GRACy scales each
+window as a whole. `uiscale.py` picks one factor: `GRACY_SCALE` if the user set it, else a
+`QT_SCALE_FACTOR` the user set, else the desktop's `Xft.dpi` ÷ 96 (Linux display scaling, read
+through libX11; never below 1), else 1. Each module calls `uiscale.apply_qt_scaling()` before it
+creates its `QApplication`: that sets `QT_SCALE_FACTOR` to the factor and `QT_FONT_DPI=96`, so text
+is scaled once with its widgets, not again by the desktop's font DPI. Qt 5.9's own
+`AA_EnableHighDpiScaling` isn't used (it rounds to whole numbers). The launcher (Tk) lays itself out
+from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers the whole screen.
 
 **Critical design point:** Each module runs as an independent child process. There is no shared in-memory state between modules — they communicate via files on disk. The `installDir` path is passed as `sys.argv[1]` to every child so they can locate bundled databases and reference files.
 
@@ -284,26 +301,29 @@ Modules 3–5 can run in any order after Module 2 completes. All inter-module co
 
 ### GUI Pattern (every module)
 
-Every module follows this identical pattern:
+*(Updated 2026-12-06.)* Each module is a Qt Designer-style class with absolute widget positions
+(`setGeometry`, no layouts):
 
 ```python
-# *Qt.py files
-class Toplevel1:
-    def __init__(self, top=None):
-        # All UI setup AND all pipeline logic live here
-        self.button.configure(command=self.mainAlgorithm)
+# src/scripts/<module>/<module>Qt.py
+class Ui_Form(object):
+    def setupUi(self, Form, installationDirectory):
+        # Every widget at fixed pixels; buttons connected to methods below
+        self.runButton.clicked.connect(self.performAssembly)
 
-    def mainAlgorithm(self):
-        # Reads form fields, builds shell command strings, calls os.system()
-        os.system("spades.py -1 " + self.read1 + " -2 " + self.read2 + " ...")
+    def performAssembly(self):
+        # Reads form fields, checks inputs, then runs each sample's pipeline through the
+        # command runner (toolrunner.py), one try/except per sample (batch.py)
+        ...
 
-def vp_start_gui():
-    root = tk.Tk()
-    Toplevel1(root)
-    root.mainloop()
+if __name__ == "__main__":
+    uiscale.apply_qt_scaling()          # #108: before the QApplication
+    app = QtWidgets.QApplication(sys.argv)
+    ...
 ```
 
-**Critical:** All logic is embedded inside `__init__` or methods of the single `Toplevel1` class. There is no separation of GUI from business logic.
+**Critical:** the pipeline logic still lives in methods of the Qt class. There is no separation of GUI
+from business logic (→ #14). The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
 
 ### External Tool Invocation
 
@@ -352,7 +372,13 @@ stages of old pipes with values identical to what the modules read back. `textso
 `sort -kNrn,Nrn` exactly (ties by the locale's collation, as GNU sort): annotation picks each locus's
 model from the first sorted tblastn hit. `alignment.py` (#13) is the shared paired-end chain (`bowtie2_index()`; `align_pe()`: bowtie2 → `samtools view -bS -h` →
 `samtools sort`, returning `<prefix>_sorted.bam`) used at five sites. `launcher.py` (#16) starts the modules from the launcher
-(`src/.GRACy_main.py`) without a shell, reports a launch that can't start, and reaps closed modules.
+(`src/.GRACy_main.py`) without a shell, reports a launch that can't start, and reaps closed modules;
+its `layout(factor)` is the launcher window's design, scaled (#108). `uiscale.py` (#108) picks the
+display scale factor and sets Qt's scaling before a module's `QApplication` (see Application Startup).
+`fastqcheck.py` (#86, [ADR-0006](../decisions/ADR-0006-fastq-input-check.md)) checks each sample's
+input FASTQ pair before any tool reads it, in every reads module (assembly, genotyping, reads
+filtering, SNP calling; stage `input check`). It's always on: it rejects compressed input, incomplete
+or malformed records and mates with different record counts, and ignores trailing blank lines.
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 
@@ -378,7 +404,7 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 
 **Runtime:**
 ```bash
-./GRACy.py                     # Tkinter main window
+./GRACy.py                     # Tkinter main window (GRACY_SCALE=1.5 ./GRACy.py to set the scale, #108)
 # Each module button spawns:
 python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 ```
@@ -403,9 +429,9 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 
 > **The prioritised, verified action plan lives in [`improvement-plan.md`](./improvement-plan.md)**
 > (impact × risk, ranked, with a recommended sequence). The table below is the raw register;
-> the plan is what to act on. Originally verified against source 2026-07-09; **status column updated 2026-11-29**.
+> the plan is what to act on. Originally verified against source 2026-07-09; **status column updated 2026-12-06**.
 
-| Issue | Location | Severity | Status (2026-11-29) |
+| Issue | Location | Severity | Status (2026-12-06) |
 |-------|---------|---------|---------|
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
@@ -420,9 +446,10 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | ~~macOS `.DS_Store` / `._*` files committed~~ | Throughout | — | Done (#8) |
 | ~~No test suite~~ | Repo root | — | Done: unittest suite in CI (#11) + two end-to-end goldens (Merlin, merlinVar), failover mode (`tests/README.md`) |
 | ~~`>null` redirects write a literal file `null`~~ | Throughout | — | Done (#10) |
-| prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break still loses its last record silently → #86 (input FASTQ check) |
-| SNP calling: lofreq `call-parallel` threshold depends on thread count | `snpCallingQt.py` | Medium | Open → #63 |
-| Linux-only despite partial `sys.platform == "win32"` checks | Throughout | Low |
+| prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break is caught by the input FASTQ check (#86, ADR-0006) |
+| ~~SNP calling: lofreq `call-parallel` threshold depends on thread count~~ | `snpCallingQt.py` | — | Closed, not reproducible (#63; ADR-0005 addendum) |
+| ~~GUI doesn't scale on high-DPI displays (tiny, or text cut off)~~ | all windows | — | **Fixed** (#108): one scale factor for every window (`uiscale.py`; override `GRACY_SCALE`) |
+| Linux-only despite partial `sys.platform == "win32"` checks | Throughout | Low | Open (by design: Linux/HPC only) |
 
 ---
 

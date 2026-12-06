@@ -213,3 +213,21 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   `maskLowCoverage.py`, the join helpers or what they call**:
   `bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint`.
   It can't be combined with `--variant-reads` or `--with-failing-genome`.
+
+**GUI windows** (#108). `tests/harness/probe_window.py` opens a module window through its real
+`__main__`, exactly as the launcher starts it. It replaces `QApplication.exec_()` to print one JSON
+line and exit, reporting:
+- the scale Qt applied;
+- the font DPI the module set for Qt;
+- any label, button or checkbox whose text is wider than its widget, which is the "cut off" symptom.
+
+`test_module_scaling.py` runs it for all six modules at 1×, 1.5× and 2× (`GRACY_SCALE`), offscreen,
+about 6 s in all, and skips without PyQt5, as in CI. The offscreen platform always draws text at
+100 dpi, slightly wider than the 96 dpi the modules ask for, so the fit check is a little stricter
+than the real display.
+
+A widget that's widened or moved must still pass that test, and must still not overlap its
+neighbours. The tests don't check overlap, so check it by eye in the `setGeometry` lines.
+
+The real-display path, `Xft.dpi` read through libX11 on the xcb platform, was checked by hand
+(recorded on PR #114). It isn't run in CI.

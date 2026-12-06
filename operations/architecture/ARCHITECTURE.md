@@ -22,8 +22,12 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   run with stage 6 off delivers none (an earlier run's may still be there).
 - **Batch**: the set of samples selected together in one run of a module, processed one after
   another.
-- **Batch folder**: the folder a batch's sample folders and `batch_summary.txt` go in; the GUI uses
-  the folder of the first `.conf` selected. (Not "working folder" or "working directory".)
+- **Batch folder**: the folder a batch's results and `batch_summary.txt` go in. Assembly uses the
+  folder of the first `.conf` selected, with a sample folder per sample in it; reads filtering uses
+  the output folder the user picks. (Not "working folder" or "working directory".)
+- **Scratch folder**: where a module writes its temporary files during a run. Nothing in it is a
+  result, and the module may delete anything in it, so it must never be a folder holding the
+  user's own files. (Not "working folder" or "working directory".)
 - **Run settings**: the choices that apply to a whole batch rather than to one sample (threads,
   memory, whether to keep intermediate files), made in the module's window or by whatever runs the
   batch. Never in a `.conf`: what's in a `.conf` describes one sample.

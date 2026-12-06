@@ -240,6 +240,12 @@ warnings:" in `batch_summary.txt`: `1 gap left open` for `--coverage-gap` (windo
 `1 gap left open; 5' missing end, about N bp` for `--missing-end`, and no warnings at all for the
 plain, variant and `--with-failing-genome` runs, whose summary must read as before #123.
 
+**Stage time lines** (#128). Every assembly smoke run also checks that each of the six stages has its
+`started at HH:MM` and `ended at HH:MM` lines in `logFile.log`, each ending straight after the time
+(before #128 three of them ran into the next line). `test_assemblypipeline.py`'s `LogFileText` checks
+the header lines and that a stage switched off with its output missing fails once, naming the file,
+with no "Now exiting" or "ERROR!" lines (CI, no tools).
+
 **The headless assembly pipeline** (#14, ADR-0007). `test_assemblypipeline.py` runs
 `assemble_batch()` / `assemble_sample()` with no Qt and no toolchain, so it runs in CI: a sample whose
 reads fail the input check fails before any tool runs, which is enough to check the result, the FAILED

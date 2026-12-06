@@ -125,7 +125,8 @@ keeps:
   the genome *before* the last consensus was applied, not against the delivered genome.
 
 `logFile.log` ends with a line saying how many files were removed and how much space they took. A
-sample that fails keeps everything, for diagnosis. Choose `Yes` to keep every file. On the bundled
+sample that fails keeps everything, for diagnosis. If a file can't be removed (for example, no
+permission), the sample still completes, with a warning in its log and in the batch summary. Choose `Yes` to keep every file. On the bundled
 test data, `No` leaves about 140 MB in a sample folder; `Yes` leaves about 1 GB.
 
 A script to auto-generate config files for batch runs is available at: https://github.com/Kosennai/GRACy-Auto-Config-Maker

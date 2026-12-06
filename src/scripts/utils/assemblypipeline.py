@@ -841,9 +841,12 @@ def _run_sample(config, settings, log, ctx):
 	_final_consensus(s)
 
 	# The sample completed: with "Leave intermediate files: No" (the default) remove its intermediate
-	# files, once, now. A sample that failed never gets here, so it keeps them for diagnosis (#129).
+	# files, once, now. A sample that failed never gets here, so it keeps them for diagnosis. Best
+	# effort: a file that can't be removed is a warning, not a failure (#129).
 	if not settings.keep_intermediate:
-		logFile.write(intermediates.log_line(*intermediates.remove_intermediates(ctx.sample_dir, projectName)))
+		removed, warnings = intermediates.clean_up(ctx.sample_dir, projectName)
+		logFile.write(removed)
+		ctx.warnings += warnings   # for the batch summary (#123)
 
 	log("\n\nAll processes completed on sample "+projectName+"!!\n")
 

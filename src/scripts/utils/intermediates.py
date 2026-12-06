@@ -3,8 +3,9 @@
 An **intermediate file** is one a pipeline stage writes for its own work, in the sample's stage
 folders, that the delivered genome, the reports a user reads and a re-run with stages switched off
 don't need. Everything in the six stage folders except KEEP is one. The assembly pipeline calls
-`remove_intermediates` once, when a sample completes with the setting at `No` (the default); a
-failed sample keeps everything, for diagnosis. The decisions are on #129.
+`clean_up` once, when a sample completes with the setting at `No` (the default); a failed sample
+keeps everything, for diagnosis. Best effort: the genome is already delivered, so a file that can't be
+removed is a warning, never a failure. The decisions are on #129.
 """
 
 import os
@@ -61,3 +62,16 @@ def log_line(files, size):
     amount = ("%.1f" % mb) if mb < 10 else ("%d" % round(mb))
     return "Intermediate files removed: %d file%s, %s MB (Leave intermediate files: No)\n" % (
         files, "" if files == 1 else "s", amount)
+
+
+NOT_ALL_REMOVED = "intermediate files not all removed"   # the batch summary's warning (#123)
+
+
+def clean_up(sample_dir, project_name):
+    """Remove the sample's intermediate files, best effort; return (text for logFile.log, warnings
+    for the batch summary). A file that can't be removed stops the clean-up and gives a warning."""
+    try:
+        return log_line(*remove_intermediates(sample_dir, project_name)), []
+    except OSError as exc:
+        return ("WARNING! Intermediate files not all removed (Leave intermediate files: No): %s: %s\n"
+                % (type(exc).__name__, exc)), [NOT_ALL_REMOVED]

@@ -242,5 +242,27 @@ class IntermediateFiles(BatchFolder):
         self.assertNotIn("Intermediate files removed", self.log_text())
 
 
+    @unittest.skipIf(os.geteuid() == 0, "root can delete from a read-only folder")
+    def test_a_removal_error_is_a_warning_not_a_failure(self):
+        # Best effort (#129): the genome is already delivered, so a file that can't be removed
+        # mustn't fail the sample. The sample completes with a warning instead.
+        self.earlier_run()
+        locked = os.path.join(self.batch_dir, "s", "6_createConsensus")
+        os.chmod(locked, 0o555)
+        self.addCleanup(os.chmod, locked, 0o755)
+        result = self.run_sample(keep_intermediate=False)
+
+        self.assertTrue(result.ok, (result.stage, result.reason))
+        self.assertEqual(result.warnings, ["intermediate files not all removed"])
+        self.assertFalse(self.exists("FAILED"))
+        self.assertTrue(self.exists("6_createConsensus/pileup.txt"))
+        log = self.log_text()
+        self.assertIn("WARNING! Intermediate files not all removed (Leave intermediate files: No): "
+                      "PermissionError: ", log)
+        self.assertNotIn("Intermediate files removed:", log)
+        with open(os.path.join(self.batch_dir, batch.SUMMARY_NAME)) as fh:
+            self.assertIn("s: intermediate files not all removed (see ", fh.read())
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -75,6 +75,11 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **ID card**: a sample's genotyping result (`<sample>_1_IDCard.txt`): for each of the 13
   hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
   the matching reads. The genotyping Plot action draws one ring per ID card.
+- **Accession**: the identifier ENA gives an object it accepts: a project (`PRJEB…`), a sample
+  (`ERS…`), a run (`ERR…`) or an experiment (`ERX…`). ENA submission lists each sample's in
+  `accessionNumbersTable.txt`.
+- **Test submission**: an ENA submission sent to ENA's test server, which discards it within 24
+  hours; for checking a batch before submitting it for real.
 - **Installation directory**: the folder GRACy was installed into (where `install.sh` was run).
   Every bundled tool, environment and module is found under it; it is fixed at install time, so
   moving it afterwards breaks the install. (Not "install path" or "install folder".)
@@ -329,7 +334,7 @@ webin-cli (`<sample>_manifestFile.txt`). "Test submission" = Yes uses ENA's test
 
 **Inputs:** paired gzipped FASTQs; project, sample (14 columns) and reads (10 columns) tables; Webin
 username and password  
-**Outputs (working folder):** XMLs, receipts, manifests, `accessionNumbersTable.txt`, plus the runner's
+**Outputs (the batch folder: today the folder GRACy was started from, #163):** XMLs, receipts, manifests, `accessionNumbersTable.txt`, plus the runner's
 per-sample logs, `<sample>_FAILED` markers and `batch_summary.txt` (#50). Guarded by the #70 smoke
 test, which never contacts ENA.
 

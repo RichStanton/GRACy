@@ -150,14 +150,14 @@ class SummaryWarnings(unittest.TestCase):
 class StageSixWiring(unittest.TestCase):
     """Stage 6 checks the genome it has just delivered and writes the block to logFile.log.
 
-    Source-level, like test_assemblyconf_wiring.py (assemblyQt.py needs PyQt5 to import). The
-    end-to-end check is the --missing-end assembly smoke run."""
+    Source-level: stage 6 needs the whole toolchain. Since #14 it's in the headless pipeline, which
+    delivers the genome to the batch folder. The end-to-end check is the --missing-end smoke run."""
 
-    DELIVER = 'shutil.copy(projectName+"_genome.fasta_con.fasta", workingDirectory+"/"+projectName+"_genome.fasta")'
-    CHECK = 'genomeends.check_ends(workingDirectory+"/"+projectName+"_genome.fasta", runner)'
+    DELIVER = 'shutil.copy(projectName+"_genome.fasta_con.fasta", batch_dir+"/"+projectName+"_genome.fasta")'
+    CHECK = 'genomeends.check_ends(batch_dir+"/"+projectName+"_genome.fasta", runner)'
 
     def setUp(self):
-        with open(os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")) as fh:
+        with open(os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")) as fh:
             self.src = fh.read()
 
     def test_the_delivered_genome_is_checked_right_after_delivery(self):
@@ -167,6 +167,12 @@ class StageSixWiring(unittest.TestCase):
         check = self.src.index(self.CHECK)
         self.assertLess(deliver, check)
         self.assertLess(check, self.src.index("Second consensus calling ended at", deliver))
+
+    def test_the_delivered_genome_is_the_samples_result(self):
+        # #14: SampleResult.genome is the genome this run delivered, set as it's delivered.
+        deliver = self.src.index(self.DELIVER)
+        self.assertIn('ctx.genome = batch_dir+"/"+projectName+"_genome.fasta"',
+                      self.src[deliver:self.src.index(self.CHECK)])
 
     def test_the_warning_block_goes_to_the_sample_log(self):
         check = self.src.index(self.CHECK)

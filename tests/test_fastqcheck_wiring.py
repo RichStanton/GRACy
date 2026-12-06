@@ -50,9 +50,10 @@ class InputCheckWiring(unittest.TestCase):
     def test_assembly_checks_both_read_pairs_its_conf_names(self):
         """The conf names the reads to assemble and the reads stage 5 fills gaps with; both are
         checked, whichever stages are switched on (the toFill pair once, if it's the same files).
-        Since #15 the toFill pair may be left out when stage 5 is off; then there's nothing to check."""
-        src = source(os.path.join("assembly", "assemblyQt.py"))
-        before = 'ctx.stage = "1 (clean reads)"'
+        Since #15 the toFill pair may be left out when stage 5 is off; then there's nothing to check.
+        Since #14 the sample runs in the headless pipeline: the check comes before stage 1's call."""
+        src = source(os.path.join("utils", "assemblypipeline.py"))
+        before = "\t_clean_reads(s)\n"
         self.assertChecksFirst(src, "check_pair(read1, read2)", after="ctx.logFile = logFile", before=before)
         self.assertChecksFirst(src, "check_pair(read1_toFill, read2_toFill)", after="ctx.logFile = logFile",
                                before=before)

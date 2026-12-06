@@ -12,7 +12,7 @@ merlinVar assembly gave a byte-identical genome with and without the fix. `tabix
 edge case (same-second timestamps), and is needed before tabix runs under the command runner,
 where a refusal would fail the sample.
 
-* Guard (always runs): every live tabix call in assemblyQt.py uses -f.
+* Guard (always runs): every live tabix call in the assembly pipeline (assemblypipeline.py, #14) uses -f.
 * Reproduction (skips without the bundled toolchain): with an index not older than the data,
   plain tabix refuses and the variant is skipped; `tabix -f` always applies it.
 """
@@ -25,7 +25,7 @@ import tempfile
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSEMBLY = os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")
+ASSEMBLY = os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")
 TABIX = os.path.join(REPO, "src", "conda", "bin", "tabix")
 BGZIP = os.path.join(REPO, "src", "conda", "bin", "bgzip")
 BCFTOOLS = os.path.join(REPO, "src", "condaLegacy", "bin", "bcftools")
@@ -43,7 +43,7 @@ class TabixCallsReindex(unittest.TestCase):
                 if line.lstrip().startswith("#") or "tabix" not in line:
                     continue
                 calls.append((n, line.strip()))
-        self.assertTrue(calls, "expected tabix calls in assemblyQt.py")
+        self.assertTrue(calls, "expected tabix calls in assemblypipeline.py")
         for n, line in calls:
             with self.subTest(line=n):
                 self.assertTrue(re.search(r'tabix["\s,]+(-f\b|"-f")', line) or 'tabix -f ' in line,

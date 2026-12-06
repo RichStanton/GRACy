@@ -10,45 +10,39 @@ are unchanged.
 
 Also #60: the dead helpers completeGenome.py and joinScaffolds_trivial.py are deleted.
 
+Both live in the headless pipeline, assemblypipeline.py, since #14.
+
 - SourceGuard: no deps.
-- ConsensusPortions: needs the bundled interpreter (assemblyQt imports PyQt5/Bio); skipped otherwise.
+- ConsensusPortions: needs Biopython (assemblypipeline imports it); skipped otherwise.
 """
 
-import importlib.util
 import os
 import re
+import sys
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSEMBLY = os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")
+PIPELINE = os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")
 UTILS = os.path.join(REPO, "src", "scripts", "assembly", "utils")
-
-
-def _load():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    spec = importlib.util.spec_from_file_location("assemblyQt_portions", ASSEMBLY)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 try:
-    assemblyQt = _load()
+    import assemblypipeline
     _IMPORT_ERR = None
-except Exception as exc:  # heavy deps absent outside the bundled env (CI)
-    assemblyQt, _IMPORT_ERR = None, exc
+except Exception as exc:  # Biopython absent
+    assemblypipeline, _IMPORT_ERR = None, exc
 
 
 def method_source(src, name):
-    start = src.index("\tdef %s(" % name)
-    end = src.index("\n\tdef ", start + 1)
+    start = src.index("\ndef %s(" % name)
+    end = src.index("\ndef ", start + 1)
     return src[start:end]
 
 
 class SourceGuard(unittest.TestCase):
 
     def setUp(self):
-        self.src = open(ASSEMBLY).read()
+        self.src = open(PIPELINE).read()
 
     def test_the_portion_steps_appear_once(self):
         # Once in consensusPortion; stage 6's whole-genome pass after the portions is the other one.
@@ -58,7 +52,7 @@ class SourceGuard(unittest.TestCase):
         self.assertEqual(self.src.count('"extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold"'), 1)
 
     def test_both_stages_run_every_portion_through_the_function(self):
-        calls = re.findall(r"for (\w+) in consensus_portions\(assemblyLength\):\n\t+self\.consensusPortion\(runner, installationDirectory, \*\1\)", self.src)
+        calls = re.findall(r"for (\w+) in consensus_portions\(assemblyLength\):\n\t+consensusPortion\(runner, installationDirectory, threads, log, \*\1\)", self.src)
         self.assertEqual(len(calls), 2, "stage 4 and stage 6")
 
     def test_function_does_not_bypass_the_runner(self):
@@ -74,11 +68,11 @@ class SourceGuard(unittest.TestCase):
         self.assertTrue(os.path.exists(os.path.join(UTILS, "completeGenome2.py")), "the live one stays")
 
 
-@unittest.skipUnless(assemblyQt is not None, "assemblyQt not importable: %s" % _IMPORT_ERR)
+@unittest.skipUnless(assemblypipeline is not None, "assemblypipeline not importable: %s" % _IMPORT_ERR)
 class ConsensusPortions(unittest.TestCase):
 
     def test_coordinates_and_output_names_are_the_old_ones(self):
-        self.assertEqual(assemblyQt.consensus_portions(235645), [
+        self.assertEqual(assemblypipeline.consensus_portions(235645), [
             ("1", "15001", "first", "output_firstPortion.vcf", "output_firstPortion_filtered.vcf"),
             ("15001", "225645", "second", "output_secondPortion.vcf", "output_filtered_secondPortion.vcf"),
             ("225645", "2000000", "third", "output_thirdPortion.vcf", "output_filtered_thirdPortion.vcf"),

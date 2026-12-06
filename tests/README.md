@@ -43,9 +43,9 @@ Two kinds of check live here:
   `test_install_miniconda_pin.py` unit guard).
 
 A full end-to-end smoke test on `testDataset/` lives in `tests/harness/smoke_assembly.sh`
-(issue #11) — the pipeline-level safety net. It runs the real assembly pipeline (driving the
-Qt widget offscreen, since there is no headless entry until #14) and checks the genome is
-non-empty and plausible. Its pure checks are unit-guarded fast by `test_smoke_assembly_harness.py`.
+(issue #11) — the pipeline-level safety net. It runs the real assembly pipeline by calling
+`assemblypipeline.assemble_batch()` directly, with no window or Qt (#14; before that it drove the Qt
+window offscreen, and the goldens didn't move), and checks the genome is non-empty and plausible. Its pure checks are unit-guarded fast by `test_smoke_assembly_harness.py`.
 The exact-match **golden baseline is approved** (2026-11-28, PR #39):
 `tests/expected/smoke_assembly.fingerprint`. Run with
 `--golden tests/expected/smoke_assembly.fingerprint` for full regression checking; it fails if the
@@ -233,6 +233,17 @@ Every other assembly smoke run fails if `logFile.log` reports a missing end: the
 warnings:" in `batch_summary.txt`: `1 gap left open` for `--coverage-gap` (window B),
 `1 gap left open; 5' missing end, about N bp` for `--missing-end`, and no warnings at all for the
 plain, variant and `--with-failing-genome` runs, whose summary must read as before #123.
+
+**The headless assembly pipeline** (#14, ADR-0007). `test_assemblypipeline.py` runs
+`assemble_batch()` / `assemble_sample()` with no Qt and no toolchain, so it runs in CI: a sample whose
+reads fail the input check fails before any tool runs, which is enough to check the result, the FAILED
+marker, `batch_summary.txt`, the `log` and `on_sample` callbacks and that the caller's working
+directory is given back. A fake installation (as in `test_toolrunner.py`) shows the run settings
+reaching the tools. `test_assembly_window.py` drives the window offscreen (skipped without PyQt5): with
+`assemble_batch` replaced by a recorder it checks the run settings come from the dropdowns, an invalid
+conf runs nothing and the dialog shows the results; one test runs a real batch whose sample fails the
+input check. The stage-level wiring guards (`test_assembly_migrated_stages.py`, `test_gapreport.py`,
+`test_genomeends.py`, …) read `src/scripts/utils/assemblypipeline.py`.
 
 **GUI windows** (#108). `tests/harness/probe_window.py` opens a module window through its real
 `__main__`, exactly as the launcher starts it. It replaces `QApplication.exec_()` to print one JSON

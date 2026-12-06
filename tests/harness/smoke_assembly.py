@@ -6,13 +6,9 @@ completes and produces a non-empty, plausible HCMV genome. This is the safety ne
 structural refactors (#12 runner, #14 headless seam, #16 subprocess) lean on: once a
 maintainer blesses a golden output, this harness turns a behaviour change into a red test.
 
-Why it drives the Qt widget: today the assembly pipeline has *no* headless entry point — the
-whole orchestration lives in `Ui_Form.performAssembly`, and `installationDirectory` is a
-module global set only inside `if __name__ == "__main__"`. So the only way to exercise the
-actual production code path is to construct the widget offscreen and call `performAssembly()`.
-Extracting a real `assemble(config, log=cb)` is issue #14 — which is *blocked by this test*,
-because this golden is what proves that refactor preserved behaviour. When #14 lands, point
-`run_pipeline()` at `assemble()` instead; the golden should not move.
+It calls the headless pipeline, `assemblypipeline.assemble_batch` (#14, ADR-0007), with no
+window and no Qt. (Before #14 it drove the Qt window offscreen, the only way in then; the goldens
+were recorded that way and didn't move when #14 moved the pipeline out of the window.)
 
 Heavy + manual (like tests/harness/verify_install.sh): a full run shells out to bowtie2,
 SPAdes, samtools, picard, bcftools on ~130 MB of reads and takes many minutes. It needs the
@@ -47,7 +43,6 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-ASSEMBLY_PY = REPO / "src" / "scripts" / "assembly" / "assemblyQt.py"
 CONF_TEMPLATE = REPO / "tests" / "fixtures" / "smoke_assembly.conf.template"
 READS_DIR = REPO / "testDataset" / "reads"
 DEFAULT_RESULTS = REPO / "tests" / "_results"        # gitignored throwaway
@@ -129,20 +124,6 @@ def compare_to_golden(seq, golden_path):
 
 
 # --- Heavy driver (needs PyQt + the toolchain) -------------------------------------------
-def _load_assembly_module(installation_dir):
-    """Import assemblyQt.py and inject the `installationDirectory` module global it relies on."""
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("assemblyQt", str(ASSEMBLY_PY))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    # performAssembly()/bowtiePE() read `installationDirectory` as a free (module-global)
-    # name; it only exists when the file is run as __main__. Supply it so the widget's tool
-    # calls resolve `<repo>/src/conda/bin/...`. This coupling is exactly what #14 removes.
-    mod.installationDirectory = installation_dir
-    return mod
-
-
 def resolve_run_dir(run_dir_arg, results_root=DEFAULT_RESULTS):
     """Return the absolute, existing directory a smoke run writes into.
 
@@ -505,22 +486,16 @@ def check_summary(run_dir, expected):
 
 
 def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False, missing_end=False):
-    """Drive the real assembly pipeline headless and return the produced genome's sequence.
+    """Run the real assembly pipeline headless and return the produced genome's sequence.
 
-    Returns the concatenated genome sequence (str). Raises RuntimeError if the pipeline did
-    not produce the expected `<project>_genome.fasta`. With `with_failing_sample`, a sample
-    that must fail runs first in the same batch (see render_failing_conf).
+    Calls `assemblypipeline.assemble_batch` directly (#14), with the run settings the smoke runs
+    have always used (4 threads, 8 GB, intermediate files not kept) and the run directory as the
+    batch folder. Returns the genome sequence (str). Raises RuntimeError if the merlin sample didn't
+    deliver its `<project>_genome.fasta`. With `with_failing_sample`, a sample that must fail runs
+    first in the same batch (see render_failing_conf).
     """
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")  # no display on HPC/CI
-    mod = _load_assembly_module(str(REPO) + "/")
-    # performAssembly ends with a modal summary dialog (ADR-0004); headless, nobody can click
-    # OK, so accept it at once and keep its text for the log.
-    shown = []
-
-    def _accept(box):
-        shown.append(box.text())
-        return 0
-    mod.QMessageBox.exec_ = _accept
+    import assemblyconf
+    import assemblypipeline
 
     if coverage_gap or missing_end:
         conf_path = render_gap_conf(run_dir, missing_end=missing_end)
@@ -529,40 +504,18 @@ def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, covera
     confs = [str(conf_path)]
     if with_failing_sample:
         confs.insert(0, str(render_failing_conf(run_dir)))
-    prev_cwd = os.getcwd()
-    try:
-        app = mod.QtWidgets.QApplication.instance() or mod.QtWidgets.QApplication([])
-        form = mod.QtWidgets.QWidget()
-        ui = mod.Ui_Form()
-        ui.setupUi(form, str(REPO) + "/")
-        # Inject what the GUI would have gathered from user clicks.
-        ui.confFiles = confs
-        ui.selectedFilesArea.setPlainText(conf_path.name)   # non-empty → passes the input guard
-        ui.numThreadsCombo.setCurrentText("4")
-        ui.memoryCombo.setCurrentText("8")
-        ui.intermediateFilesCombo.setCurrentText("No")
-        try:
-            ui.performAssembly()   # blocking; shells out to the whole toolchain
-        except SystemExit:
-            # performAssembly calls the builtin exit() when an internal stage fails (e.g.
-            # "Something went wrong with the assembly. Now exiting......"). That raises
-            # SystemExit, which must NOT read as success — fall through to the genome-existence
-            # check below, which turns a missing genome into a hard failure (exit 1).
-            pass
-        app.processEvents()
-    finally:
-        os.chdir(prev_cwd)
-    for text in shown:
-        print("\nend-of-batch dialog:\n%s" % text)
+    settings = assemblypipeline.RunSettings(threads=4, memory_gb=8, keep_intermediate=False,
+                                            installation_directory=str(REPO) + "/", batch_dir=str(run_dir))
+    results = assemblypipeline.assemble_batch(assemblyconf.load_all(confs), settings)
 
-    # performAssembly copies the final consensus to <workingDirectory>/<project>_genome.fasta,
-    # where workingDirectory is the directory holding the conf (our run_dir).
-    genome = run_dir / (PROJECT_NAME + "_genome.fasta")
-    if not genome.exists():
-        raise RuntimeError(
-            "pipeline finished but %s was not produced — a stage failed silently "
-            "(see logFile.log under %s)" % (genome, run_dir / PROJECT_NAME))
-    return read_fasta_seq(genome)
+    merlin = next(r for r in results if r.name == PROJECT_NAME)
+    if not merlin.ok:
+        raise RuntimeError("sample %s FAILED in stage %s: %s (see %s)"
+                           % (PROJECT_NAME, merlin.stage, merlin.reason, merlin.marker))
+    if merlin.genome is None or not Path(merlin.genome).exists():
+        raise RuntimeError("pipeline finished but delivered no genome for %s (see logFile.log under %s)"
+                           % (PROJECT_NAME, Path(run_dir) / PROJECT_NAME))
+    return read_fasta_seq(merlin.genome)
 
 
 # --- CLI ---------------------------------------------------------------------------------

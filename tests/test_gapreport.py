@@ -226,7 +226,7 @@ class Stage5UsesTheHelper(unittest.TestCase):
 
     def test_a_too_short_piece_is_reported(self):
         self.assertIn("gapreport.too_short_reason(len(newBit)", self.text)
-        self.assertIn('print("Joined piece too short', self.text)
+        self.assertIn('log("Joined piece too short', self.text)
 
     def test_the_cut_off_is_not_hard_coded(self):
         self.assertNotIn("len(newBit) > 1600", self.text)
@@ -235,7 +235,7 @@ class Stage5UsesTheHelper(unittest.TestCase):
         # #103: the 3 kb rule is applied here only, through the helper, and a skipped gap is reported.
         self.assertIn("gapreport.near_end(int(fields[0]), int(fields[1]), len(reference))", self.text)
         self.assertIn("gapreport.not_closed_line(fields[0], fields[1], gapreport.NEAR_END)", self.text)
-        self.assertIn('print("Within 3 kb of a genome end, not tried: range"', self.text)
+        self.assertIn('log("Within 3 kb of a genome end, not tried: range "', self.text)
 
     def test_an_edge_taper_is_skipped_before_the_near_end_report(self):
         # #103: every genome thins out over its first and last few bases; that isn't reported
@@ -243,7 +243,7 @@ class Stage5UsesTheHelper(unittest.TestCase):
         near = self.text.find("gapreport.near_end(int(fields[0]), int(fields[1]), len(reference))")
         self.assertNotEqual(taper, -1)
         self.assertLess(taper, near)
-        self.assertIn('print("Edge of the genome, not a gap: range"', self.text)
+        self.assertIn('log("Edge of the genome, not a gap: range "', self.text)
 
     def test_a_gap_starting_in_the_first_50_bp_is_not_skipped(self):
         # Ranges up to previousEnd + 50 are skipped; starting previousEnd at 0 skipped any gap
@@ -259,7 +259,7 @@ class Stage5UsesTheHelper(unittest.TestCase):
         # #112: the splice used to take the first match of each end anywhere in the genome
         self.assertNotIn("reference.find(newBit", self.text)
         self.assertIn("gapreport.splice(reference, newBit, fields[0], fields[1], joiner)", self.text)
-        self.assertIn('print("Joined piece doesn\'t fit its flanks, not used on range"', self.text)
+        self.assertIn('log("Joined piece doesn\'t fit its flanks, not used on range "', self.text)
 
     def test_length_is_checked_before_the_ends(self):
         self.assertLess(self.text.find("gapreport.too_short_reason(len(newBit)"),

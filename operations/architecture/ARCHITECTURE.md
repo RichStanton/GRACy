@@ -91,6 +91,7 @@ GRACy/
 │       │   ├── biomodule.py        # reverseComplement(), ambiguityCode()
 │       │   ├── toolrunner.py       # command runner (ADR-0004); batch.py: per-sample failover
 │       │   ├── assemblyconf.py     # assembly .conf loader (#15)
+│       │   ├── assemblypipeline.py # the assembly pipeline, headless (#14, ADR-0007)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
@@ -100,8 +101,7 @@ GRACy/
 │       │   ├── readsFilteringQt.py # PyQt5 GUI for read QC
 │       │   └── utils/changeHeaderFormat.py
 │       ├── assembly/
-│       │   ├── assembly.py         # 1,133-line monolithic pipeline backend
-│       │   ├── assemblyQt.py       # PyQt5 GUI
+│       │   ├── assemblyQt.py       # PyQt5 window over utils/assemblypipeline.py (#14)
 │       │   ├── assembly.conf       # Config template
 │       │   └── utils/              # 17 utility scripts (see below)
 │       ├── genotyping/
@@ -195,7 +195,9 @@ from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers
 
 ### Module 2 — Assembly (`assembly/`)
 
-**Entry:** `assemblyQt.py` → `assembly.py` (`mainAlgorithm()` inside `Toplevel1.__init__`)
+**Entry:** `assemblyQt.py` (the window) → `utils/assemblypipeline.py`'s `assemble_batch()`, which
+runs without a window (#14, [ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)). The
+smoke harness and scripts call `assemble_batch()` directly.
 
 **What it does (in order):**
 1. Subsamples reads at multiple depths to find optimal coverage
@@ -339,7 +341,9 @@ class Ui_Form(object):
 
     def performAssembly(self):
         # Reads form fields, checks inputs, then runs each sample's pipeline through the
-        # command runner (toolrunner.py), one try/except per sample (batch.py)
+        # command runner (toolrunner.py), one try/except per sample (batch.py).
+        # Assembly (#14): builds RunSettings from the dropdowns and calls
+        # assemblypipeline.assemble_batch(), then shows the summary dialog.
         ...
 
 if __name__ == "__main__":
@@ -348,8 +352,11 @@ if __name__ == "__main__":
     ...
 ```
 
-**Critical:** the pipeline logic still lives in methods of the Qt class. There is no separation of GUI
-from business logic (→ #14). The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
+**Critical:** except in assembly, the pipeline logic still lives in methods of the Qt class, with no
+separation of GUI from business logic. Assembly's pipeline moved to `utils/assemblypipeline.py` in
+#14 ([ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)); its window is a thin layer,
+and still blocks while a batch runs (moving the run to a thread is #126). Another module made headless
+should follow ADR-0007's shape. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
 
 ### External Tool Invocation
 
@@ -367,7 +374,8 @@ and blank lines. Since #15 they're read **by key** by `src/scripts/utils/assembl
 `performAssembly` calls `load_all()` on every selected conf **before any sample runs**: any problem in
 any file (missing/unknown/duplicate key, bad value, read file that doesn't exist), or a `Project_name`
 used by two confs (each sample's folder is named after it; #110), is reported in one dialog and
-nothing runs. `assembleSample` then reads only its `AssemblyConfig`. Relative read paths
+nothing runs. Each sample then runs from its `AssemblyConfig` alone, in the headless pipeline (#14),
+which also copies the conf (`source_path`) into the sample folder. Relative read paths
 resolve against the conf's own folder. The filter settings are required only with
 `Reads_quality_filter yes`, the `_toFill` pair (both or neither) only with `Refine_assembly yes`; the
 full rules are on #15. Stage 1 passes the config to `utils/qualityfilter.py`'s `quality_filter()`
@@ -416,6 +424,16 @@ identity over ≥ 400 bp). The outermost anchor found gives the shortfall agains
 is a missing end; no anchor found is "could not check". Its own WARNING block goes to `logFile.log`,
 apart from the gap warning. It's best effort: a check that can't run reports "could not check" and
 never fails the sample. The grill decisions and the 320-strain calibration are on #116.
+
+`assemblypipeline.py` (#14, [ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)) is the
+assembly pipeline, with no Qt: `assemble_batch(configs, settings, log=print, on_sample=None)` runs a
+batch and returns a `batch.SampleResult` per sample, and `assemble_sample()` runs one and raises if it
+fails. `RunSettings` holds the **run settings** (threads, memory, keep intermediate files) plus the
+installation directory and the **batch folder**. `SampleResult.genome` is the genome the run delivered
+(`None` with stage 6 off). The six stages were moved from the window as they were, one function each
+(tidy-ups: #127, #128, #129); they still move between the stage folders with relative `os.chdir`s, and
+both functions give the caller's working directory back. Its tests run in CI
+(`tests/test_assemblypipeline.py`).
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 
@@ -472,7 +490,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 |-------|---------|---------|---------|
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
-| Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | Open → #14 |
+| Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI); the other modules are still open (follow ADR-0007's shape) |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |

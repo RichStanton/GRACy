@@ -126,21 +126,17 @@ def _clean_reads(s):
 	ctx.stage = "1 (clean reads)"
 	#***************************************************************
 
-
 	logFile.write("Quality filtering: "+("yes" if config.quality_filter else "no"))
 
 	if config.quality_filter:
-		
+
 		log("Starting filtering for sample "+projectName)
-		
-		
-		
 
 		now = datetime.datetime.now()
 		logFile.write("Quality filtering started at "+now.strftime("%H:%M"))
 
 		log("*  Running prinseq.....")
-		
+
 		qualityfilter.quality_filter(config, read1, read2, projectName, runner)
 		os.makedirs("1_cleanReads", exist_ok=True)
 		testFormat = open(projectName+"_hq_1.fastq")
@@ -149,26 +145,19 @@ def _clean_reads(s):
 		time.sleep(1)
 		if " 1" in header:
 			runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", projectName+"_hq_1.fastq", projectName+"_hq_2.fastq")
-		
+
 		shutil.move(projectName+"_hq_1.fastq", "./1_cleanReads/qualityFiltered_1.fq")
 		shutil.move(projectName+"_hq_2.fastq", "./1_cleanReads/qualityFiltered_2.fq")
-
 
 		now = datetime.datetime.now()
 		logFile.write("Quality filtering ended at "+now.strftime("%H:%M")+"\n\n")
 		remove_files("badReads1.fastq", "badReads2.fastq", "*filterStats.txt", "*singletons.fastq", "paired_normalized.fq", "paired.fq")
-		
+
 		log("Filtering completed for sample "+projectName+"!!")
-		
-		
-		
 
 	else:
-		
+
 		log("No quality filtering required on project  "+projectName+"")
-		
-		
-		
 
 		if os.path.isdir("./1_cleanReads/") == True:
 			if os.path.isfile("./1_cleanReads/qualityFiltered_1.fq") == False:
@@ -178,7 +167,7 @@ def _clean_reads(s):
 		else:
 			os.mkdir("1_cleanReads")
 			os.chdir("1_cleanReads")
-			
+
 		testFormat = open(read1)
 		header = testFormat.readline().rstrip()
 		testFormat.close()
@@ -202,11 +191,10 @@ def _denovo_assembly(s):
 	ctx.stage = "2 (de novo assembly)"
 	#***************************************************************
 	if config.denovo_assembly:
-		
+
 		log("\nPerforming denovo assembly on sample "+projectName+"")
 		log("*  Normalizing reads....")
-		
-		
+
 		now = datetime.datetime.now()
 		logFile.write("De novo assembly started at "+now.strftime("%H:%M"))
 		log("\nPerforming denovo assembly.......")
@@ -218,31 +206,22 @@ def _denovo_assembly(s):
 		shutil.move("newRead_2.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq")
 		remove_files("paired_normalized.fq", "paired.fq")
 
-		
 		log("*  Running SPAdes....")
-		
-		
-		
+
 		now = datetime.datetime.now()
 		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/getBestAssembly.py", "./1_cleanReads/"+projectName+"_hq_1.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq", "assemblyStatistics.txt", installationDirectory)
 		os.makedirs("2_spadesAssembly", exist_ok=True)
 		shutil.move("scaffolds.fasta", "./2_spadesAssembly/scaffolds.fasta")
 		remove_files("numReads.txt", "subsample_1.fq", "subsample_2.fq", "null", "N50.txt")
 		shutil.move("assemblyStatistics.txt", "./2_spadesAssembly/assemblyStatistics.txt")
-		
+
 		log("De novo assembly completed on sample "+projectName+"!!")
 		log("Normalizing reads....")
-		
-		
-		
-
 
 	else:
-		
+
 		log("\nNo de novo required for sample "+projectName+"")
-		
-		
-		
+
 		if os.path.isfile("./2_spadesAssembly/scaffolds.fasta") == False:
 			log("You chose not to run assembler but scaffolds.fasta file is not there. Now exiting......")
 			logFile.write("ERROR!\n You chose not to run assembler but scaffolds.fasta file is not there\n")
@@ -266,11 +245,9 @@ def _scaffold(s):
 	if config.scaffolding:
 		now = datetime.datetime.now()
 		logFile.write("Scaffolding started at "+now.strftime("%H:%M")+"")
-		
+
 		log("\nPerforming scaffodling on sample "+projectName)
-		
-		
-		
+
 		os.makedirs("3_scaffoldsOrientation", exist_ok=True)
 
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/createCenterScaffold.py", "./3_scaffoldsOrientation/")
@@ -279,15 +256,12 @@ def _scaffold(s):
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/gapPrediction.py", "./3_scaffoldsOrientation/")
 		for genomesFile in glob.glob(installationDirectory+"data/merlinReference/hcmv_genomes.fasta*"):
 			shutil.copy(genomesFile, "./3_scaffoldsOrientation/")
-		#os.system("cp "+installationDirectory+"src/scripts/assembly/utils/cap3 ./3_scaffoldsOrientation/")
 
 		os.chdir("3_scaffoldsOrientation")
 		log("Calculating the average insert size......")
-		
+
 		log("*  Calculating the average insert size")
-		
-		
-		
+
 		bowtiePE("../2_spadesAssembly/scaffolds.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner)
 		runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
 		# Was `head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1`: column 6 of line 8.
@@ -297,27 +271,18 @@ def _scaffold(s):
 		if insertSize == "":
 			raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
 		log("insertSize "+insertSize)
-		
+
 		log("*  Insert size = "+insertSize)
-		
-		
-		
 
 		log("\nAligning the contigs to the merlin reference gneome......")
-		
-		log("*  Aligning contigs to reference")
-		
-		
-		
 
+		log("*  Aligning contigs to reference")
 
 		runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, threads)
 		shutil.copy("newFinalScaffold.fasta", "longestScaffold.fasta")
-		
+
 		log("*  Filling gaps from existing sequences")
-		
-		
-		
+
 		runner.run("python3", "gapPrediction.py", "longestScaffold.fasta", "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", installationDirectory)
 
 		finalScaffoldFile = open("finalScaffold.fasta","w")
@@ -329,11 +294,9 @@ def _scaffold(s):
 				gapPresent = 1
 		finalScaffoldFile.close()
 		if gapPresent == 1:
-			
+
 			log("*  Filling gaps with existing sequences")
-			
-			
-			
+
 			gfFile = open("gapfillerlib.txt","w")
 			gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
 			gfFile.close()
@@ -342,19 +305,15 @@ def _scaffold(s):
 			shutil.copy("standard_output/standard_output.gapfilled.final.fa", "./finalScaffold.fasta")
 
 		now = datetime.datetime.now()
-		
+
 		log("Scaffolding completed on sample "+projectName+"!!")
-		
-		
-		
+
 		logFile.write("Scaffolding finishes at "+now.strftime("%H:%M"))
 		os.chdir("../")
 	else:
-		
+
 		log("\nNo scaffolding required for sample "+projectName)
-		
-		
-		
+
 		if os.path.isfile("./3_scaffoldsOrientation/finalScaffold.fasta") == False:
 			log("You chose not to run the scaffolding step but finalScaffold.fasta file is not there. Now exiting......")
 			logFile.write("You chose not to run the scaffolding step but finalScaffold.fasta file is not there. Now exiting......")
@@ -370,31 +329,20 @@ def _first_consensus(s):
 	if config.first_consensus:
 		now = datetime.datetime.now()
 		logFile.write("First consensus calling started at "+now.strftime("%H:%M")+"\n\n")
-		
+
 		log("\nFirst round of consensus calling on sample "+projectName)
-		
-		
-		
+
 		os.makedirs("4_createConsensus", exist_ok=True)
 		shutil.copy("./3_scaffoldsOrientation/finalScaffold.fasta", "./4_createConsensus")
-		#os.system("cp "+installationDirectory+"assembly/scripts/joinConsensus.py ./4_createConsensus")
-		#os.system("cp "+installationDirectory+"assembly/scripts/hcmvConsensusCallPipeline ./4_createConsensus")
-		#os.system("cp "+installationDirectory+"assembly/scripts/createConsensus ./4_createConsensus")
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "./4_createConsensus")
-		#os.system("cp "+installationDirectory+"assembly/scripts/libdeflate.so ./4_createConsensus")
 		os.chdir("4_createConsensus")
 
 		for seq_record in SeqIO.parse("finalScaffold.fasta","fasta"):
 			assemblyLength = len(str(seq_record.seq))
 
-
-		#os.system(installationDirectory+"src/conda/bin/prinseq-lite.pl -fastq ../1_cleanReads/qualityFiltered_1.fq  -fastq2 ../1_cleanReads/qualityFiltered_2.fq -min_qual_mean 25 -trim_qual_right 30 -trim_ns_right 20  -trim_qual_window 5 -trim_qual_step 1 -min_len 80 -out_bad null -out_good ../1_cleanReads/prinSeqReads")
-		#os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq")
 		# The three portions, each through the same steps (#60; were three copies of them).
 		for portion in consensus_portions(assemblyLength):
 			consensusPortion(runner, installationDirectory, threads, log, *portion)
-
-
 
 		finalSequence = ""
 
@@ -406,13 +354,8 @@ def _first_consensus(s):
 		outfile.write(">finalScaffold\n"+finalSequence)
 		outfile.close()
 
-
-
-		
 		log("First round of consensus calling completed on sample "+projectName+"!!")
-		
-		
-		
+
 		now = datetime.datetime.now()
 		logFile.write("First consensus calling ended at "+now.strftime("%H:%M")+"\n\n")
 		os.chdir("../")
@@ -444,18 +387,11 @@ def _refine_assembly(s):
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/revComp.py", "./5_refineAssembly/")
 		os.chdir("5_refineAssembly")
 
-
-
-
 		#Start the refine assembly algorithm
 
-		
 		log("\nRefining assembly on sample "+projectName)
-		
-		
-		
-		notRefined = open("notRefined.txt","w")
 
+		notRefined = open("notRefined.txt","w")
 
 		shutil.copy("finalScaffold.fasta", "newReference.fasta")
 		for seq_record in SeqIO.parse("finalScaffold.fasta","fasta"):
@@ -473,25 +409,19 @@ def _refine_assembly(s):
 					reference = str(seq_record.seq)
 
 			log("Performing Alignment....")
-			
+
 			log("*  Aligning reads on assembly")
-			
-			
-			
+
 			bwaPE("newReference.fasta",read1,read2,"test",threads,"0.02",runner) #Change here the number of threads
 			runner.run("samtools", "faidx", "newReference.fasta")
 			log("Calculating coverage on assembly....")
-			
+
 			log("*  Looking for low coverage regions ")
-			
-			
-			
+
 			runner.run("samtools", "mpileup", "-f", "newReference.fasta", "test_sorted.bam", stdout="finalPileup.txt")
-			
+
 			log("*  Masking low coverage regions ")
-			
-			
-			
+
 			runner.run("python3", "./maskLowCoverage.py", "newReference.fasta", "finalPileup.txt")
 			ranges = open("Nranges_smooth.txt")
 			line = ranges.readline().rstrip()
@@ -510,11 +440,8 @@ def _refine_assembly(s):
 			log("Refining the range "+line)
 			log("Length assembly "+str(len(reference))+" From "+fields[0]+" To "+fields[1])
 
-			
 			log("*  Filling region "+line+"....")
-			
-			
-			
+
 			edgeTaper = len(line)>2 and gapreport.edge_taper(int(fields[0]), int(fields[1]), len(reference))
 			nearEnd = len(line)>2 and gapreport.near_end(int(fields[0]), int(fields[1]), len(reference))
 			if edgeTaper:
@@ -528,7 +455,6 @@ def _refine_assembly(s):
 				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newReference.fasta", "finalScaffold", str(int(fields[0])-1500), str(int(fields[0])-500), "f")
 				runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newReference.fasta", "finalScaffold", str(int(fields[1])+500), str(int(fields[1])+1500), "f")
 
-			
 				log("Performing joinScaffold_careful algorithm on range "+line+" ....")
 				joiner = "joinScaffolds_careful.py"   # whichever joiner made the joined piece (#102)
 				# Joining is best-effort per range: a crash is logged and the existing fallback
@@ -547,11 +473,8 @@ def _refine_assembly(s):
 
 					else:
 						log("The algorithm joinScaffold was successful on range "+line)
-						#break
 				else:
 					log("The algorithm joinScaffold_careful was successful on range "+line)
-					#break
-
 
 				if os.path.isfile("joined_"+"finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==True:
 					for seq_record in SeqIO.parse("joined_"+"finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt","fasta"):
@@ -572,7 +495,6 @@ def _refine_assembly(s):
 						# The piece isn't used, so the gap is left open: report it (#102).
 						log("Joined piece too short ("+str(len(newBit))+" bp), not used on range "+line)
 						notRefined.write(gapreport.not_closed_line(fields[0], fields[1], tooShort))
-
 
 		notRefined.close()
 		noRef = []
@@ -595,7 +517,6 @@ def _refine_assembly(s):
 		finalScaffoldFile.write(">finalScaffold\n"+newRefSeq)
 		finalScaffoldFile.close()
 
-
 		now = datetime.datetime.now()
 		logFile.write("Assembly sequence refining ended at "+now.strftime("%H:%M"))
 
@@ -617,24 +538,17 @@ def _final_consensus(s):
 	if config.second_consensus:
 		now = datetime.datetime.now()
 		logFile.write("Second consensus calling started at "+now.strftime("%H:%M")+"\n\n")
-		
+
 		log("\nSecond round of consensus calling on sample "+projectName)
-		
-		
-		
+
 		os.makedirs("6_createConsensus", exist_ok=True)
 		shutil.copy("5_refineAssembly/finalScaffold.fasta", "./6_createConsensus")
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "./6_createConsensus")
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/revComp.py", "./6_createConsensus/")
 		shutil.copy(installationDirectory+"src/scripts/assembly/utils/completeGenome2.py", "./6_createConsensus/")
 		shutil.copy(installationDirectory+"src/scripts/utils/biomodule.py", "./6_createConsensus/")
-		#os.system("cp "+installationDirectory+"src/scripts/utils/biomodule.py ./6_createConsensus/")
-
 
 		os.chdir("6_createConsensus")
-		#if os.path.isfile("../1_cleanReads/qualityFiltered_1.fq") == False:
-	#		os.system(installationDirectory+"src/conda/bin/prinseq-lite.pl -fastq ../1_cleanReads/qualityFiltered_1.fq  -fastq2 ../1_cleanReads/qualityFiltered_2.fq -min_qual_mean 25 -trim_qual_right 30 -trim_ns_right 20  -trim_qual_window 5 -trim_qual_step 1 -min_len 80 -out_bad null -out_good ../1_cleanReads/prinSeqReads")
-	#		os.system(installationDirectory+"/src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq")
 
 		#Attempts five and three prime ends reconstruction
 		runner.run("python3", "completeGenome2.py", installationDirectory, "finalScaffold.fasta", "0")
@@ -642,7 +556,7 @@ def _final_consensus(s):
 			for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 				newGenome2seq = str(seq_record.seq)
 				break
-			
+
 			if "N" in newGenome2seq:
 				# Was `head -40000 reads > subsample` (the first 10,000 reads of each mate).
 				for mateReads, subsample in (("../1_cleanReads/qualityFiltered_1.fq", "subsample_1.fastq"), ("../1_cleanReads/qualityFiltered_2.fq", "subsample_2.fastq")):
@@ -668,23 +582,18 @@ def _final_consensus(s):
 				for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 					newGenome2seq = str(seq_record.seq)
 					break
-			
+
 			shutil.move("finalScaffold.fasta", "finalScaffold_noEnds.fasta")
 			fs = open("finalScaffold.fasta","w")
 			fs.write(">finalScaffold\n"+newGenome2seq)
 			fs.close()
 
-
 		for seq_record in SeqIO.parse("finalScaffold.fasta","fasta"):
 			assemblyLength = len(str(seq_record.seq))
 
-
-		
 		# The three portions, each through the same steps (#60; were three copies of them).
 		for portion in consensus_portions(assemblyLength):
 			consensusPortion(runner, installationDirectory, threads, log, *portion)
-
-
 
 		finalSequence = ""
 
@@ -695,43 +604,27 @@ def _final_consensus(s):
 		outfile = open(projectName+"_genome.fasta","w")
 		outfile.write(">finalScaffold_"+projectName+"\n"+finalSequence+"\n")
 		outfile.close()
-		
-
 
 		log("*  Last consensus calling....")
-		
-		
-		
 
 		log("*  *  Aligning reads to the assembly")
-		
-		
-		
+
 		bowtiePE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner)
-		#bwaPE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq","test",threads,"0.06")
 
 		log("*  *  Extracting mapped reads")
-		
-		
-		
+
 		runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
-		
+
 		log("*  *  Adding group names")
-		
-		
-		
+
 		runner.run("picard", "AddOrReplaceReadGroups", "I=mapped.bam", "O=rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-		
+
 		log("*  *  Deduplicating")
-		
-		
-		
+
 		runner.run("picard", "MarkDuplicates", "I=rg_added_sorted.bam", "O=dedupped.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M=output.metrics")
-		
+
 		log("*  *  Calling polymorphisms")
-		
-		
-		
+
 		remove_files("*.dict")   # picard refuses to overwrite an existing .dict
 		runner.run("picard", "CreateSequenceDictionary", "R="+projectName+"_genome.fasta")
 		runner.run("samtools", "faidx", projectName+"_genome.fasta")
@@ -745,22 +638,15 @@ def _final_consensus(s):
 		runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")
 		runner.run("tabix", "-f", "output_filtered.vcf.gz")
 		log("*  *  Creating consensus")
-		
-		
-		
+
 		runner.run("bcftools", "consensus", "output_filtered.vcf.gz", stdin=projectName+"_genome.fasta", stdout=projectName+"_genome.fasta_con.fasta")
 		shutil.move("output.vcf", "completeGenome.vcf")
 		shutil.move("output_filtered.vcf", "completeGenome_filtered.vcf")
 		remove_files("test*")
 		remove_files("*.dict")
 
-
-
-
-		
 		log("Second round of consensus calling completed on sample "+projectName+"!!\n")
-		
-		
+
 		shutil.copy(projectName+"_genome.fasta_con.fasta", batch_dir+"/"+projectName+"_genome.fasta")
 		ctx.genome = batch_dir+"/"+projectName+"_genome.fasta"   # this run delivered it (#14)
 		# Is either end of the delivered genome shorter than the reference's (a missing end)?

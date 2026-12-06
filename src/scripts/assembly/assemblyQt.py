@@ -8,37 +8,22 @@
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
-from PyQt5.QtWidgets import QInputDialog
 from PyQt5.QtWidgets import QMessageBox
 
 import sys,os
-import datetime
-import time
-from Bio import SeqIO
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
 # tools are invoked by absolute path, but wrappers such as varscan shell out to a
 # bare `java` internally. See src/scripts/utils/toolpath.py.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "utils"))
 from toolpath import ensure_tool_path
-# #12 / ADR-0004: tools fail loudly; a failed sample doesn't stop the batch.
-from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
-# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
-from fastqcheck import check_pair
 # The window scales as a whole on high-DPI displays (#108).
 import uiscale
 # Each conf is read by key and checked before any sample runs (#15).
 import assemblyconf
-import qualityfilter
-import genomeends
-import gapreport
-from alignment import bowtie2_index, align_pe
 import batch
 # The pipeline itself, run without a window (#14, ADR-0007).
 import assemblypipeline
-import shutil
-import traceback
-import glob
 
 
 class Ui_Form(object):
@@ -128,8 +113,6 @@ class Ui_Form(object):
 		self.inputFileButton.clicked.connect(self.selectFiles)
 		self.runButton.clicked.connect(self.performAssembly)
 
-
-
 	confFiles = []
 
 	def selectFiles(self):
@@ -137,7 +120,7 @@ class Ui_Form(object):
 		for filename in filenames:
 			self.selectedFilesArea.append((filename.split("/"))[-1])
 		self.confFiles = filenames
-	
+
 	def refreshTextArea(self,selected):
 		self.selectedFilesArea.clear()
 		for item in self.confFiles:
@@ -145,8 +128,6 @@ class Ui_Form(object):
 				self.selectedFilesArea.append((item.split("/"))[-1]+"  <---")
 			else:
 				self.selectedFilesArea.append((item.split("/"))[-1])
-
-	
 
 	def performAssembly(self):
 		if str(self.selectedFilesArea.toPlainText()) == "":
@@ -204,8 +185,6 @@ class Ui_Form(object):
 		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
-
-
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate

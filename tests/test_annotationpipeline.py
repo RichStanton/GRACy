@@ -152,7 +152,7 @@ class TheInputsAreCheckedFirst(Batch):
 class OneLocusCanStopTheRest(Batch):
     """Today's loop over the loci ends early when a negative-strand gene's downstream start-codon search
     meets a stop codon: that `break` (master's annotationQt.py line 453) sits outside the search's own
-    loop. The move keeps it: the locus returns True and the loop stops (#136)."""
+    loop. The move keeps it: the locus returns True and the loop stops (#136). Fixing it is #167."""
 
     def test_the_loci_after_the_one_that_stops_are_skipped(self):
         install = os.path.join(self.dir, "install") + "/"
@@ -173,6 +173,23 @@ class OneLocusCanStopTheRest(Batch):
         ap._gene_models(batch.SampleContext("g.fasta"), genome, [], "g.fasta", None, None, None, None, None,
                         install, self.lines.append)
         self.assertEqual(seen, order[:2])
+
+    def test_a_genome_with_no_fasta_records_still_reaches_its_first_tool(self):
+        # Master read the sequence only inside the locus, after makeblastdb had rejected the file: the
+        # failure is makeblastdb's, in stage "gene models" (the smoke test's broken.fasta), not an
+        # UnboundLocalError from passing the sequence in.
+        install = os.path.join(self.dir, "install") + "/"
+        db = install + "src/scripts/annotation/proteinDB/"
+        os.makedirs(db)
+        open(db + "UL1_models.fasta", "w").close()
+        genome = os.path.join(self.genomes, "broken.fasta")
+        with open(genome, "w") as fh:
+            fh.write("this is not a FASTA file\n")
+        seen = []
+        self.patch_locus(lambda f, *args: seen.append(f))
+        ap._gene_models(batch.SampleContext("broken.fasta"), genome, [], "broken.fasta", None, None, None, None,
+                        None, install, self.lines.append)
+        self.assertEqual(seen, ["UL1_models.fasta"])
 
     def patch_locus(self, fake):
         old = ap._annotate_locus

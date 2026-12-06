@@ -327,7 +327,7 @@ checks. Genomes run in selection order, in the scratch folder. The smoke harness
   codons, with a second, refining pass (~990 lines in one function; splitting it is #158). The BLAST
   database is rebuilt for every locus, beside the input genome (#158, #160). One path ends the loop
   early: on the negative strand, a downstream start-codon search that meets a stop codon skips the
-  remaining loci (a `break` outside its own loop in the original; kept by the move, pinned by a test).
+  remaining loci (a `break` outside its own loop in the original; kept by the move, pinned by a test; #167).
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

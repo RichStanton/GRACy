@@ -326,7 +326,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
 						foundStartCodon = False
 						notes += "- Found a stop codon while searching for start codon downstream! \nStart codon could not be found downstream\n"
-						return True   # was `break`: stops the loop over the loci (see _gene_models)
+						return True   # was `break`: stops the loop over the loci (see _gene_models; a bug, #167)
 
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
@@ -1069,6 +1069,9 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 
 	remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
+	# A file with no FASTA records sets neither: the locus's first tool (makeblastdb) rejects it, as when
+	# these were only read inside the loop. Passing them to _annotate_locus needs them bound (#136).
+	genomeSeq = assemblyName = None
 	for seq_record in SeqIO.parse(genomeName,"fasta"):
 		genomeSeq = str(seq_record.seq)
 		assemblyName = str(seq_record.id)
@@ -1081,7 +1084,8 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 
 	for f in prot2map:
 		# The locus returns True where its body used to `break` out of this loop (a negative-strand gene
-		# whose downstream start-codon search meets a stop codon): the remaining loci are skipped, as before.
+		# whose downstream start-codon search meets a stop codon): the remaining loci are skipped, as before
+		# (#167: the `break` was meant for the search's own loop).
 		if _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
 		                   logFile, runner, installationDirectory, log):
 			break

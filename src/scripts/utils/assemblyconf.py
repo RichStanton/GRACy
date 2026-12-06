@@ -7,7 +7,7 @@ any sample runs. The rules are recorded on #15.
 
 import difflib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field as dataclass_field
 from typing import Optional
 
 SWITCH = "switch"
@@ -76,6 +76,9 @@ class AssemblyConfig:
     trim_qual_window: Optional[int] = None
     trim_qual_step: Optional[int] = None
     min_len: Optional[int] = None
+    # The conf file's absolute path, which the pipeline copies (#14). Not part of what the conf says,
+    # so two confs with the same settings in different files are equal.
+    source_path: Optional[str] = dataclass_field(default=None, compare=False)
 
 
 def _convert(kind, value, conf_dir):
@@ -157,7 +160,7 @@ def load(path):
                         "(stage 5 fills gaps with them)" % name)
     if problems:
         raise ConfigError(problems)
-    return AssemblyConfig(**fields)
+    return AssemblyConfig(source_path=os.path.abspath(path), **fields)
 
 
 def load_all(paths):

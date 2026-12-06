@@ -75,6 +75,15 @@ class LoadsTheFixture(ConfTestCase):
                           config.refine_assembly, config.second_consensus),
                          (True, True, True, True, True))
 
+    def test_the_config_records_where_its_conf_is(self):
+        # The pipeline copies the conf into the sample folder (#14), from wherever it runs.
+        path = self.write(self.template())
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.dir)
+        config = assemblyconf.load("sample.conf")
+        self.assertEqual(config.source_path, path)
+
     def test_line_order_does_not_matter(self):
         # #15 red cases A and B: a moved or swapped line shifted every later field.
         lines = self.template().splitlines(True)

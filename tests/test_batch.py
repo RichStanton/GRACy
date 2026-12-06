@@ -170,6 +170,16 @@ class TestRecordSuccess(unittest.TestCase):
         self.assertEqual(result.warnings, [])
         self.assertTrue(batch.all_clean([result]))
 
+    def test_the_genome_the_run_delivered(self):
+        # Set by stage 6 when it delivers the genome to the batch folder (#14).
+        ctx = batch.SampleContext("a.conf")
+        ctx.genome = "/batch/merlin_genome.fasta"
+        self.assertEqual(batch.record_success(ctx).genome, "/batch/merlin_genome.fasta")
+
+    def test_no_genome_when_none_was_delivered(self):
+        # Stage 6 off: the sample completes but this run delivers no genome.
+        self.assertIsNone(batch.record_success(batch.SampleContext("a.conf")).genome)
+
 
 class TestRecordFailure(unittest.TestCase):
 

@@ -13,9 +13,10 @@ import re
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ASSEMBLY = os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")
+# The stages live in the headless pipeline since #14 (each a function, in order).
+ASSEMBLY = os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")
 
-# Stage number -> its header comment in assemblyQt.py (the next stage's header ends it).
+# Stage number -> its header comment in assemblypipeline.py (the next stage's header ends it).
 STAGE_HEADERS = [
     (1, "1 Reads quality filtering"),
     (2, "2 Denovo assembly"),
@@ -68,7 +69,7 @@ class NoTrivialJoinerLeft(unittest.TestCase):
 
     def test_the_both_failed_branch_still_reports_the_gap(self):
         text = "\n".join(l for _, l in stage_lines(ASSEMBLY, 5))
-        self.assertIn('print("Both algorithms failed on range,",line)', text)
+        self.assertIn('log("Both algorithms failed on range, "+line)', text)
         self.assertIn("notRefined.write(", text)
 
 

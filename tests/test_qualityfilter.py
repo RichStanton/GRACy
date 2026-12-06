@@ -123,20 +123,23 @@ class PrinseqFailureFailsTheSample(QualityFilterTestCase):
 class StageOneWiring(unittest.TestCase):
     """Stage 1 calls quality_filter with the checked config; no qualityFiltering.conf is written.
 
-    Source-level, like test_assemblyconf_wiring.py: assemblyQt.py can't be imported without PyQt5
-    and its module globals. The end-to-end check is the assembly golden smoke test."""
+    Source-level: stage 1 needs prinseq. Since #14 it's in the headless pipeline; the window must
+    not write the conf either. The end-to-end check is the assembly golden smoke test."""
 
     def setUp(self):
-        with open(os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")) as fh:
+        with open(os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")) as fh:
             self.src = fh.read()
+        with open(os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")) as fh:
+            self.window = fh.read()
 
     def test_stage_one_calls_quality_filter_with_the_config(self):
         self.assertIn("import qualityfilter", self.src)
         self.assertIn("qualityfilter.quality_filter(config, read1, read2, projectName, runner)", self.src)
 
     def test_no_quality_filtering_conf_is_written_or_run(self):
-        self.assertNotIn("qualityFiltering.conf", self.src)
-        self.assertNotIn("runQualityFiltering", self.src)
+        for src in (self.src, self.window):
+            self.assertNotIn("qualityFiltering.conf", src)
+            self.assertNotIn("runQualityFiltering", src)
 
     def test_the_script_and_its_conf_writer_are_gone(self):
         self.assertFalse(os.path.exists(os.path.join(

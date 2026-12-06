@@ -220,5 +220,50 @@ class VariantReadsMode(unittest.TestCase):
         self.assertNotEqual(var.read_text(), plain.read_text())
 
 
+DRIVE_HEADLESS = r"""
+import json, sys
+sys.path.insert(0, %(utils)r)
+import importlib.util
+spec = importlib.util.spec_from_file_location("smoke_assembly", %(harness)r)
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+import assemblypipeline, batch
+from pathlib import Path
+seen = {}
+def fake(configs, settings, log=print, on_sample=None):
+    seen["projects"] = [c.project_name for c in configs]
+    seen["settings"] = [settings.threads, settings.memory_gb, settings.keep_intermediate,
+                        settings.installation_directory, settings.batch_dir]
+    genome = Path(settings.batch_dir) / "merlin_genome.fasta"
+    genome.write_text(">g\nACGT\n")
+    return [batch.SampleResult("merlin", ok=True, genome=str(genome))]
+assemblypipeline.assemble_batch = fake
+seen["seq"] = h.run_pipeline(Path(%(run_dir)r))
+seen["qt"] = sorted(m for m in sys.modules if m.startswith("PyQt"))
+print(json.dumps(seen))
+"""
+
+
+class DrivesThePipelineHeadless(unittest.TestCase):
+    """#14: the harness calls assemblypipeline.assemble_batch itself, with no window and no Qt."""
+
+    def test_run_pipeline_calls_assemble_batch_with_the_smoke_settings(self):
+        import json
+        import subprocess
+        import sys
+        import tempfile
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(__import__("shutil").rmtree, run_dir)
+        code = DRIVE_HEADLESS % {"utils": str(REPO / "src" / "scripts" / "utils"),
+                                 "harness": str(HARNESS), "run_dir": run_dir}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        seen = json.loads(out.stdout.strip().splitlines()[-1])
+        self.assertEqual(seen["projects"], ["merlin"])
+        self.assertEqual(seen["settings"], [4, 8, False, str(REPO) + "/", run_dir])
+        self.assertEqual(seen["seq"], "ACGT")
+        self.assertEqual(seen["qt"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

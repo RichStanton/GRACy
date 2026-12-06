@@ -108,7 +108,7 @@ class ProgressAndFailure(AlignmentTestCase):
 
 # site: (bowtie2 calls left, samtools sort calls left)
 SITES = {
-    "assembly/assemblyQt.py": (0, 1),              # bwaPE() keeps its own chain (out of scope)
+    "utils/assemblypipeline.py": (0, 1),           # bwaPE() keeps its own chain (out of scope); #14
     "snpCalling/snpCallingQt.py": (0, 0),
     "genotyping/genotypingQt.py": (0, 0),
     "assembly/utils/gapPrediction.py": (0, 0),
@@ -131,7 +131,7 @@ class SourceGuard(unittest.TestCase):
                 self.assertEqual(len(re.findall(r'runner\.run\("samtools", "sort"', src)), sort_left)
 
     def test_index_builds_through_the_helper_where_the_chain_builds(self):
-        for rel in ("assembly/assemblyQt.py", "snpCalling/snpCallingQt.py", "assembly/utils/gapPrediction.py"):
+        for rel in ("utils/assemblypipeline.py", "snpCalling/snpCallingQt.py", "assembly/utils/gapPrediction.py"):
             with self.subTest(site=rel):
                 src = self.code(rel)
                 self.assertTrue("bowtie2_index(" in src, "%s doesn't call bowtie2_index" % rel)

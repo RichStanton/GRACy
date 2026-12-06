@@ -3,7 +3,7 @@
 Issue #12; design in ADR-0004 (decisions 2-4). A batch runs its samples one after another; when a
 sample fails, the module writes a FAILED marker into that sample's folder, records the result,
 and carries on with the next sample. At the end, one summary is shown in a dialog and written to
-batch_summary.txt in the batch's working folder.
+batch_summary.txt in the batch folder.
 
 A sample that completes may still have warnings (#123): things a person should check, such as a gap
 left open or a missing genome end. The module adds them to the sample's context as it writes them to
@@ -20,7 +20,8 @@ SUMMARY_NAME = "batch_summary.txt"
 
 
 class SampleResult:
-    def __init__(self, name, ok, stage=None, reason=None, marker=None, warnings=None, log=None):
+    def __init__(self, name, ok, stage=None, reason=None, marker=None, warnings=None, log=None,
+                 genome=None):
         self.name = name
         self.ok = ok
         self.stage = stage
@@ -28,6 +29,7 @@ class SampleResult:
         self.marker = marker   # path of the FAILED marker, or None if none could be written
         self.warnings = list(warnings or [])   # a completed sample's warnings, one phrase each (#123)
         self.log = log         # path of the sample's log file, where its warnings are detailed
+        self.genome = genome   # path of the genome this run delivered, or None (stage 6 off, #14)
 
 
 class SampleContext:
@@ -41,6 +43,7 @@ class SampleContext:
         self.logFile = None        # the sample's open logFile.log
         self.files = []            # files to close when the sample ends, however it ends
         self.warnings = []         # phrases for the batch summary, added as the log records them (#123)
+        self.genome = None         # the genome delivered to the batch folder, once stage 6 has (#14)
 
     def close(self):
         for fh in self.files:
@@ -51,11 +54,12 @@ class SampleContext:
 
 
 def record_success(ctx):
-    """The result of a sample that completed: its warnings, and the full path of its log (#123)."""
+    """The result of a sample that completed: its warnings, the full path of its log (#123), and the
+    genome it delivered (#14)."""
     log = None
     if ctx.sample_dir is not None and ctx.logFile is not None:
         log = os.path.join(ctx.sample_dir, os.path.basename(ctx.logFile.name))
-    return SampleResult(ctx.name, ok=True, warnings=ctx.warnings, log=log)
+    return SampleResult(ctx.name, ok=True, warnings=ctx.warnings, log=log, genome=ctx.genome)
 
 
 def record_failure(ctx, exc, traceback_text):

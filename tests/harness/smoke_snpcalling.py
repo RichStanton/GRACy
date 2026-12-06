@@ -1,6 +1,7 @@
 """smoke_snpcalling.py — end-to-end smoke test of the SNP-calling module (#68), before #48 migrates it.
 
-Drives the real snpCallingQt.py headless (shared driver: module_smoke.py) on a two-sample batch
+Calls the real pipeline, snpcallingpipeline.call_snps_batch (#135; before, it drove snpCallingQt.py
+through module_smoke.py), with no window, on a two-sample batch
 against the Merlin reference, with the Merlin GFF + CDS from the annotation module (#67, committed
 in tests/fixtures/snpcalling/):
   merlin    testDataset/reads/merlin_{1,2}.fastq    - reads from the reference itself: ~no SNPs
@@ -160,28 +161,23 @@ def run_once(run_dir, failing=False, dedup=True):
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    mod = ms.load_module("snpCalling/snpCallingQt.py")
-    app, ui, shown = ms.make_widget(mod)
-    ui.onlyfiles = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
-    names = list(SAMPLES)
+    # The pipeline, headless (#135): what the window passes, with no window.
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import snpcallingpipeline
+    pairs = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
     if failing:   # first, so the run also shows a failed sample doesn't leak into the next one
-        ui.onlyfiles.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
-        names.insert(0, BROKEN)
-    ui.selectedFilesArea.setPlainText("\n".join(names))
-    ui.genomeFileEntry.setText(str(genome))
-    ui.annotationFileEntry.setText(str(gff))
-    ui.cdsFileEntry.setText(str(cds))
-    ui.outputFolderEntry.setText(str(out))
-    for combo, value in settings(dedup).items():
-        getattr(ui, combo).setCurrentText(value)
-        assert getattr(ui, combo).currentText() == value, combo
+        pairs.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
+    chosen = settings(dedup)   # the window's dropdowns, as the earlier runs set them
+    run_settings = snpcallingpipeline.RunSettings(
+        threads=int(chosen["numThreadsCombo"]), base_quality=int(chosen["baseQualityCombo"]),
+        deduplication=chosen["deduplicationCombo"] == "Yes", reference_fasta=str(genome),
+        annotation_gff=str(gff), cds_fasta=str(cds), batch_dir=str(out),
+        installation_directory=str(REPO) + "/", scratch_dir=str(work))
     started = time.time()
-    with ms.chdir(work):
-        ui.runTool()
-    app.processEvents()
+    results = snpcallingpipeline.call_snps_batch(pairs, run_settings)
     print("snp calling ran in %.0f s" % (time.time() - started), flush=True)
-    for text in shown:
-        print("module dialog: %s" % text)
+    for r in results:
+        print("sample %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
     return out
 
 

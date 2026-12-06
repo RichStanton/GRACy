@@ -196,5 +196,63 @@ class Deliverables(unittest.TestCase):
         self.assertTrue(self.h.check_snp_table(self.d / "missing.txt", self.d / "e.txt", "merlinVar"))
 
 
+DRIVE_HEADLESS = r"""
+import json, sys
+sys.path.insert(0, %(utils)r)
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("smoke_snpcalling", %(harness)r)
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+import snpcallingpipeline
+seen = {}
+def fake(pairs, settings, log=print, on_sample=None):
+    seen["pairs"] = [[Path(a).name, Path(b).name] for a, b in pairs]
+    seen["settings"] = {k: getattr(settings, k) for k in settings.__dataclass_fields__}
+    return []
+snpcallingpipeline.call_snps_batch = fake
+h.write_broken_sample = lambda folder: (Path(folder).mkdir(parents=True, exist_ok=True), [Path(folder) / "broken_1.fastq", Path(folder) / "broken_2.fastq"])[1]
+seen["out"] = str(h.run_once(Path(%(run_dir)r), failing=%(failing)r, dedup=%(dedup)r))
+seen["qt"] = sorted(m for m in sys.modules if m.startswith("PyQt"))
+print(json.dumps(seen))
+"""
+
+
+class DrivesThePipelineHeadless(unittest.TestCase):
+    """#135: the harness calls call_snps_batch itself, with no window and no Qt."""
+
+    def drive(self, failing=False, dedup=True):
+        import json, subprocess, sys
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = DRIVE_HEADLESS % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                                 "run_dir": run_dir, "failing": failing, "dedup": dedup}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return run_dir, json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_the_settings_the_window_would_build(self):
+        run_dir, seen = self.drive()
+        inputs = run_dir + "/inputs/"
+        self.assertEqual(seen["pairs"], [["merlin_1.fastq", "merlin_2.fastq"], ["merlinVar_1.fastq", "merlinVar_2.fastq"]])
+        self.assertEqual(seen["settings"], {
+            "threads": 4, "base_quality": 30, "deduplication": True,
+            "reference_fasta": inputs + "merlin_reference.fasta",
+            "annotation_gff": inputs + "merlin_reference.fasta_annotation.gff",
+            "cds_fasta": inputs + "merlin_reference.fasta_cds.fasta", "batch_dir": run_dir + "/output",
+            "installation_directory": str(REPO) + "/", "scratch_dir": run_dir + "/work"})
+        self.assertEqual(seen["out"], run_dir + "/output")
+        self.assertEqual(seen["qt"], [])
+
+    def test_no_dedup(self):
+        _, seen = self.drive(dedup=False)
+        self.assertIs(seen["settings"]["deduplication"], False)
+
+    def test_the_failing_sample_runs_first(self):
+        _, seen = self.drive(failing=True)
+        self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
+        self.assertEqual(len(seen["pairs"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

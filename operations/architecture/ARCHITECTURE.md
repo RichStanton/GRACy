@@ -204,7 +204,9 @@ from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers
 which runs without a window (#133, ADR-0007's shape). The window pairs the selected FASTQs and builds
 the run settings; `check_inputs()` holds the checks made before a run. The coverage plots are drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
-`utils/readpairs.py`. The smoke harness calls `filter_batch()` directly. (The module's non-Qt twin
+`utils/readpairs.py`. Since #138 the window runs the batch on a worker thread (`utils/qtbatch.py`, as
+assembly's does since #126), so it stays responsive. The smoke harness calls `filter_batch()` directly,
+or through the window with `--via-window`. (The module's non-Qt twin
 `readsQualityCheck.py` was dead and was deleted in #46.)
 
 **What it does:**
@@ -421,7 +423,8 @@ if __name__ == "__main__":
 **Critical:** except in assembly, the pipeline logic still lives in methods of the Qt class, with no
 separation of GUI from business logic. Assembly's pipeline moved to `utils/assemblypipeline.py` in
 #14 ([ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)); its window is a thin layer,
-and since #126 it runs the batch on a worker thread (`utils/qtbatch.py`), so it stays responsive.
+and since #126 it runs the batch on a worker thread (`utils/qtbatch.py`), so it stays responsive;
+reads filtering's window does the same since #138.
 Another module made headless should follow ADR-0007's shape, and reuse `qtbatch` for its window. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
 
 ### External Tool Invocation

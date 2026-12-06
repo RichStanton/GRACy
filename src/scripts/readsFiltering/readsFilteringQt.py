@@ -23,6 +23,8 @@ from toolpath import ensure_tool_path
 # The window scales as a whole on high-DPI displays (#108).
 import uiscale
 import batch
+# The batch runs off the GUI thread (#138, as #126 does for assembly).
+import qtbatch
 # The pipeline itself, run without a window (#133, ADR-0007).
 import readsfilteringpipeline
 from readpairs import get_prefix
@@ -169,6 +171,8 @@ class Ui_Form(object):
 		self.recodingFileEntry.setReadOnly(True)
 		self.outputFolderEntry.setReadOnly(True)
 		self.bowtieIndexEntry.setReadOnly(True)
+		self.batch = None
+		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
 
 
@@ -283,21 +287,43 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
-		def log(line):
-			print(line)
-			self.logTextArea.append(line)
-			self.logTextArea.repaint()   # the window is blocked while the batch runs (#138)
+		def job(log, on_sample):
+			return readsfilteringpipeline.filter_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
 
-		def on_sample(pair):
-			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))
+		self.batch = qtbatch.Batch(job)
+		self.batch.line.connect(self.showLine)
+		self.batch.sample.connect(lambda pair: self.refreshTextArea(get_prefix((pair[0].split("/"))[-1])))
+		self.batch.finished.connect(self.batchFinished)
+		self.batch.crashed.connect(self.batchCrashed)
+		self.setRunning(True)
+		self.batch.start()
 
-		results = readsfilteringpipeline.filter_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+	def setRunning(self, running):
+		"""While a batch runs, nothing that would change it can be touched (#138)."""
+		for widget in (self.runButton, self.selectFilesButton, self.numThreadsCombo, self.humanReadsRemovalCheckbox,
+		               self.adaptersTrimmingCheckbox, self.sampleNameRecodingCheckbox, self.readsDeduplicationCheckbox,
+		               self.merlinReferenceAlignmentCheckbox, self.adapter1Entry, self.adapter2Entry,
+		               self.recodingFileEntry, self.recodingButton, self.outputFolderEntry, self.outputFolderButton,
+		               self.bowtieIndexEntry, self.bowtieIndexButton):
+			widget.setEnabled(not running)
+		self.runButton.setText("Running\u2026" if running else "Run")
+
+	def showLine(self, line):
+		print(line)
+		self.logTextArea.append(line)
+
+	def batchFinished(self, results):
+		self.setRunning(False)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("Reads filtering finished")
 		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
+
+	def batchCrashed(self, error, trace):
+		self.setRunning(False)
+		qtbatch.report_crash(self.showLine, "Reads filtering", error, trace)
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate
@@ -352,6 +378,9 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	import signal
+	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#138).
+	signal.signal(signal.SIGINT, signal.SIG_DFL)
 	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()

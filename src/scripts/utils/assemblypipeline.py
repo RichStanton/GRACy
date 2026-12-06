@@ -118,6 +118,21 @@ def bwaPE(reference,read1,read2,alName,numThreads,editDist,runner):
 	runner.run("samtools", "index", alName+"_sorted.bam")
 
 
+def _has_casava_names(read1):
+	"""The one rule for Casava 1.8 read names: the first header holds " 1" (#132)."""
+	with open(read1) as fh:
+		return " 1" in fh.readline().rstrip()
+
+
+def _fix_casava_names(read1, read2, runner, installationDirectory):
+	"""If the pair's reads have Casava 1.8 names, rewrite them in place as `name/1`, `name/2`; return
+	whether it did (#132). Both files are addressed by path."""
+	if not _has_casava_names(read1):
+		return False
+	runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", read1, read2)
+	return True
+
+
 def _clean_reads(s):
 	config, ctx, log, runner, logFile, projectName, installationDirectory, read1, read2 = s.config, s.ctx, s.log, s.runner, s.logFile, s.projectName, s.installationDirectory, s.read1, s.read2
 	#***************************************************************
@@ -138,11 +153,7 @@ def _clean_reads(s):
 
 		qualityfilter.quality_filter(config, read1, read2, projectName, runner)
 		os.makedirs("1_cleanReads", exist_ok=True)
-		testFormat = open(projectName+"_hq_1.fastq")
-		header = testFormat.readline().rstrip()
-		testFormat.close()
-		if " 1" in header:
-			runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", projectName+"_hq_1.fastq", projectName+"_hq_2.fastq")
+		_fix_casava_names(projectName+"_hq_1.fastq", projectName+"_hq_2.fastq", runner, installationDirectory)
 
 		shutil.move(projectName+"_hq_1.fastq", "./1_cleanReads/qualityFiltered_1.fq")
 		shutil.move(projectName+"_hq_2.fastq", "./1_cleanReads/qualityFiltered_2.fq")
@@ -157,28 +168,26 @@ def _clean_reads(s):
 
 		log("No quality filtering required on project  "+projectName+"")
 
-		if os.path.isdir("./1_cleanReads/") == True:
-			if os.path.isfile("./1_cleanReads/qualityFiltered_1.fq") == False:
-				raise FileNotFoundError("quality filtering is off but ./1_cleanReads/qualityFiltered_1.fq does not exist")
-			if os.path.isfile("./1_cleanReads/qualityFiltered_2.fq") == False:
-				raise FileNotFoundError("quality filtering is off but ./1_cleanReads/qualityFiltered_2.fq does not exist")
+		# Stage 1 never changes folder, so stages 2-6 start in the sample folder whatever happens here (#132).
+		clean1, clean2 = "./1_cleanReads/qualityFiltered_1.fq", "./1_cleanReads/qualityFiltered_2.fq"
+		if os.path.isdir("./1_cleanReads/"):
+			# A re-run: "off" means reuse the earlier run's output, as for stages 2-6. If that run filtered,
+			# its filtered reads are used, not the conf's raw ones; the log says so.
+			for path in (clean1, clean2):
+				if not os.path.isfile(path):
+					raise FileNotFoundError("quality filtering is off but "+path+" does not exist")
+			message = "Quality filtering off: using the reads already in 1_cleanReads/ from an earlier run"
+			log(message)
+			logFile.write(message+"\n")
 		else:
 			os.mkdir("1_cleanReads")
-			os.chdir("1_cleanReads")
-
-		testFormat = open(read1)
-		header = testFormat.readline().rstrip()
-		testFormat.close()
-		if " 1" in header:
-			shutil.copy(read1, "qualityFiltered_1.fq")
-			shutil.copy(read2, "qualityFiltered_2.fq")
-			runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "qualityFiltered_1.fq", "qualityFiltered_2.fq")
-		else:
-			# `ln -s` kept an existing link and carried on; keep that behaviour.
-			for src, dst in ((read1, "qualityFiltered_1.fq"), (read2, "qualityFiltered_2.fq")):
-				if not os.path.lexists(dst):
-					os.symlink(src, dst)
-			os.chdir("../")
+			if _has_casava_names(read1):   # converted copies; the user's own reads are never changed
+				shutil.copy(read1, clean1)
+				shutil.copy(read2, clean2)
+				_fix_casava_names(clean1, clean2, runner, installationDirectory)
+			else:
+				os.symlink(read1, clean1)
+				os.symlink(read2, clean2)
 
 
 def _denovo_assembly(s):

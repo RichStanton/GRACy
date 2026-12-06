@@ -78,3 +78,28 @@ How it was built:
   process-wide working directory, so that worker must be the only thing running in the process
   while a batch runs, or the `chdir`s must go first.
 - Tests that checked pipeline code in `assemblyQt.py` now check `assemblypipeline.py`.
+
+## Addendum (2026-12-06, #126): the batch runs off the GUI thread
+
+The window no longer blocks. It runs `assemble_batch` on a `QThread` through
+`src/scripts/utils/qtbatch.py`. A `Batch` runs the call on its own thread and passes the log lines,
+the sample now running, the results and any crash back to the GUI thread as Qt signals, where
+the window updates its widgets. The `repaint()` calls are gone. The decisions are on #126; in short:
+
+- **While a batch runs**, Run, the file selection and the three dropdowns are disabled, and Run
+  reads "Running…". **There is no Cancel**: a sample's external tools can't be stopped cleanly.
+- **The window refuses to close mid-batch.** Closing would leave the batch running with no window.
+  Instead, a message says how to stop it: Ctrl-C in the terminal GRACy was started from, or the
+  system monitor. For Ctrl-C to work while Qt's event loop runs, the module's `__main__` restores
+  SIGINT's default action, which ends the process.
+- **A crash is reported, not hung on.** An exception escaping `assemble_batch` is a pipeline bug.
+  Its traceback goes to the log and the terminal, a Critical dialog says the assembly stopped, and
+  the window can be used again. Samples that had finished keep their results.
+- **The `chdir`s stay** (see Consequences above). The batch is the only thing in the process that
+  depends on the working directory while it runs, because the window's file dialog is disabled.
+  When the batch finishes, the window changes into the batch folder on the GUI thread, as before.
+
+`qtbatch` is built for reuse: the other modules' windows (#138–#142) use the same `Batch`, close
+guard and crash report once their pipelines are headless. The smoke harness's `--via-window` runs
+the failing-genome batch through the real window offscreen, and checks the golden, the end-of-batch
+dialog and that the GUI thread kept ticking throughout.

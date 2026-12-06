@@ -14,9 +14,12 @@
 
 Terms used in code, logs, UI and docs. Use these, not synonyms.
 
-- **Sample**: one set of sequencing reads, described by one `.conf` file and identified by its
-  `Project_name`. Each sample gets its own output folder named after `Project_name`. The unit
-  that completes (possibly with warnings) or fails in a batch. (Not "project" or "dataset".)
+- **Sample**: one set of sequencing reads; the unit that completes (possibly with warnings) or
+  fails in a batch. In assembly, a sample is described by one `.conf` file, identified by its
+  `Project_name`, and gets its own output folder named after it. In the reads modules (reads
+  filtering, genotyping, SNP calling) a sample is a read pair, identified by the read files' name
+  prefix, and its files go straight into the batch folder, named after it. (Not "project" or
+  "dataset".)
 - **Genome**: the assembled consensus sequence a sample produces (`<Project_name>_genome.fasta`).
   A failed sample has no genome. Assembly delivers it to the batch folder only in stage 6, so a
   run with stage 6 off delivers none (an earlier run's may still be there).
@@ -67,6 +70,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Joined piece**: the sequence a joiner builds across a gap from the fill reads, running from the
   left flank to the right one; stage 5 splices it into the genome to close the gap, unless it is too
   short to use or doesn't start and end in its flanks. (Not "new bit" or "filled region".)
+- **ID card**: a sample's genotyping result (`<sample>_1_IDCard.txt`): for each of the 13
+  hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
+  the matching reads. The genotyping Plot action draws one ring per ID card.
 - **Installation directory**: the folder GRACy was installed into (where `install.sh` was run).
   Every bundled tool, environment and module is found under it; it is fixed at install time, so
   moving it afterwards breaks the install. (Not "install path" or "install folder".)
@@ -115,7 +121,6 @@ GRACy/
 │       │   ├── assembly.conf       # Config template
 │       │   └── utils/              # 17 utility scripts (see below)
 │       ├── genotyping/
-│       │   ├── genotyping.py       # K-mer species/strain identification
 │       │   ├── genotypingQt.py     # PyQt5 GUI
 │       │   ├── fastaFiles/         # Species reference sequences
 │       │   └── kmerDB/             # Pre-built k-mer databases
@@ -242,17 +247,28 @@ Refine_assembly=[yes/no]
 
 ### Module 3 — Genotyping (`genotyping/`)
 
-**Entry:** `genotypingQt.py` → `genotyping.py`
+**Entry:** `genotypingQt.py` (the whole pipeline is in its window class, `runGenotyping`; headless
+move planned in #134)
 
-**What it does:**
-- Counts k-mers in the assembled genome using Jellyfish
-- Compares k-mer profile against pre-built species/strain databases in `kmerDB/`
-- `mainDB_seqs*.txt` — k-mer lists per known strain
-- `ambiguousKmers.txt` — k-mers shared across strains (excluded)
-- Reports strain identity and confidence score
+**What it does,** per sample (a read pair):
+- Deduplicates the reads (`fastuniq`).
+- Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2) for the average depth; the
+  detection threshold is that depth × the window's "minimum frequency" (default 0.02).
+- Counts 17-mers in both read files with jellyfish (`count -m 17 -s 6G -t 8`, then `merge`). Each
+  count peaks at about 9.3 GB of RAM (#149).
+- For each of 13 hypervariable genes (RL5A … UL146), queries the k-mers of each known genotype from
+  the k-mer database (`kmerDB/mainDB_seqs_filtered.txt` by default; `mainDB_seqs.txt`,
+  `mainDB_stats.txt` and `ambiguousKmers.txt` are also there, but the code reads only the chosen
+  database). A genotype counts when its k-mers seen more than "minimum number of reads" times are
+  carried by at least the detection threshold of reads.
 
-**Inputs:** Assembled FASTA genome  
-**Outputs:** Genotyping report (strain ID, % k-mer match)
+**Inputs:** paired-end FASTQ files, a k-mer database name, minimum reads, minimum frequency.
+**Outputs** (in the batch folder): an **ID card** per sample (`<sample>_1_IDCard.txt`: per gene,
+genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_logFile.txt`,
+`<sample>_1_tools.log`, and `batch_summary.txt`.
+
+**Plot** (a separate action): draws chosen ID cards as concentric pie rings, one per sample, into
+`<output folder>/<name>.png`.
 
 ---
 
@@ -321,7 +337,7 @@ Raw FASTQ reads (R1, R2)
         ▼
 [2] Assembly ─────────────────────────────── SPAdes, Bowtie2/BWA, Lofreq/VarScan
         │ scaffolds.fasta + BAM + VCF
-        ├──────────────────────────────────→ [3] Genotyping (FASTA in → strain report)
+        ├──────────────────────────────────→ [3] Genotyping (reads in → ID cards)
         │                                        jellyfish + kmerDB
         ├──────────────────────────────────→ [4] SNP Calling (FASTQ + FASTA → VCF + heatmap)
         │                                        Bowtie2, Lofreq/VarScan, Matplotlib

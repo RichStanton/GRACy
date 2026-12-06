@@ -1,7 +1,8 @@
 """Annotation runs its tools through the command runner (#49, ADR-0004).
 
-- SourceGuard: no os.system(), exit() or the old flush-wait time.sleep() left in annotationQt.py or
-  its live helper lncRNA_annotation.py. No deps.
+- SourceGuard: no os.system(), exit() or the old flush-wait time.sleep() left in annotationQt.py, the
+  pipeline it calls (utils/annotationpipeline.py, since #136) or its live helper lncRNA_annotation.py.
+  No deps.
 - HelperFailsLoudly: a tool failure inside lncRNA_annotation.py exits the helper non-zero, so the
   module's runner.run("python3", helper, ...) raises (ADR-0004 decision 7). Needs the bundled env.
 """
@@ -15,6 +16,7 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = [os.path.join(REPO, "src", "scripts", "annotation", f) for f in ("annotationQt.py", "lncRNA_annotation.py")]
+FILES.append(os.path.join(REPO, "src", "scripts", "utils", "annotationpipeline.py"))   # the steps, since #136
 PYTHON = os.path.join(REPO, "src", "conda", "bin", "python")
 MAKEBLASTDB = os.path.join(REPO, "src", "conda", "bin", "makeblastdb")
 

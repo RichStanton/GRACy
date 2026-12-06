@@ -68,7 +68,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#123](https://github.com/RichStanton/GRACy/issues/123) | Batch summary: show samples that completed with warnings (gaps left open, missing ends) (follow-up from the #116 grill) — `needs-triage` | #116 | open |
 | [#104](https://github.com/RichStanton/GRACy/issues/104) | Stage 5: remove the misleading "30 steps of joinScaffold trivial" message (dead code; found fixing #99; removed with the 3 commented-out lines, "alogrithms" typo fixed) — `ready-for-agent` | — | ✅ closed (PR #105) |
 | [#110](https://github.com/RichStanton/GRACy/issues/110) | Assembly: two confs with the same `Project_name` in one batch share a folder; the second overwrites the first (found building #15; fix: `load_all` rejects the batch, naming both confs; reproduced first through the real batch, recorded on the issue; assembly `--with-failing-genome` golden matches) | — | ✅ closed (PR #115) |
-| [#111](https://github.com/RichStanton/GRACy/issues/111) | Stage 5: when `joinScaffolds_careful.py`'s joined piece is too short, `joinScaffolds.py` is never tried (option (b) from the #102 grill) — `needs-triage` | — | open |
+| [#111](https://github.com/RichStanton/GRACy/issues/111) | Stage 5: when `joinScaffolds_careful.py`'s joined piece is too short, `joinScaffolds.py` is never tried (option (b) from the #102 grill; grilled 2026-12-06: not planned: the fallback fuses more loosely, nothing reaches the branch, and the gap is already reported. Reopen if a real `logFile.log` shows a too-short or misplaced piece) | — | ✅ closed, not planned |
 | [#112](https://github.com/RichStanton/GRACy/issues/112) | Stage 5: a joined piece is spliced in without checking its ends lie in their flanks (`find` = -1 scrambles the genome; a match in a repeat copy deletes or duplicates sequence; grilled 2026-12-06: each end must be found inside its own flank, else not used and reported; keep the 1,600 bp cut-off first; `gapreport.splice` helper; **Flank** to the glossary) — coverage-gap golden matches | — | ✅ closed (PR #125) |
 
 ## Command-runner rollout (follow-ups to #12, per [ADR-0004](../decisions/ADR-0004-command-runner.md))
@@ -241,7 +241,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 - **2026-12-05 / 06** — **the command-runner rollout is complete** (#46–#50, launcher #16; no `os.system`
   left), with a smoke test + golden per module first (#66–#70). Also merged: #13, #15, #52, #58, #60,
   #65, #73/#82, #75, #76, #86 (ADR-0006), #91, #96, #99, #102, #104 and #108 (high-DPI scaling,
-  PR #114) and #110 (duplicate `Project_name`, PR #115). #63 was closed as not reproducible. #103 (gaps near a genome end reported, PR #117) merged. #112 (a joined piece is spliced only if its ends lie in their flanks, PR #125) merged. Triage needed: #111, #122, #123.
+  PR #114) and #110 (duplicate `Project_name`, PR #115). #63 was closed as not reproducible. #103 (gaps near a genome end reported, PR #117) merged. #112 (a joined piece is spliced only if its ends lie in their flanks, PR #125) merged. #111 closed as not planned. Triage needed: #122, #123.
   Detail in the [journal](../journal/2026-12-06.md).
   - **Manual:** decided the 2020 PDF is replaced by a Markdown manual for this fork (#118, tracking,
     held until the open issues are done); tool name fixed in the docs (#119, PR #120, merged).

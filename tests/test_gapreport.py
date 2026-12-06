@@ -59,6 +59,55 @@ class NotClosedLine(unittest.TestCase):
         self.assertEqual(gapreport.not_closed_line(1, 2, "x"), "1-2 (x)\n")
 
 
+class NearEnd(unittest.TestCase):
+    """#103: a gap within 3 kb of a genome end isn't tried (the joiners take a 1 kb flank 500 bp out
+    on each side) but is reported. The boundaries are those of stage 5's check before #103: a gap
+    is tried only if it starts after 3,000 and ends before length - 3,000."""
+
+    LENGTH = 235000
+
+    def test_a_gap_starting_at_3000_is_near_the_start(self):
+        self.assertTrue(gapreport.near_end(3000, 4000, self.LENGTH))
+
+    def test_a_gap_starting_at_3001_is_not(self):
+        self.assertFalse(gapreport.near_end(3001, 4000, self.LENGTH))
+
+    def test_a_gap_ending_at_length_minus_3000_is_near_the_end(self):
+        self.assertTrue(gapreport.near_end(230000, self.LENGTH - 3000, self.LENGTH))
+
+    def test_a_gap_ending_one_base_earlier_is_not(self):
+        self.assertFalse(gapreport.near_end(230000, self.LENGTH - 3001, self.LENGTH))
+
+    def test_a_gap_from_the_first_base_is_near_the_start_however_long(self):
+        self.assertTrue(gapreport.near_end(1, 5000, self.LENGTH))
+
+    def test_a_gap_in_the_middle_is_not(self):
+        self.assertFalse(gapreport.near_end(60000, 61000, self.LENGTH))
+
+    def test_the_margin_is_3_kb(self):
+        self.assertEqual(gapreport.END_MARGIN, 3000)
+
+    def test_a_short_stretch_at_the_first_base_is_an_edge_taper(self):
+        # the coverage-gap run's genome: depth 2, 2, 4 at bases 1-3 (#103)
+        self.assertTrue(gapreport.edge_taper(1, 3, self.LENGTH))
+
+    def test_a_short_stretch_at_the_last_base_is_an_edge_taper(self):
+        self.assertTrue(gapreport.edge_taper(self.LENGTH - 3, self.LENGTH, self.LENGTH))
+
+    def test_an_edge_stretch_of_100_bp_is_not(self):
+        self.assertTrue(gapreport.edge_taper(1, 99, self.LENGTH))
+        self.assertFalse(gapreport.edge_taper(1, 100, self.LENGTH))
+        self.assertFalse(gapreport.edge_taper(self.LENGTH - 99, self.LENGTH, self.LENGTH))
+
+    def test_a_short_gap_not_touching_an_end_is_not(self):
+        self.assertFalse(gapreport.edge_taper(2, 5, self.LENGTH))
+        self.assertFalse(gapreport.edge_taper(60000, 60010, self.LENGTH))
+
+    def test_near_end_line(self):
+        self.assertEqual(gapreport.not_closed_line(1501, 2500, gapreport.NEAR_END),
+                         "1501-2500 (within 3 kb of a genome end, not tried)\n")
+
+
 class Stage5UsesTheHelper(unittest.TestCase):
 
     def setUp(self):
@@ -77,6 +126,30 @@ class Stage5UsesTheHelper(unittest.TestCase):
 
     def test_the_cut_off_is_not_hard_coded(self):
         self.assertNotIn("len(newBit) > 1600", self.text)
+
+    def test_a_near_end_gap_is_reported_not_tried(self):
+        # #103: the 3 kb rule is applied here only, through the helper, and a skipped gap is reported.
+        self.assertIn("gapreport.near_end(int(fields[0]), int(fields[1]), len(reference))", self.text)
+        self.assertIn("gapreport.not_closed_line(fields[0], fields[1], gapreport.NEAR_END)", self.text)
+        self.assertIn('print("Within 3 kb of a genome end, not tried: range"', self.text)
+
+    def test_an_edge_taper_is_skipped_before_the_near_end_report(self):
+        # #103: every genome thins out over its first and last few bases; that isn't reported
+        taper = self.text.find("gapreport.edge_taper(int(fields[0]), int(fields[1]), len(reference))")
+        near = self.text.find("gapreport.near_end(int(fields[0]), int(fields[1]), len(reference))")
+        self.assertNotEqual(taper, -1)
+        self.assertLess(taper, near)
+        self.assertIn('print("Edge of the genome, not a gap: range"', self.text)
+
+    def test_a_gap_starting_in_the_first_50_bp_is_not_skipped(self):
+        # Ranges up to previousEnd + 50 are skipped; starting previousEnd at 0 skipped any gap
+        # starting at 1-50, such as an uncovered start, before it could be reported (#103).
+        self.assertNotIn("previousEnd.append(0)", self.text)
+        self.assertIn("previousEnd.append(-51)", self.text)
+
+    def test_the_end_margin_is_not_hard_coded(self):
+        self.assertNotIn(">3000", self.text.replace(" ", ""))
+        self.assertNotIn("-3000)", self.text.replace(" ", ""))
 
     def test_every_not_closed_line_comes_from_the_helper(self):
         writes = [l.strip() for l in self.text.split("\n") if "notRefined.write(" in l]

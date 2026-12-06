@@ -196,14 +196,17 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
 - The pairs to remove are listed in `tests/fixtures/coverage_gap/` (written once by
   `tests/harness/make_coverage_gap_fixture.py`, from a bowtie2 alignment to Merlin). The harness
   filters testDataset's FASTQs by name at run time.
-- **Five checks:**
+- **Six checks:**
   1. the sample completes and its genome is plausible;
   2. `joinScaffolds_careful.py` ran for a gap at each window, within ±2 kb once placed in the
      stage-5 input;
   3. A is closed: a `joined_*` file, and 1,900–2,100 bp with no N between Merlin's flanks;
   4. B is left open and reported: no `joined_*` file, and it's listed in `notRefined.txt` and under
      `logFile.log`'s "not closed" warning (#99), where A must not be;
-  5. every flank appears once.
+  5. every flank appears once;
+  6. no near-end gap is reported (#103). The genome's first and last few bases always thin out, and
+     stage 5 must skip those *edge tapers* rather than report them. (A window C near the start was
+     tried and dropped: with no reads there the assembly just starts after it, so no gap forms.)
 
   The flanks are 200 bp of Merlin, 500–700 bp out from each window. Closer in, the genome correctly
   isn't Merlin: the fill reads' SNPs remain at A, and B's Ns spill a few bp past it.

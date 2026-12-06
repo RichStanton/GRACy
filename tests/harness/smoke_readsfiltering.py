@@ -23,6 +23,11 @@ summary is checked instead. --with-failing-sample puts a sample the input check 
 1,000 merlin pairs with one quality line cut short; #86, before which bowtie2 rejected it at its first
 run): it must fail alone in stage "input check" (broken_FAILED, no reads, plots or summaryTable column), the summary must say 2 of 3, and sampleA
 and sampleB must still match the golden.
+
+--via-window (with --with-failing-sample) runs that batch through the real reads filtering window
+instead, offscreen, on its worker thread (#138): the same settings set in its widgets, Run pressed, and
+Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on
+the GUI thread kept ticking.
 """
 
 import sys
@@ -204,7 +209,9 @@ def prepare_inputs(folder, failing=False):
 
 
 # --- The run ------------------------------------------------------------------------------------
-def run_once(run_dir, failing=False):
+def run_once(run_dir, failing=False, window=None):
+    """Run the batch; return its output folder. With `window`, a dict, the batch runs through the
+    real window instead (#138), which fills it in (see _batch_through_window)."""
     run_dir = Path(run_dir).resolve()
     index, table = prepare_inputs(run_dir / "inputs", failing)
     work, out = run_dir / "work", run_dir / "output"
@@ -221,11 +228,97 @@ def run_once(run_dir, failing=False):
         deduplication=True, merlin_alignment=True, installation_directory=str(REPO) + "/",
         scratch_dir=str(work), bowtie_index=str(index), recoding_file=str(table))
     started = time.time()
+    if window is not None:
+        _batch_through_window(pairs, settings, window)
+        print("reads filtering ran in %.0f s (through the window)" % (time.time() - started), flush=True)
+        return out
     results = readsfilteringpipeline.filter_batch(pairs, settings)
     print("reads filtering ran in %.0f s" % (time.time() - started), flush=True)
     for r in results:
         print("sample %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
     return out
+
+
+# --- Through the window (#138): the batch on the window's worker thread --------------------------
+WINDOW = REPO / "src" / "scripts" / "readsFiltering" / "readsFilteringQt.py"
+TICK_MS = 50          # a timer on the window's (GUI) thread ticks this often while the batch runs
+MAX_FROZEN_S = 2.0    # the longest the window may go without a tick: it repaints and answers
+
+
+def check_window(window):
+    """What the window reported for a --with-failing-sample --via-window run: its end-of-batch dialog
+    says 2 of 3 completed, as a warning, and its timer kept ticking (#138). Returns problems."""
+    problems = []
+    dialog = window.get("dialog")
+    if dialog is None:
+        problems.append("the window showed no end-of-batch dialog")
+    elif dialog[:2] != ["Warning", "Reads filtering finished"] or "2 of 3 samples completed" not in dialog[2]:
+        problems.append("the window's dialog is %r, expected a Warning 'Reads filtering finished' saying "
+                        "'2 of 3 samples completed'" % (dialog,))
+    if window.get("max_gap", float("inf")) > MAX_FROZEN_S:
+        problems.append("the window froze: its timer went %.1f s without a tick (at most %.1f s allowed; "
+                        "%d ticks in all)" % (window.get("max_gap", float("inf")), MAX_FROZEN_S,
+                                              window.get("ticks", 0)))
+    return problems
+
+
+def _batch_through_window(pairs, settings, window):
+    """Run the batch as a user would: the pairs picked in the real window, `settings` set in its
+    widgets, Run pressed from the scratch folder (the window's scratch folder is the one GRACy was
+    started from), and Qt's event loop running until the end-of-batch dialog. Fills `window` with that
+    dialog (icon name, title, text) and how steadily the GUI thread ticked."""
+    import importlib.util
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    spec = importlib.util.spec_from_file_location("readsFilteringQt", str(WINDOW))
+    qt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qt)
+    box = qt.QMessageBox
+    app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    icons = {box.Information: "Information", box.Warning: "Warning", box.Critical: "Critical"}
+    window["dialog"] = None
+
+    def record(msg):   # the first dialog ends the run, as clicking OK on it would end the user's wait
+        window["dialog"] = [icons.get(msg.icon(), str(msg.icon())), msg.windowTitle(), msg.text()]
+        app.quit()
+        return 0
+    box.exec_ = record
+
+    form = qt.QtWidgets.QWidget()
+    ui = qt.Ui_Form()
+    ui.setupUi(form, settings.installation_directory)
+    ui.numThreadsCombo.setCurrentText(str(settings.threads))
+    if ui.numThreadsCombo.currentText() != str(settings.threads):
+        raise RuntimeError("the window's numThreadsCombo has no %r" % settings.threads)
+    for box_, on in ((ui.humanReadsRemovalCheckbox, settings.host_removal),
+                     (ui.sampleNameRecodingCheckbox, settings.name_recoding),
+                     (ui.adaptersTrimmingCheckbox, settings.trimming),
+                     (ui.readsDeduplicationCheckbox, settings.deduplication),
+                     (ui.merlinReferenceAlignmentCheckbox, settings.merlin_alignment)):
+        box_.setChecked(on)
+    for entry, text in ((ui.adapter1Entry, settings.adapter1), (ui.adapter2Entry, settings.adapter2),
+                        (ui.bowtieIndexEntry, settings.bowtie_index), (ui.recodingFileEntry, settings.recoding_file),
+                        (ui.outputFolderEntry, settings.batch_dir)):
+        entry.setText(text)
+    ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked
+    for a, _ in pairs:
+        ui.selectedFilesArea.append(qt.get_prefix(os.path.basename(a)))
+    form.show()
+
+    ticks = []
+    timer = qt.QtCore.QTimer()
+    timer.timeout.connect(lambda: ticks.append(time.monotonic()))
+    timer.start(TICK_MS)
+    qt.QtCore.QTimer.singleShot(0, ui.runButton.click)
+    here = os.getcwd()
+    os.chdir(settings.scratch_dir)
+    try:
+        app.exec_()
+    finally:
+        os.chdir(here)   # the harness's own paths (--golden) are relative to where it was started
+    timer.stop()
+    window["ticks"] = len(ticks)
+    window["max_gap"] = max((b - a for a, b in zip(ticks, ticks[1:])), default=float("inf"))
 
 
 # --- Fingerprints -------------------------------------------------------------------------------
@@ -279,8 +372,16 @@ def main(argv=None):
                    help="check existing output folder(s) from an earlier run instead of running again")
     p.add_argument("--with-failing-sample", action="store_true",
                    help="put a sample the input check rejects first: it must fail alone, the others still match (#46, #86)")
+    p.add_argument("--via-window", action="store_true",
+                   help="with --with-failing-sample: run the batch through the real reads filtering window, "
+                        "offscreen, and check its dialog and that it stayed responsive (#138)")
     args = p.parse_args(argv)
+    if args.via_window and not args.with_failing_sample:
+        p.error("--via-window checks the --with-failing-sample batch's dialog; give both")
+    if args.via_window and args.outputs:
+        p.error("--via-window runs the batch; it can't check --outputs from an earlier run")
     failing = args.with_failing_sample
+    window = {} if args.via_window else None
     failed = [BROKEN] if failing else []
 
     if args.outputs:
@@ -292,9 +393,17 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing, window) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
+    if window is not None:
+        problems = check_window(window)
+        print("window    : %s" % ("ok (dialog '%s', 2 of 3; GUI timer ticked %d times, longest gap %.2f s)"
+                                  % (window["dialog"][1], window["ticks"], window["max_gap"])
+                                  if not problems else "FAILED"))
+        for line in problems:
+            print("  - " + line)
+        status |= bool(problems)
     present = {q.name for q in outs[0].iterdir()}
     expected = set(EXPECTED_OUTPUTS) | {"batch_summary.txt"} | {
         s + suffix for s in list(SAMPLE_NAMES) + failed for suffix in ("_logFile.txt", "_tools.log")}

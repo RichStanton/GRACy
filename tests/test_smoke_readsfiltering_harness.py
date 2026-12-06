@@ -292,5 +292,76 @@ class DrivesThePipelineHeadless(unittest.TestCase):
         self.assertEqual(len(seen["pairs"]), 3)
 
 
+class ThroughTheWindow(unittest.TestCase):
+    """#138 --via-window: the batch runs through the real window, offscreen, on its worker thread."""
+
+    def setUp(self):
+        self.h = load()
+
+    def window(self, **over):
+        seen = {"dialog": ["Warning", "Reads filtering finished", "2 of 3 samples completed.\n..."],
+                "ticks": 900, "max_gap": 0.2}
+        seen.update(over)
+        return seen
+
+    def test_a_good_run_passes(self):
+        self.assertEqual(self.h.check_window(self.window()), [])
+
+    def test_no_dialog(self):
+        self.assertIn("no end-of-batch dialog", self.h.check_window(self.window(dialog=None))[0])
+
+    def test_the_wrong_dialog(self):
+        for dialog in (["Information", "Reads filtering finished", "2 of 3 samples completed."],
+                       ["Critical", "Reads filtering stopped", "Reads filtering stopped unexpectedly."],
+                       ["Warning", "Reads filtering finished", "1 of 3 samples completed."]):
+            with self.subTest(dialog=dialog):
+                self.assertTrue(self.h.check_window(self.window(dialog=dialog)))
+
+    def test_a_frozen_window(self):
+        problems = self.h.check_window(self.window(max_gap=7.5))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("7.5 s", problems[0])
+
+    def test_it_needs_the_failing_sample(self):
+        import contextlib, io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            self.h.main(["--via-window"])
+        self.assertIn("--with-failing-sample", err.getvalue())
+
+    def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
+        import importlib.util, json, os, subprocess, sys
+        if not importlib.util.find_spec("PyQt5"):
+            self.skipTest("needs PyQt5 (the bundled python)")
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = (DRIVE_HEADLESS
+                .replace("import json, sys", "import json, os, sys\nhere = os.getcwd()")
+                .replace("seen = {}", "seen = {}; window = {}")
+                .replace("failing=%(failing)r)", "failing=%(failing)r, window=window)")
+                .replace("print(json.dumps(seen))",
+                         "seen['window'] = window; seen['cwd_kept'] = os.getcwd() == here; print(json.dumps(seen))"))
+        code = code % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                       "run_dir": run_dir, "failing": True}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        seen = json.loads(out.stdout.strip().splitlines()[-1])
+        # The same settings as the headless run: the window's widgets are set to the smoke settings,
+        # and its scratch folder (the folder it was started from) is the run's work folder.
+        self.assertEqual(seen["settings"], {
+            "threads": 4, "batch_dir": run_dir + "/output", "host_removal": True, "name_recoding": True,
+            "trimming": True, "deduplication": True, "merlin_alignment": True,
+            "installation_directory": str(REPO) + "/", "scratch_dir": run_dir + "/work",
+            "adapter1": "", "adapter2": "", "bowtie_index": run_dir + "/inputs/host.rev.1.bt2",
+            "recoding_file": run_dir + "/inputs/codes.txt"})
+        self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
+        self.assertEqual(len(seen["pairs"]), 3)
+        self.assertEqual(seen["out"], run_dir + "/output")
+        self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Reads filtering finished"])
+        self.assertIn("PyQt5", " ".join(seen["qt"]))
+        self.assertTrue(seen["cwd_kept"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,8 @@
-"""The reads filtering window is a thin layer over the headless pipeline (#133, ADR-0007).
+"""The reads filtering window is a thin layer over the headless pipeline (#133, ADR-0007), and runs it
+off the GUI thread (#138, as #126 does for assembly).
 
-Driven offscreen with `filter_batch` replaced by a recorder. Needs PyQt5 (the bundled env); skipped
-where it isn't installed, as in CI.
+Driven offscreen with `filter_batch` replaced by fakes, which run on the batch's worker thread. Needs
+PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
 """
 
 import importlib.util
@@ -9,6 +10,8 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,6 +36,12 @@ except Exception as exc:  # PyQt5 absent outside the bundled env (CI)
     window, _IMPORT_ERR = None, exc
 
 
+INPUTS = ("runButton", "selectFilesButton", "numThreadsCombo", "humanReadsRemovalCheckbox",
+          "adaptersTrimmingCheckbox", "sampleNameRecodingCheckbox", "readsDeduplicationCheckbox",
+          "merlinReferenceAlignmentCheckbox", "adapter1Entry", "adapter2Entry", "recodingFileEntry",
+          "recodingButton", "outputFolderEntry", "outputFolderButton", "bowtieIndexEntry", "bowtieIndexButton")
+
+
 @unittest.skipUnless(window is not None, "readsFilteringQt not importable: %s" % _IMPORT_ERR)
 class WindowTestCase(unittest.TestCase):
     """A window whose dialogs are recorded, not shown, and whose pipeline is a recorder."""
@@ -55,23 +64,23 @@ class WindowTestCase(unittest.TestCase):
 
         self.calls = []
         self.results = []
-        self.during = None
 
         def fake(pairs, settings, log=print, on_sample=None):
             self.calls.append((pairs, settings))
             for pair in pairs:
                 on_sample(pair)
-                if self.during:
-                    self.during()
             return list(self.results)
-        real = window.readsfilteringpipeline.filter_batch
-        window.readsfilteringpipeline.filter_batch = fake
-        self.addCleanup(setattr, window.readsfilteringpipeline, "filter_batch", real)
+        self.replace_batch(fake)
 
         self.app = window.QtWidgets.QApplication.instance() or window.QtWidgets.QApplication([])
         self.form = window.QtWidgets.QWidget()
         self.ui = window.Ui_Form()
         self.ui.setupUi(self.form, REPO + "/")
+
+    def replace_batch(self, fake):
+        real = window.readsfilteringpipeline.filter_batch
+        window.readsfilteringpipeline.filter_batch = fake
+        self.addCleanup(setattr, window.readsfilteringpipeline, "filter_batch", real)
 
     def select(self, *prefixes):
         """What the file dialog does when the pairs are picked."""
@@ -79,8 +88,24 @@ class WindowTestCase(unittest.TestCase):
         for p in prefixes:
             self.ui.selectedFilesArea.append(p)
 
+    def wait_until(self, condition, timeout=10):
+        """Run the GUI's event loop until `condition()` holds; fail after `timeout` seconds."""
+        end = time.monotonic() + timeout
+        while not condition():
+            if time.monotonic() > end:
+                self.fail("timed out waiting")
+            self.app.processEvents()
+            time.sleep(0.005)
+
     def press_run(self):
+        """Press Run; if a batch started, wait for its end-of-batch dialog."""
+        before = len(self.dialogs)
         self.ui.runTool(REPO + "/")
+        if self.ui.batch is not None and self.ui.batch.running:
+            self.wait_until(lambda: len(self.dialogs) > before)
+
+    def inputs(self):
+        return [getattr(self.ui, name).isEnabled() for name in INPUTS]
 
 
 class TheWindowDelegates(WindowTestCase):
@@ -110,11 +135,13 @@ class TheWindowDelegates(WindowTestCase):
             scratch_dir=self.dir, adapter1="AGATCGGAAGAGC", adapter2="",
             bowtie_index="/idx/human.rev.1.bt2", recoding_file="/t/codes.txt"))
 
-    def test_a_bad_input_shows_the_first_problem_and_runs_nothing(self):
+    def test_a_bad_input_shows_the_first_problem_and_starts_no_batch(self):
         self.select("a")
         self.ui.humanReadsRemovalCheckbox.setChecked(True)   # and no index, and no output folder
         self.press_run()
         self.assertEqual(self.calls, [])
+        self.assertIsNone(self.ui.batch)
+        self.assertEqual(self.inputs(), [True] * len(INPUTS))
         self.assertEqual(self.dialogs, [(window.QMessageBox.Warning, "Warning", "An output folder should be selected.",
                                          "You should open the folder where all the produced output files will be saved")])
 
@@ -142,13 +169,139 @@ class TheWindowDelegates(WindowTestCase):
         failed = batch.SampleResult("a", ok=False, stage="input check", reason="bad reads", marker="/o/a_FAILED")
         self.assertEqual(self.finished([failed]), window.QMessageBox.Warning)
 
-    def test_the_current_sample_is_highlighted(self):
-        seen = []
-        self.during = lambda: seen.append(self.ui.selectedFilesArea.toPlainText())
-        self.select("a", "b")
+    def test_warnings_alone_keep_todays_information_icon(self):
+        # Today's rule is all(r.ok ...): unlike assembly's, warnings don't make it a Warning (#138 decision 1).
+        self.assertEqual(self.finished([batch.SampleResult("a", ok=True, warnings=["w"])]),
+                         window.QMessageBox.Information)
+
+
+class TheWindowStaysResponsive(WindowTestCase):
+    """#138: the batch runs off the GUI thread, so the window repaints and answers while it runs."""
+
+    def test_a_timer_keeps_firing_during_the_batch(self):
+        ticks = []
+        timer = window.QtCore.QTimer()
+        timer.timeout.connect(lambda: ticks.append(1))
+        timer.start(10)
+        self.addCleanup(timer.stop)
+        during = []
+
+        def slow(pairs, settings, log=print, on_sample=None):
+            start = len(ticks)
+            time.sleep(0.5)
+            during.append(len(ticks) - start)
+            return [batch.SampleResult("a", ok=True)]
+        self.replace_batch(slow)
+        self.select("a")
         self.ui.outputFolderEntry.setText("results")
         self.press_run()
-        self.assertEqual(seen, ["a  <--- \nb", "a\nb  <--- "])
+        self.assertGreater(during[0], 5)
+
+    def test_log_lines_and_the_current_sample_arrive_in_order(self):
+        seen = []
+        self.ui.logTextArea.textChanged.connect(
+            lambda: seen.append(("log", self.ui.logTextArea.toPlainText().splitlines()[-1])))
+        self.ui.selectedFilesArea.textChanged.connect(
+            lambda: seen.append(("pair", self.ui.selectedFilesArea.toPlainText())))
+
+        def chatty(pairs, settings, log=print, on_sample=None):
+            for pair in pairs:
+                on_sample(pair)
+                name = os.path.basename(pair[0])[:-len("_1.fastq")]
+                for i in range(200):
+                    log("%s line %d" % (name, i))
+            return [batch.SampleResult("a", ok=True), batch.SampleResult("b", ok=True)]
+        self.replace_batch(chatty)
+        self.select("a", "b")
+        self.ui.outputFolderEntry.setText("results")
+        seen.clear()
+        self.press_run()
+
+        logged = [text for kind, text in seen if kind == "log"]
+        self.assertEqual(logged, ["%s line %d" % (p, i) for p in "ab" for i in range(200)])
+        marks = [(kind, text) for kind, text in seen if kind == "pair" and "<---" in text]
+        self.assertEqual(marks[-1][1], "a\nb  <--- ")
+        self.assertLess(seen.index(marks[-1]), seen.index(("log", "b line 0")))
+        self.assertGreater(seen.index(marks[-1]), seen.index(("log", "a line 199")))
+
+
+class DuringABatch(WindowTestCase):
+    """#138: a batch that waits, on its own thread, until the test lets it finish."""
+
+    def setUp(self):
+        super().setUp()
+        self.started, self.release = threading.Event(), threading.Event()
+        self.addCleanup(self.release.set)
+
+        def held(pairs, settings, log=print, on_sample=None):
+            self.started.set()
+            self.release.wait(10)
+            return [batch.SampleResult("a", ok=True)]
+        self.replace_batch(held)
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.ui.runTool(REPO + "/")
+        self.wait_until(self.started.is_set)
+
+    def finish(self):
+        self.release.set()
+        self.wait_until(lambda: self.dialogs)
+
+    def test_every_input_is_disabled_and_run_says_running(self):
+        self.assertEqual(dict(zip(INPUTS, self.inputs())), dict.fromkeys(INPUTS, False))
+        self.assertEqual(self.ui.runButton.text(), "Running…")
+        self.finish()
+
+    def test_closing_is_refused_until_it_finishes(self):
+        self.form.show()
+        self.assertFalse(self.form.close())
+        self.assertTrue(self.form.isVisible())
+        self.assertEqual(len(self.dialogs), 1)
+        icon, title, text, _ = self.dialogs[0]
+        self.assertEqual((icon, text), (window.QMessageBox.Information, window.qtbatch.CLOSE_REFUSED))
+        self.release.set()
+        self.wait_until(lambda: len(self.dialogs) == 2)
+        self.assertTrue(self.form.close())
+
+    def test_the_inputs_come_back_when_it_finishes(self):
+        self.finish()
+        self.assertEqual(self.inputs(), [True] * len(INPUTS))
+        self.assertEqual(self.ui.runButton.text(), "Run")
+        self.assertEqual(self.dialogs[0][:2], (window.QMessageBox.Information, "Reads filtering finished"))
+
+
+class APipelineCrash(WindowTestCase):
+    """#138: an exception escaping the pipeline is a bug; the window says so instead of hanging."""
+
+    def test_it_is_reported_and_the_window_can_be_used_again(self):
+        def broken(pairs, settings, log=print, on_sample=None):
+            log("first sample done")
+            raise RuntimeError("boom")
+        self.replace_batch(broken)
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.press_run()
+
+        self.assertEqual([d[:3] for d in self.dialogs], [(
+            window.QMessageBox.Critical, "Reads filtering stopped",
+            "Reads filtering stopped unexpectedly. Samples that had finished keep their results; see the log "
+            "for details.")])
+        log = self.ui.logTextArea.toPlainText()
+        self.assertIn("first sample done", log)
+        self.assertIn("Reads filtering stopped: RuntimeError: boom", log)
+        self.assertIn("Traceback (most recent call last)", log)
+        self.assertEqual(self.inputs(), [True] * len(INPUTS))
+        self.assertEqual(self.ui.runButton.text(), "Run")
+
+
+@unittest.skipUnless(window is not None, "readsFilteringQt not importable: %s" % _IMPORT_ERR)
+class CtrlCInTheTerminal(unittest.TestCase):
+    """#138: the window can't be closed mid-batch, so Ctrl-C in the terminal must still end GRACy."""
+
+    def test_it_ends_the_module(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        from test_module_scaling import open_window
+        self.assertTrue(open_window("readsFiltering/readsFilteringQt.py")["ctrl_c_ends_it"])
 
 
 class TheWindowRunsNoPipelineItself(unittest.TestCase):
@@ -158,7 +311,7 @@ class TheWindowRunsNoPipelineItself(unittest.TestCase):
         with open(WINDOW) as fh:
             src = fh.read()
         for needle in ("runner.run(", "ToolRunner", "check_pair(", "align_pe(", "plt.", "savefig",
-                       "def plotCoveragePlot", "def getPrefix", "summaryTable"):
+                       "def plotCoveragePlot", "def getPrefix", "summaryTable", "repaint()"):
             self.assertNotIn(needle, src)
 
 

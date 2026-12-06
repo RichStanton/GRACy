@@ -127,7 +127,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   them; the summary is checked instead). `--with-failing-sample` puts `broken` (1,000 merlin pairs,
   one quality line cut short) first: the input check rejects it (#86; before, bowtie2 did at its first run),
   so it must fail alone in stage "input check", with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
-  3, and sampleA/sampleB must still match the golden. The golden was re-recorded for #75 (summary
+  3, and sampleA/sampleB must still match the golden. `--with-failing-sample --via-window` (#138) runs
+  that batch through the real reads filtering window offscreen, with the same settings set in its widgets;
+  it also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the GUI thread kept
+  ticking (no gap over 2 s). Run it whenever the window or `utils/qtbatch.py` changes. The golden was re-recorded for #75 (summary
   percentages rounded to 2 decimals, breadth as 0–100): only `summaryTable.txt` changed, and its 14
   percentages were checked against the counts. It was re-recorded again for #76: the original-reads
   rows and plots now describe the raw reads, and filtered-reads rows and `_nh_tr_covPlot` plots were
@@ -287,7 +290,9 @@ with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step of
 and a sample whose reads fail the input check fails before any tool runs. It checks the results, the
 `<prefix>_FAILED` marker, `summaryTable.txt`, recoding, `on_sample`, the scratch folder and each of
 `check_inputs()`'s checks. `test_coverageplot.py` draws a plot with no Qt (skipped without matplotlib);
-`test_readsfiltering_window.py` drives the window offscreen with `filter_batch` replaced by a recorder.
+`test_readsfiltering_window.py` drives the window offscreen with `filter_batch` replaced by fakes, which
+run on the window's worker thread (#138): the window keeps answering, its inputs are disabled and closing
+is refused while the batch runs, and a crash is reported.
 
 **The headless assembly pipeline** (#14, ADR-0007). `test_assemblypipeline.py` runs
 `assemble_batch()` / `assemble_sample()` with no Qt and no toolchain, so it runs in CI: a sample whose

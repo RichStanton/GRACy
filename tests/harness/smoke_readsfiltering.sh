@@ -2,6 +2,7 @@
 # smoke_readsfiltering.sh — end-to-end smoke test of the reads-filtering module (#69). Thin wrapper around
 # smoke_readsfiltering.py: bundled interpreter, headless Qt, outer time budget. ~1.5 min per run.
 # Usage: bash tests/harness/smoke_readsfiltering.sh [--twice] [--golden M] [--record M] [--outputs DIR...]
+#        [--with-failing-sample [--via-window]]
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$REPO/src/conda/bin/python"

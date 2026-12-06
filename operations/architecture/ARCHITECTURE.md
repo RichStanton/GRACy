@@ -139,8 +139,7 @@ GRACy/
 │       │       ├── polyAn.py
 │       │       └── trimPolyN.py
 │       ├── annotation/
-│       │   ├── annotation.py       # Gene annotation via BLAST
-│       │   ├── annotationQt.py     # PyQt5 GUI
+│       │   ├── annotationQt.py     # PyQt5 GUI (the pipeline is utils/annotationpipeline.py, #136)
 │       │   ├── lncRNA_annotation.py
 │       │   └── proteinDB/          # BLAST protein DBs for ~20 HCMV genes
 │       └── dbsubmission/
@@ -315,16 +314,29 @@ the BAM lofreq called from (duplicate-marked when deduplication is on, #82).
 
 ### Module 5 — Annotation (`annotation/`)
 
-**Entry:** `annotationQt.py` → `annotation.py` + `lncRNA_annotation.py`
+**Entry:** `annotationQt.py` (the window) → `utils/annotationpipeline.py`'s `annotate_batch()`, which
+runs without a window (#136, ADR-0007's shape), then `lncRNA_annotation.py`. The window passes the
+selected genome FASTAs and the run settings (the output folder); `check_inputs()` holds today's two
+checks. Genomes run in selection order, in the scratch folder. The smoke harness calls
+`annotate_batch()` directly. *(Corrected 2026-12-06: there is no `annotation.py`.)*
 
-**What it does:**
-- BLASTs assembled genome against `proteinDB/` (pre-built DBs for ~20 HCMV proteins: UL*, RL*, IRS1, TRS1)
-- Maps protein hits to genome coordinates
+**What it does,** per genome, in stages (`ctx.stage`):
+- **gene models** (`_gene_models`): for each of the 170 loci in `proteinDB/` (`<locus>_models.fasta`,
+  in directory order), `_annotate_locus` runs `makeblastdb` + `tblastn` to choose the best model,
+  `exonerate` for its structure, then rebuilds the exons and CDS and searches for start and stop
+  codons, with a second, refining pass (~990 lines in one function; splitting it is #158). The BLAST
+  database is rebuilt for every locus, beside the input genome (#158, #160). One path ends the loop
+  early: on the negative strand, a downstream start-codon search that meets a stop codon skips the
+  remaining loci (a `break` outside its own loop in the original; kept by the move, pinned by a test).
+- **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
+  and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)
 - Produces GFF3 annotation file formatted for ENA submission
 
 **Inputs:** Assembled FASTA genome  
-**Outputs:** `*.gff3` annotation file
+**Outputs:** per genome, in the batch folder: `<genome>_annotation.gff`, `_cds.fasta`,
+`_proteins.fasta`, `_annotationWarnings.txt`, plus `_logFile.txt`, `_tools.log` and the batch's
+`batch_summary.txt`; a failed genome gets `<genome>_FAILED`.
 
 ---
 
@@ -545,7 +557,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 |-------|---------|---------|---------|
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
-| Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134) and SNP calling (#135); annotation (#136) and ENA submission (#137) are still open (follow ADR-0007's shape) |
+| Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135) and annotation (#136); ENA submission (#137) is still open (follow ADR-0007's shape) |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |

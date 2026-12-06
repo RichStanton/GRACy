@@ -36,7 +36,8 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   "low-coverage range", "N range" or "region"; not "refined" or "filled".)
 - **Missing end**: sequence the reference has before a sample genome's first base or after its last:
   the genome starts later or ends earlier than the reference, because no assembled sequence reached
-  that far. Stage 6 tries to rebuild each end; reporting a missing end that remains is #116. Not a
+  that far. Stage 6 tries to rebuild each end, then checks the delivered genome against Merlin: an
+  end more than 1,000 bp shorter than Merlin's is reported in `logFile.log` (#116). Not a
   gap: a gap is in the genome but poorly covered, a missing end isn't in the genome at all; and not
   the under-100 bp edge taper, which is in the genome. (Not "truncated genome", "short end" or
   "lost end".)
@@ -77,6 +78,8 @@ GRACy/
 │       │   ├── toolrunner.py       # command runner (ADR-0004); batch.py: per-sample failover
 │       │   ├── assemblyconf.py     # assembly .conf loader (#15)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
+│       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
+│       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
 │       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
 │       │   └── uiscale.py          # GUI scale factor for high-DPI displays (#108)
 │       ├── readsFiltering/
@@ -117,7 +120,7 @@ GRACy/
 | File | Purpose |
 |------|---------|
 | `scaffold_builder.py` | Needleman-Wunsch reference-guided scaffolding |
-| `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6); the old `completeGenome.py` was dead code, deleted in #60 |
+| `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6), with the assembly reads only (using the fill reads too is #122); the old `completeGenome.py` was dead code, deleted in #60. The delivered genome's ends are then checked by `src/scripts/utils/genomeends.py` (#116) |
 | `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99; the joined piece is 1,600 bp or less, #102; or it lies within 3 kb of a genome end and isn't tried, #103) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
 | `cleanSoftAndUnmapped.py` | SAM/BAM filtering (remove soft-clipped + unmapped) |
 | `getBestAssembly.py` | Rank assemblies by N50 metric |
@@ -389,6 +392,13 @@ display scale factor and sets Qt's scaling before a module's `QApplication` (see
 input FASTQ pair before any tool reads it, in every reads module (assembly, genotyping, reads
 filtering, SNP calling; stage `input check`). It's always on: it rejects compressed input, incomplete
 or malformed records and mates with different record counts, and ignores trailing blank lines.
+`genomeends.py` (#116) checks the genome stage 6 delivers for a **missing end**. HCMV's ends are
+repeats, so it doesn't place them on Merlin directly: it matches unique 500 bp Merlin anchors, reaching
+10 kb inwards from each terminal repeat (TRL 1–1,324, TRS 233,109–235,646), with blastn (≥ 85%
+identity over ≥ 400 bp). The outermost anchor found gives the shortfall against Merlin. Over 1,000 bp
+is a missing end; no anchor found is "could not check". Its own WARNING block goes to `logFile.log`,
+apart from the gap warning. It's best effort: a check that can't run reports "could not check" and
+never fails the sample. The grill decisions and the 320-strain calibration are on #116.
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 
@@ -457,6 +467,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | ~~No test suite~~ | Repo root | — | Done: unittest suite in CI (#11) + two end-to-end goldens (Merlin, merlinVar), failover mode (`tests/README.md`) |
 | ~~`>null` redirects write a literal file `null`~~ | Throughout | — | Done (#10) |
 | prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break is caught by the input FASTQ check (#86, ADR-0006) |
+| ~~A genome missing sequence at an end is shorter, with no report~~ | assembly stages 2–3, 6 | — | **Fixed** (#116): stage 6 reports a **missing end** over 1,000 bp in `logFile.log` (`utils/genomeends.py`). Rebuilding it from the fill reads → #122; showing it in the batch summary → #123 |
 | ~~SNP calling: lofreq `call-parallel` threshold depends on thread count~~ | `snpCallingQt.py` | — | Closed, not reproducible (#63; ADR-0005 addendum) |
 | ~~GUI doesn't scale on high-DPI displays (tiny, or text cut off)~~ | all windows | — | **Fixed** (#108): one scale factor for every window (`uiscale.py`; override `GRACY_SCALE`) |
 | Linux-only despite partial `sys.platform == "win32"` checks | Throughout | Low | Open (by design: Linux/HPC only) |

@@ -206,7 +206,8 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   5. every flank appears once;
   6. no near-end gap is reported (#103). The genome's first and last few bases always thin out, and
      stage 5 must skip those *edge tapers* rather than report them. (A window C near the start was
-     tried and dropped: with no reads there the assembly just starts after it, so no gap forms.)
+     tried and dropped: with no reads there the assembly just starts after it, so no gap forms. That
+     became the `--missing-end` run, below.)
 
   The flanks are 200 bp of Merlin, 500–700 bp out from each window. Closer in, the genome correctly
   isn't Merlin: the fill reads' SNPs remain at A, and B's Ns spill a few bp past it.
@@ -216,6 +217,17 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   `maskLowCoverage.py`, the join helpers or what they call**:
   `bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint`.
   It can't be combined with `--variant-reads` or `--with-failing-genome`.
+
+`--missing-end` (#116) is the coverage-gap run with **window C** (Merlin 1,501–2,500) also removed
+from the assembly reads only (`tests/fixtures/coverage_gap/merlin_missing_end_remove.txt`, a separate
+list, so the coverage-gap golden is unaffected). No assembled sequence reaches past C, so the genome
+starts later than Merlin's, a **missing end** (glossary). Checks: the sample completes; `logFile.log`
+reports a 5' missing end of 2,000–3,000 bp under "WARNING! Genome ends shorter than the reference";
+the 3' end isn't reported. Golden: `tests/expected/smoke_assembly_missing_end.fingerprint`. ~8 min,
+~9 GB, run it alone; **required for any change to stage 6's end handling (`completeGenome2.py`) or
+`genomeends.py`**:
+`bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.
+Every other assembly smoke run fails if `logFile.log` reports a missing end: their genomes have both ends.
 
 **GUI windows** (#108). `tests/harness/probe_window.py` opens a module window through its real
 `__main__`, exactly as the launcher starts it. It replaces `QApplication.exec_()` to print one JSON

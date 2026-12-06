@@ -199,5 +199,52 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.assertTrue(any("annotation" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
 
 
+DRIVE_HEADLESS = r"""
+import json, sys
+sys.path.insert(0, %(utils)r)
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("smoke_annotation", %(harness)r)
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+import annotationpipeline
+seen = {}
+def fake(genomes, settings, log=print, on_sample=None):
+    seen["genomes"] = [Path(g).name for g in genomes]
+    seen["settings"] = {k: getattr(settings, k) for k in settings.__dataclass_fields__}
+    return []
+annotationpipeline.annotate_batch = fake
+seen["out"] = str(h.run_once(Path(%(run_dir)r), failing=%(failing)r))
+seen["qt"] = sorted(m for m in sys.modules if m.startswith("PyQt"))
+print(json.dumps(seen))
+"""
+
+
+class DrivesThePipelineHeadless(unittest.TestCase):
+    """#136: the harness calls annotate_batch itself, with no window and no Qt."""
+
+    def drive(self, failing=False):
+        import json, subprocess, sys
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = DRIVE_HEADLESS % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                                 "run_dir": run_dir, "failing": failing}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return run_dir, json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_the_settings_the_window_would_build(self):
+        run_dir, seen = self.drive()
+        self.assertEqual(seen["genomes"], ["merlin_reference.fasta", "merlinVar_genome.fasta"])
+        self.assertEqual(seen["settings"], {"batch_dir": run_dir + "/output", "installation_directory": str(REPO) + "/",
+                                            "scratch_dir": run_dir + "/work"})
+        self.assertEqual(seen["out"], run_dir + "/output")
+        self.assertEqual(seen["qt"], [])
+
+    def test_the_broken_genome_runs_first(self):
+        _, seen = self.drive(failing=True)
+        self.assertEqual(seen["genomes"], ["broken.fasta", "merlin_reference.fasta", "merlinVar_genome.fasta"])
+
+
 if __name__ == "__main__":
     unittest.main()

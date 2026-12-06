@@ -138,7 +138,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   asking for memory), and the module doesn't check exit codes, so after a run check `dmesg | grep -i
   "killed process"`: a golden mismatch right after an OOM kill is the machine, not the code. Module
   defaults (DB `mainDB_seqs_filtered.txt`, frequency 0.02, minimum reads 10), merlin + merlinVar,
-  then the Plot action on both IDCards. Sanity, against Merlin's genotypes in
+  then the Plot drawing on both IDCards. Since #134 it calls `genotypingpipeline.genotype_batch` and
+  `genotypeplot.plot_genotypes` directly, with no window. Sanity, against Merlin's genotypes in
   `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes
   (actual: 13/13); merlinVar in ≥ 11 (actual: 12, no call for ul73, whose G4D k-mers its SNPs break).
   Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs. Since the
@@ -246,6 +247,13 @@ plain, variant and `--with-failing-genome` runs, whose summary must read as befo
 (before #128 three of them ran into the next line). `test_assemblypipeline.py`'s `LogFileText` checks
 the header lines and that a stage switched off with its output missing fails once, naming the file,
 with no "Now exiting" or "ERROR!" lines (CI, no tools).
+
+**The headless genotyping pipeline** (#134). `test_genotypingpipeline.py` runs `genotype_batch()` with no
+Qt, numpy, matplotlib or toolchain, so it runs in CI: samples whose reads fail the input check drive the
+batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch folder) and each of
+`check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib);
+`test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
+recorders, including the three number checks.
 
 **The headless reads filtering pipeline** (#133). `test_readsfilteringpipeline.py` runs `filter_batch()`
 with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,

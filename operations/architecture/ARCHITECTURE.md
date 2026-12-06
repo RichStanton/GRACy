@@ -252,8 +252,10 @@ Refine_assembly=[yes/no]
 
 ### Module 3 — Genotyping (`genotyping/`)
 
-**Entry:** `genotypingQt.py` (the whole pipeline is in its window class, `runGenotyping`; headless
-move planned in #134)
+**Entry:** `genotypingQt.py` (the window) → `utils/genotypingpipeline.py`'s `genotype_batch()`, which
+runs without a window (#134, ADR-0007's shape). The window pairs the selected FASTQs, checks its three
+numbers, and builds the run settings; `check_inputs()` holds the checks made before a run. The batch
+sorts the pairs. The smoke harness calls `genotype_batch()` directly.
 
 **What it does,** per sample (a read pair):
 - Deduplicates the reads (`fastuniq`).
@@ -275,7 +277,8 @@ genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_log
 `<sample>_1_tools.log`, and `batch_summary.txt`.
 
 **Plot** (a separate action): draws chosen ID cards as concentric pie rings, one per sample, into
-`<output folder>/<name>.png`.
+`<output folder>/<name>.png`. The drawing is `utils/genotypeplot.py`'s `plot_genotypes()` (matplotlib's
+object API, no pyplot or Qt, #134); the window keeps the folder check and the two dialogs.
 
 ---
 

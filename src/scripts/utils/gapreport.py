@@ -76,3 +76,8 @@ def splice(genome, piece, start, end, joiner):
     else:
         return genome[:first] + piece + genome[last + len(tail):], None
     return None, "%s's joined piece %s, not used" % (joiner, problem)
+
+
+def gaps_warning(count):
+    """The batch summary's phrase for a sample's `count` gaps left open (#123)."""
+    return "%d gap%s left open" % (count, "" if count == 1 else "s")

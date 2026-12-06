@@ -16,7 +16,7 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 
 - **Sample**: one set of sequencing reads, described by one `.conf` file and identified by its
   `Project_name`. Each sample gets its own output folder named after `Project_name`. The unit
-  that succeeds or fails in a batch. (Not "project" or "dataset".)
+  that completes (possibly with warnings) or fails in a batch. (Not "project" or "dataset".)
 - **Genome**: the assembled consensus sequence a sample produces (`<Project_name>_genome.fasta`).
   A failed sample has no genome.
 - **Batch**: the set of samples selected together in one run of a module, processed one after
@@ -41,6 +41,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   gap: a gap is in the genome but poorly covered, a missing end isn't in the genome at all; and not
   the under-100 bp edge taper, which is in the genome. (Not "truncated genome", "short end" or
   "lost end".)
+- **Warning**: something in a sample that completed which a person should check: a gap left open,
+  a missing end, or an end that could not be checked. A sample's warnings are listed in its
+  `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
+  (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
 - **Flank**: the 1 kb of genome on each side of a gap, 500 bp out from it, that the joiners work
   from: they grow a joined piece from the left flank until it reaches the right flank. A joined piece
   is used only if it starts in the left flank and ends in the right one. (Not "seed", "termini" or
@@ -374,7 +378,10 @@ position). Example: `data/assembly.conf`.
 bundled tools without a shell and raises `ToolError` on a non-zero exit: `ToolRunner.run()`,
 `run_pipeline()` (checks every stage of a pipe), a tool→conda-env table, `SampleLog` (one line per
 run in `logFile.log`, full output in `tools.log`) and `remove_files()` (`rm -f`). `batch.py` holds
-the per-sample failover pieces: the `FAILED` marker and `batch_summary.txt`. Migrated: **the whole
+the per-sample failover pieces: the `FAILED` marker and `batch_summary.txt`. The summary also lists
+samples that completed with **warnings** (#123), which a module adds to the sample's context as it
+writes them to the sample's log (so far only assembly: gaps left open, missing or unchecked ends);
+the end-of-batch dialog shows the Warning icon for them too. Migrated: **the whole
 assembly module** (all six stages and their helpers; guarded by `tests/test_assembly_migrated_stages.py`),
 **genotyping** (#47; guarded by `tests/test_genotyping_runner.py`), **annotation** with its
 `lncRNA_annotation.py` helper (#49; `tests/test_annotation_runner.py`), **reads filtering** (#46;

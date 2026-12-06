@@ -473,6 +473,37 @@ def check_missing_end(run_dir):
     return problems, notes
 
 
+# --- Batch summary (#123): a completed sample's warnings ------------------------------------
+# merlin's phrases under "Completed with warnings:", as a pattern; None: it must have none.
+SUMMARY_GAP = r"1 gap left open"                                      # window B
+SUMMARY_MISSING_END = r"1 gap left open; 5' missing end, about [\d,]+ bp"   # window B, then window C
+WARNINGS_HEADER = "Completed with warnings:"
+
+
+def check_summary(run_dir, expected):
+    """batch_summary.txt's warnings for merlin must match `expected` exactly (a regex), or be absent
+    when `expected` is None. Returns problems."""
+    summary = Path(run_dir) / "batch_summary.txt"
+    if not summary.is_file():
+        return ["no batch_summary.txt in %s" % run_dir]
+    text = summary.read_text()
+    section = text.split(WARNINGS_HEADER, 1)[1] if WARNINGS_HEADER in text else ""
+    line = next((l.strip() for l in section.splitlines() if l.strip().startswith(PROJECT_NAME + ":")), None)
+    if expected is None:
+        if "with warnings" in text or line is not None:
+            return ["batch_summary.txt reports warnings, but this run has none (#123):\n%s" % text]
+        return []
+    pattern = r"%s: %s \(see \S+/%s/logFile\.log\)$" % (PROJECT_NAME, expected, PROJECT_NAME)
+    if line is None:
+        return ["batch_summary.txt has no %s line under '%s' (expected %r, #123):\n%s"
+                % (PROJECT_NAME, WARNINGS_HEADER, expected, text)]
+    if not re.match(pattern, line):
+        return ["batch_summary.txt's warnings for %s are %r, expected %r (#123)" % (PROJECT_NAME, line, expected)]
+    if "1 with warnings." not in text.splitlines()[0]:
+        return ["batch_summary.txt's first line doesn't count 1 sample with warnings: %r" % text.splitlines()[0]]
+    return []
+
+
 def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False, missing_end=False):
     """Drive the real assembly pipeline headless and return the produced genome's sequence.
 
@@ -647,6 +678,20 @@ def main(argv=None):
                 print("  - %s" % p, file=sys.stderr)
             return 1
         print("genome ends: ok (no missing end reported)")
+
+    expected = (SUMMARY_GAP if args.coverage_gap else SUMMARY_MISSING_END if args.missing_end else None)
+    problems = check_summary(run_dir, expected)
+    if problems:
+        print("\nBATCH SUMMARY check FAILED:", file=sys.stderr)
+        for p in problems:
+            print("  - %s" % p, file=sys.stderr)
+        return 1
+    if expected:
+        text = (run_dir / "batch_summary.txt").read_text()
+        print("batch summary: ok (%s)" % next(l.strip() for l in text.split(WARNINGS_HEADER, 1)[1].splitlines()
+                                              if l.strip().startswith(PROJECT_NAME + ":")))
+    else:
+        print("batch summary: ok (no warnings)")
 
     if args.golden:
         ok, msg = compare_to_golden(seq, args.golden)

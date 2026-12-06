@@ -145,3 +145,15 @@ def warning_lines(checks):
     [] when both ends are complete."""
     lines = [_line(c) for c in checks if c.outcome != COMPLETE]
     return [HEADER] + lines if lines else []
+
+
+def summary_warnings(checks):
+    """The batch summary's phrases for the ends that aren't complete (#123): a missing end with its
+    size, an end that could not be checked as "not checked". [] when both ends are complete."""
+    phrases = []
+    for c in checks:
+        if c.outcome == MISSING:
+            phrases.append("%s missing end, about %s bp" % (c.end, "{:,}".format(round(c.shortfall, -2))))
+        elif c.outcome == UNCHECKED:
+            phrases.append("%s end not checked" % c.end)
+    return phrases

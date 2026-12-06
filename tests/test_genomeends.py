@@ -127,6 +127,26 @@ class WarningBlock(unittest.TestCase):
             "3' end: missing end, about 1,500 bp (genome ends at Merlin ~234,150)\n"])
 
 
+class SummaryWarnings(unittest.TestCase):
+    """What the batch summary gets for each end that isn't complete (#123)."""
+
+    def test_both_ends_complete_give_no_warning(self):
+        checks = (genomeends.EndCheck("5'", genomeends.COMPLETE, 0, 1, None),
+                  genomeends.EndCheck("3'", genomeends.COMPLETE, -40, 235686, None))
+        self.assertEqual(genomeends.summary_warnings(checks), [])
+
+    def test_a_missing_end_with_its_size_and_an_end_not_checked(self):
+        checks = (genomeends.EndCheck("5'", genomeends.MISSING, 2509, 2510, None),
+                  genomeends.EndCheck("3'", genomeends.UNCHECKED, None, None, "blastn exited 2"))
+        self.assertEqual(genomeends.summary_warnings(checks),
+                         ["5' missing end, about 2,500 bp", "3' end not checked"])
+
+    def test_a_missing_3_prime_end(self):
+        checks = (genomeends.EndCheck("5'", genomeends.COMPLETE, 12, 13, None),
+                  genomeends.EndCheck("3'", genomeends.MISSING, 1500, 234146, None))
+        self.assertEqual(genomeends.summary_warnings(checks), ["3' missing end, about 1,500 bp"])
+
+
 class StageSixWiring(unittest.TestCase):
     """Stage 6 checks the genome it has just delivered and writes the block to logFile.log.
 
@@ -153,6 +173,12 @@ class StageSixWiring(unittest.TestCase):
         after = self.src[check:self.src.index("Second consensus calling ended at", check)]
         self.assertIn("genomeends.warning_lines(", self.src[check - 200:check + 200])
         self.assertIn("logFile.write(", after)
+
+    def test_the_ends_go_to_the_batch_summary_too(self):
+        # #123: the same checks give the summary's warnings, added as the block is written
+        check = self.src.index(self.CHECK)
+        after = self.src[check:self.src.index("Second consensus calling ended at", check)]
+        self.assertIn("ctx.warnings += genomeends.summary_warnings(endChecks)", after)
 
 
 class CheckFailureIsBestEffort(RunnerTestCase):

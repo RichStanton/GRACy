@@ -25,6 +25,8 @@ from toolpath import ensure_tool_path
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
+# The window scales as a whole on high-DPI displays (#108).
+import uiscale
 # Each conf is read by key and checked before any sample runs (#15).
 import assemblyconf
 import gapreport
@@ -95,7 +97,7 @@ class Ui_Form(object):
 		self.label_2.setGeometry(QtCore.QRect(560, 20, 201, 20))
 		self.label_2.setObjectName("label_2")
 		self.label_3 = QtWidgets.QLabel(Form)
-		self.label_3.setGeometry(QtCore.QRect(560, 90, 181, 20))
+		self.label_3.setGeometry(QtCore.QRect(560, 90, 211, 20))
 		self.label_3.setObjectName("label_3")
 		self.memoryCombo = QtWidgets.QComboBox(Form)
 		self.memoryCombo.setGeometry(QtCore.QRect(560, 110, 71, 28))
@@ -1038,6 +1040,7 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()
 	installationDirectory = sys.argv[1]

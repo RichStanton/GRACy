@@ -54,3 +54,26 @@ class ModuleLauncher:
         """Collect modules that have exited; return how many are still running."""
         self.children = [p for p in self.children if p.poll() is None]
         return len(self.children)
+
+
+# The launcher window as designed, at scale 1 (#108): its size, then each module's button
+# (module, icon in src/GUI/IconsFinal/, x, y, icon size), then the GRACy logo (icon, x, y, size).
+WINDOW = (1000, 700)
+TILES = [
+    ("readsFiltering", "filtering.jpg", 30, 30, 200),
+    ("genotyping", "Classification.jpg", 280, 30, 200),
+    ("assembly", "Assembly.jpg", 530, 30, 200),
+    ("annotation", "Annotation.jpg", 780, 30, 200),
+    ("snpCalling", "SNPcalling.jpg", 30, 280, 200),
+    ("dbsubmission", "DB.jpg", 280, 280, 200),
+]
+LOGO = ("IconGRACy.jpg", 820, 520, 150)
+
+
+def layout(factor):
+    """The launcher window scaled by factor (from uiscale), in whole pixels."""
+    def px(value):
+        return int(value * factor + 0.5)
+    return {"window": (px(WINDOW[0]), px(WINDOW[1])),
+            "tiles": [(module, icon, px(x), px(y), px(size)) for module, icon, x, y, size in TILES],
+            "logo": (LOGO[0], px(LOGO[1]), px(LOGO[2]), px(LOGO[3]))}

@@ -106,7 +106,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   coding SNP in `_snpEffect.txt`. **Deduplication = No** has its own golden:
   `bash tests/harness/smoke_snpcalling.sh --no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest`.
   Before #82 that setting never called SNPs (lofreq had no BAM index); it passes the same sanity
-  thresholds as Yes.
+  thresholds as Yes. Since #135 the harness calls `snpcallingpipeline.call_snps_batch` directly, with
+  no window.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it
@@ -254,6 +255,13 @@ batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch fold
 `check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib);
 `test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
 recorders, including the three number checks.
+
+**The headless SNP calling pipeline** (#135). `test_snpcallingpipeline.py` runs `call_snps_batch()` with
+no Qt or toolchain, so it runs in CI: samples whose reads fail the input check, or whose reads pass and
+fail at the reference index, drive the batch (`<sample>_FAILED` markers, `batch_summary.txt`, selection
+order, `on_sample`, the temp folder in the scratch folder) and each of `check_inputs()`'s five checks, in
+order. `test_snpcalling_window.py` drives the window offscreen with `call_snps_batch` replaced by a
+recorder.
 
 **The headless reads filtering pipeline** (#133). `test_readsfilteringpipeline.py` runs `filter_batch()`
 with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,

@@ -286,8 +286,9 @@ class Ui_Form(object):
 			return
 
 		def log(line):
+			print(line)
 			self.logArea.append(line)
-			self.logArea.repaint()
+			self.logArea.repaint()   # the window is blocked while the batch runs (#140)
 
 		def on_sample(pair):
 			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))

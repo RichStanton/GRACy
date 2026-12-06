@@ -2,7 +2,7 @@
 
 ## Overview
 
-**GRACy** (Genome Research Assistant for CytomegaloVirus) is a desktop bioinformatics pipeline application for end-to-end HCMV (Human Cytomegalovirus) genome analysis. It wraps ~25 command-line bioinformatics tools in a two-layer GUI (Tkinter launcher + PyQt5 module windows) and runs them through a shell-free command runner (`toolrunner.py`, ADR-0004; originally `os.system()` calls). The application targets Linux HPC environments and wet-lab scientists who are not command-line proficient.
+**GRACy** (Genome Reconstruction and Annotation of Cytomegalovirus) is a desktop bioinformatics pipeline application for end-to-end HCMV (Human Cytomegalovirus) genome analysis. It wraps ~25 command-line bioinformatics tools in a two-layer GUI (Tkinter launcher + PyQt5 module windows) and runs them through a shell-free command runner (`toolrunner.py`, ADR-0004; originally `os.system()` calls). The application targets Linux HPC environments and wet-lab scientists who are not command-line proficient.
 
 **Tech stack:** Python 3 (no Python 2 since #17), Tkinter, PyQt5, BioPython, Matplotlib, BLAST, Bowtie2, BWA, SPAdes, Lofreq, VarScan, Trim-galore, Jellyfish, Samtools, Seqtk, Fastuniq.
 

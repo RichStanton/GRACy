@@ -1,4 +1,4 @@
-# GRACy — Genome Research Assistant for CytomegaloVirus
+# GRACy — Genome Reconstruction and Annotation of Cytomegalovirus
 
 GRACy is a desktop GUI pipeline for end-to-end HCMV (Human Cytomegalovirus) genome assembly and analysis. It provides a point-and-click interface wrapping ~25 bioinformatics command-line tools, targeting wet-lab scientists who are not command-line proficient.
 

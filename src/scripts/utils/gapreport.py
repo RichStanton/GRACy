@@ -4,10 +4,18 @@
 not closed during the assembly refining step:". Each line is `<start>-<end> (<reason>)`.
 """
 
-# A joined piece is spliced in only if it is at least this long (#102). A correct piece spans both
-# 1 kb flanks, taken 500 bp out from the gap, so is at least ~3,000 bp plus the gap; pieces of
-# 1,601-2,999 bp are still used (#112).
+# A joined piece is spliced in only if it is at least this long (#102), and its ends lie in their
+# flanks (splice, #112). Length can't prove a piece right: the sample's real sequence across a gap
+# may be much shorter than the gap. This is a first filter against a collapsed join, one with little
+# or nothing between its flanks, which the ends check would pass.
 MIN_JOINED_PIECE = 1601
+
+# The flanks stage 5 sends the joiners: 1 kb each side of a gap, 500 bp out from it. As 0-based,
+# end-exclusive offsets from the gap's start (left) and end (right), the way extractSeqByRange.py
+# cuts genome positions start-1500 to start-501 and end+500 to end+1499.
+LEFT_FLANK = (-1501, -501)
+RIGHT_FLANK = (499, 1499)
+END_CHECKED = 100   # bp at each end of a joined piece that must be found in its flank
 
 BOTH_FAILED = "joinScaffolds_careful.py and joinScaffolds.py both failed"
 
@@ -43,3 +51,28 @@ def too_short_reason(piece_length, joiner):
     if piece_length >= MIN_JOINED_PIECE:
         return None
     return "%s's joined piece is %d bp, too short to use" % (joiner, piece_length)
+
+
+def splice(genome, piece, start, end, joiner):
+    """Splice a joined piece made by `joiner` across the gap from `start` to `end`.
+
+    Returns (new genome, None), or (None, reason) if the piece's first END_CHECKED bp don't begin
+    inside the left flank or its last END_CHECKED bp don't end inside the right one (#112). They are
+    looked for only there: a match elsewhere (an end not found, or found in a repeat copy) used to
+    scramble the genome, or delete or duplicate everything between that copy and the gap.
+    """
+    start, end = int(start), int(end)
+    left = (start + LEFT_FLANK[0], start + LEFT_FLANK[1])
+    right = (end + RIGHT_FLANK[0], end + RIGHT_FLANK[1])
+    head, tail = piece[:END_CHECKED], piece[-END_CHECKED:]
+    first = genome.find(head, max(left[0], 0), left[1] + len(head) - 1)      # begins in the left flank
+    last = genome.find(tail, max(right[0] - len(tail) + 1, 0), right[1])      # ends in the right flank
+    if first == -1 and last == -1:
+        problem = "neither starts nor ends in its flanks"
+    elif first == -1:
+        problem = "doesn't start in the left flank"
+    elif last == -1:
+        problem = "doesn't end in the right flank"
+    else:
+        return genome[:first] + piece + genome[last + len(tail):], None
+    return None, "%s's joined piece %s, not used" % (joiner, problem)

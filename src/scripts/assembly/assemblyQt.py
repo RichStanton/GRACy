@@ -748,10 +748,16 @@ class Ui_Form(object):
 								newBit = str(seq_record.seq)
 							tooShort = gapreport.too_short_reason(len(newBit), joiner)
 							if tooShort is None:
-								newReference = reference[:reference.find(newBit[:100])]+newBit+reference[reference.find(newBit[-100:])+100:]
-								newRef = open("newReference.fasta","w")
-								newRef.write(">finalScaffold\n"+newReference)
-								newRef.close()
+								# Splice it in only if its ends lie in their flanks (#112).
+								newReference, misplaced = gapreport.splice(reference, newBit, fields[0], fields[1], joiner)
+								if misplaced is None:
+									newRef = open("newReference.fasta","w")
+									newRef.write(">finalScaffold\n"+newReference)
+									newRef.close()
+								else:
+									# The piece isn't used, so the gap is left open: report it (#112).
+									print("Joined piece doesn't fit its flanks, not used on range",line)
+									notRefined.write(gapreport.not_closed_line(fields[0], fields[1], misplaced))
 							else:
 								# The piece isn't used, so the gap is left open: report it (#102).
 								print("Joined piece too short ("+str(len(newBit))+" bp), not used on range",line)

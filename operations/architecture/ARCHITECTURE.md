@@ -41,9 +41,13 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   gap: a gap is in the genome but poorly covered, a missing end isn't in the genome at all; and not
   the under-100 bp edge taper, which is in the genome. (Not "truncated genome", "short end" or
   "lost end".)
-- **Joined piece**: the sequence a joiner builds across a gap from the fill reads, running from just
-  before the gap to just after it; stage 5 splices it into the genome to close the gap, unless it is
-  too short to use. (Not "new bit" or "filled region".)
+- **Flank**: the 1 kb of genome on each side of a gap, 500 bp out from it, that the joiners work
+  from: they grow a joined piece from the left flank until it reaches the right flank. A joined piece
+  is used only if it starts in the left flank and ends in the right one. (Not "seed", "termini" or
+  "scaffold end".)
+- **Joined piece**: the sequence a joiner builds across a gap from the fill reads, running from the
+  left flank to the right one; stage 5 splices it into the genome to close the gap, unless it is too
+  short to use or doesn't start and end in its flanks. (Not "new bit" or "filled region".)
 - **Installation directory**: the folder GRACy was installed into (where `install.sh` was run).
   Every bundled tool, environment and module is found under it; it is fixed at install time, so
   moving it afterwards breaks the install. (Not "install path" or "install folder".)
@@ -121,7 +125,7 @@ GRACy/
 |------|---------|
 | `scaffold_builder.py` | Needleman-Wunsch reference-guided scaffolding |
 | `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6), with the assembly reads only (using the fill reads too is #122); the old `completeGenome.py` was dead code, deleted in #60. The delivered genome's ends are then checked by `src/scripts/utils/genomeends.py` (#116) |
-| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99; the joined piece is 1,600 bp or less, #102; or it lies within 3 kb of a genome end and isn't tried, #103) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
+| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99; the joined piece is 1,600 bp or less, #102, or doesn't start and end in its flanks, #112; or it lies within 3 kb of a genome end and isn't tried, #103) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
 | `cleanSoftAndUnmapped.py` | SAM/BAM filtering (remove soft-clipped + unmapped) |
 | `getBestAssembly.py` | Rank assemblies by N50 metric |
 | `varscanFilter.py` | VCF variant filtering |

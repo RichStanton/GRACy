@@ -10,7 +10,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
 from PyQt5.QtWidgets import QMessageBox
 from PyQt5.QtWidgets import QInputDialog
-import os,sys,time,shutil,traceback
+import os,sys
 
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
@@ -20,16 +20,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # The window scales as a whole on high-DPI displays (#108).
 import uiscale
-# Tools run through the command runner, no shell (#50, ADR-0004); helpers stdlib-only, in utils/.
-from toolrunner import ToolRunner, ToolError, SampleLog, remove_files
+# The pipeline runs headless in utils/dbsubmissionpipeline.py (#137, ADR-0007); this window is a thin layer over it.
+import dbsubmissionpipeline
+from readpairs import get_prefix
 import batch
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "utils"))
-import enasubmit
 
 
 class Ui_Form(object):
 	def setupUi(self, Form,installationDirectory):
 		ensure_tool_path(installationDirectory)
+		self.installationDirectory = installationDirectory
 		Form.setObjectName("Form")
 		Form.resize(1163, 619)
 		self.label = QtWidgets.QLabel(Form)
@@ -133,9 +133,6 @@ class Ui_Form(object):
 
 	onlyfiles = []
 	ifolder = ""
-	sampleAccession = {}
-	experimentAccession = {}
-	runAccession = {}
 
 
 	def selectFiles(self):
@@ -192,18 +189,6 @@ class Ui_Form(object):
 			
 		
 
-	def getPrefix(self,a):
-		if "_1.fastq.gz" in a:
-			return ((a.replace("_1.fastq.gz","").split("/")[-1]))
-		if "R1_001.fastq.gz" in a:
-			return ((a.replace("_R1_001.fastq.gz","").split("/"))[-1])
-		if "_1.fq.gz" in a:
-			return ((a.replace("_1.fq.gz","").split("/"))[-1])
-		if "R1_001.fq.gz" in a:
-			return ((a.replace("_R1_001.fq.gz","").split("/"))[-1])
-
-
-
 	def selectProjectTable(self):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select project info file","./")
 		self.projectInfoEntry.setText(filename)
@@ -215,85 +200,6 @@ class Ui_Form(object):
 	def selectReadsInfo(self):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select reads info file","./")
 		self.readsInfoEntry.setText(filename)
-
-	def createNewProject(self,projectFile,runner):
-		if not os.path.isfile(projectFile):
-			raise ValueError("Project table not found: "+projectFile)
-		projectInfoFile = open(projectFile)
-		projectInfoFile.readline()
-		line = projectInfoFile.readline().rstrip()
-		projectInfoFile.close()
-		projectInfoFields = line.split("\t")
-		projectAlias = projectInfoFields[0]
-		projectName = projectInfoFields[1]
-		projectTitle = projectInfoFields[2]
-		projectDescription = projectInfoFields[3]
-		project_xml = open("project.xml","w")
-		project_xml.write("<PROJECT_SET>\n")
-		project_xml.write("<PROJECT alias=\""+projectAlias+"\">\n")
-		project_xml.write("<NAME>"+projectName+"</NAME>\n")
-		project_xml.write("<TITLE>"+projectTitle+"</TITLE>\n")
-		project_xml.write("<DESCRIPTION>"+projectDescription+"</DESCRIPTION>\n")
-		project_xml.write("<SUBMISSION_PROJECT>\n<SEQUENCING_PROJECT></SEQUENCING_PROJECT>\n</SUBMISSION_PROJECT>\n<PROJECT_LINKS>\n<PROJECT_LINK>\n<XREF_LINK>\n<DB></DB>\n<ID></ID>\n</XREF_LINK>\n</PROJECT_LINK>\n</PROJECT_LINKS>\n</PROJECT>\n</PROJECT_SET>")
-		project_xml.close()
-		# curl exits 0 when ENA answers with an error page, so the receipt is checked for an accession.
-		runner.run("curl", "-u", self.usernameEntry.text()+":"+self.passwordEntry.text(), "-F", "SUBMISSION=@submission.xml", "-F", "PROJECT=@project.xml", enasubmit.dropbox_url(self.testSubmissionCombo.currentText()=="Yes"), stdout="projectReceipt")
-		accession = enasubmit.receipt_accession("projectReceipt", ["PRJE"])
-		if accession is None:
-			raise ValueError("ENA's receipt has no project accession: see projectReceipt")
-		return accession
-
-	def createNewSample(self,sampleName,runner):
-		if not sampleName in self.sampleAccession:
-			self.sampleAccession[sampleName] = ""
-		infile = open(self.sampleInfoEntry.text())
-		infile.readline() #Read header
-		try:
-			while True:
-				line = infile.readline().rstrip()
-				if not line:
-					break
-				fields = line.split("\t")
-				alias = fields[0]
-				center = fields[1]
-				title = fields[2]
-				taxonID = fields[3]
-				scientificName = fields[4]
-				geographicLocation = fields[5]
-				hostCommonName = fields[6]
-				hostHealthState = fields[7]
-				isolationSource = fields[8]
-				sex = fields[9]
-				hostScientificName = fields[10]
-				collectorName = fields[11]
-				collectingInstitution = fields[12]
-				isolate = fields[13]
-
-				if alias == sampleName:
-					xmlfile = open(alias+"_sample.xml","w")
-					xmlfile.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<SAMPLE_SET>\n<SAMPLE alias=\""+alias+"\" center_name=\""+center+"\">\n")
-					xmlfile.write("<TITLE>"+title+"</TITLE>\n<SAMPLE_NAME>\n<TAXON_ID>"+taxonID+"</TAXON_ID>\n<SCIENTIFIC_NAME>"+scientificName+"</SCIENTIFIC_NAME>\n")
-					xmlfile.write(" <COMMON_NAME></COMMON_NAME>\n</SAMPLE_NAME>\n<SAMPLE_ATTRIBUTES>\n<SAMPLE_ATTRIBUTE>\n")
-					xmlfile.write(" <TAG>geographic location (country and/or sea)</TAG>\n<VALUE>"+geographicLocation+"</VALUE>\n")
-					xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host common name</TAG>\n<VALUE>"+hostCommonName+"</VALUE>\n")
-					xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host health state</TAG>\n<VALUE>"+hostHealthState+"</VALUE>\n")
-					xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>isolation source host associated</TAG>\n<VALUE>"+isolationSource+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-					xmlfile.write("<TAG>host sex</TAG>\n<VALUE>"+sex+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-					xmlfile.write("<TAG>host scientific name</TAG>\n<VALUE>"+hostScientificName+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-					xmlfile.write("<TAG>collector name</TAG>\n<VALUE>"+collectorName+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-					xmlfile.write("<TAG>collecting institution</TAG>\n<VALUE>"+collectingInstitution+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-					xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+isolate+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
-					xmlfile.close()
-					runner.run("curl", "-u", self.usernameEntry.text()+":"+self.passwordEntry.text(), "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(self.testSubmissionCombo.currentText()=="Yes"), stdout="sampleReceipt.txt")
-					accession = enasubmit.receipt_accession("sampleReceipt.txt", ["ERS", "SRS", "DRS"])
-					if accession is None:
-						raise ValueError("ENA's receipt has no sample accession for "+sampleName+": see sampleReceipt.txt")
-					return accession
-		finally:
-			infile.close()
-		# Was print + exit(), which closed the app: now only this sample fails (ADR-0004).
-		raise ValueError("Sample "+sampleName+" was not found in the sample table "+self.sampleInfoEntry.text())
-
 
 	def stopAction(self, text, detail):
 		"""An error before the per-sample loop: nothing was submitted for any sample. The action stops
@@ -310,246 +216,43 @@ class Ui_Form(object):
 
 
 	def submitSamples(self):
-		if str(self.selectedFilesArea.toPlainText()) == "":
+		settings = dbsubmissionpipeline.RunSettings(
+			test_submission=self.testSubmissionCombo.currentText()=="Yes",
+			new_project=self.newProjectCombo.currentText()=="Yes",
+			new_samples=self.newSampleCombo.currentText()=="Yes",
+			project_table=self.projectInfoEntry.text(),
+			sample_table=self.sampleInfoEntry.text(),
+			reads_table=self.readsInfoEntry.text(),
+			username=self.usernameEntry.text(),
+			password=self.passwordEntry.text(),   # a secret: never logged (the runner shows it as <hidden>, #50)
+			batch_dir=os.getcwd(),
+			input_dir=self.ifolder,
+			installation_directory=self.installationDirectory)
+		problems = dbsubmissionpipeline.check_inputs(self.onlyfiles, settings)
+		if problems:
 			msg = QMessageBox()
 			msg.setIcon(QMessageBox.Warning)
-			msg.setText("No fastq files has been selected.")
+			msg.setText(problems[0].text)
 			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should select at least one paired end reads dataset to submit to ENA\n ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-		
-		projInfo = self.projectInfoEntry.text()
-		if projInfo == "" and self.newProjectCombo.currentText()=="Yes":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid project info table should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("It seems like you chose to create a new project (aka study) on the ENA database. You should provide a table reporting the project information to do so (see manual) ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		samInfo = self.sampleInfoEntry.text()
-		if samInfo == "" and self.newSampleCombo.currentText()=="Yes":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid sample info table should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("It seems like you chose to create a new sample for each dataset on the ENA database. You should provide a table reporting the samples information to do so (see manual) ")
+			msg.setDetailedText(problems[0].detail)
 			msg.setStandardButtons(QMessageBox.Ok)
 			msg.exec_()
 			return
 
-		reInfo = self.readsInfoEntry.text()
-		if reInfo == "" :
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid reads info table should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should provide a table with all the required read datasets information in order to submit them to ENA (see manual) ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
+		def log(line):
+			print(line)
+			self.logArea.append(line)
+			self.logArea.repaint()   # the window is blocked while the batch runs (#142)
 
-		usN = self.usernameEntry.text()
-		if usN == "" :
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid ENA username was not provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should insert your ENA username and password (see manual) ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
+		def on_sample(pair):
+			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1], gz=True))
 
-		usN = self.passwordEntry.text()
-		if usN == "" :
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid ENA password was not provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should insert your ENA username and password (see manual) ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		#*******************************************************************
-		#********************* Main algorithm reads submission  ************
-		#*******************************************************************
-		isTest = self.testSubmissionCombo.currentText()
-
-		createProject = self.newProjectCombo.currentText()
-		createSample = self.newSampleCombo.currentText()
-		projectInfo = self.projectInfoEntry.text()
-		sampleInfo = self.sampleInfoEntry.text()
-		readsInfo = self.readsInfoEntry.text()
-		username = self.usernameEntry.text()
-		password = self.passwordEntry.text()   # a secret: the runner shows it as <hidden> in every log (#50)
-		workingDirectory = os.getcwd()
-		inputFolder = self.ifolder
-		self.logArea.append("isTest: "+str(isTest)+"\n"+"inputFolder: "+str(inputFolder)+"\nCreatePoject: "+str(createProject)+"\nCreateSample: "+str(createSample)+"\nProjectInfo: "+str(projectInfo)+"\nSampleInfo: "+str(sampleInfo)+"\nReadsInfo: "+str(readsInfo)+"\n\n")
-		self.logArea.repaint()
-
-		# Before the per-sample loop: the submission template and, if asked for, the project. Without
-		# them nothing can be submitted, so a failure here stops the action (no sample is submitted).
 		try:
-			shutil.copyfile(installationDirectory+"src/scripts/dbsubmission/utils/submission.xml", "submission.xml")
-		except OSError as exc:
-			self.stopAction("The submission template could not be copied: nothing was submitted.", str(exc))
+			results = dbsubmissionpipeline.submit_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+		except dbsubmissionpipeline.SubmissionStopped as exc:
+			self.stopAction(exc.text, exc.detail)
 			return
-
-		if createProject=="Yes":
-			self.logArea.append("Creating a new Project....\n")
-			self.logArea.repaint()
-			projectLog = open("project_logFile.txt","w")
-			open("project_tools.log","w").close()
-			try:
-				runner = ToolRunner(installationDirectory, log=SampleLog(projectLog, "project_tools.log"), secrets=[password])
-				projectAccessionNumber = self.createNewProject(projectInfo, runner)
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit
-				projectLog.write("\nERROR creating the project:\n"+traceback.format_exc()+"\n")
-				self.stopAction("The project could not be created: nothing was submitted.\n"+batch.short_reason(exc), "See project_logFile.txt and project_tools.log in "+workingDirectory)
-				return
-			finally:
-				projectLog.close()
-			self.logArea.append("A project was created on ENA with the accession number: "+projectAccessionNumber+"\n\n")
-			self.logArea.repaint()
-
-		def processSample(sampleName, ctx):
-			# All samples share the working folder, so the FAILED marker and the logs are named per sample.
-			ctx.sample_dir = workingDirectory
-			ctx.marker_name = sampleName+"_FAILED"
-			remove_files(os.path.join(workingDirectory, ctx.marker_name))   # a re-run starts without the old marker
-			logFile = open(sampleName+"_logFile.txt","w")
-			ctx.files.append(logFile)
-			ctx.logFile = logFile
-			toolsLog = sampleName+"_tools.log"
-			open(toolsLog,"w").close()
-			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog), secrets=[password])
-
-			#Create samples if needed
-			if createSample == "Yes":
-				ctx.stage = "sample registration"
-				self.logArea.append("Creating a new sample for dataset "+sampleName+"....\n")
-				self.logArea.repaint()
-				sampleAccessionNumber = self.createNewSample(sampleName, runner)
-				self.logArea.append("Sample created for dataset "+sampleName+" with accession number: "+sampleAccessionNumber+"\n")
-				self.logArea.repaint()
-				time.sleep(3)
-
-			#Grab reads information from readsInfo file
-			ctx.stage = "reads submission"
-			infile = open(readsInfo)
-			ctx.files.append(infile)
-			infile.readline()
-			foundRecord = 0
-			while True:
-				line = infile.readline().rstrip()
-				if not line:
-					break
-				fields = line.split("\t")
-				projectAccessionField = fields[0]
-				sampleAccessionField = fields[1]
-
-				sampleAlias = fields[2]
-				instrument = fields[3]
-				insertSize = fields[4]
-				librarySource = fields[5]
-				librarySelection = fields[6]
-				libraryStrategy = fields[7]
-				fq1 = fields[8]
-				fq2 = fields[9]
-
-				if createProject == "Yes":
-					projectAccessionField = projectAccessionNumber
-				if createSample =="Yes":
-					sampleAccessionField = sampleAccessionNumber
-
-				if sampleAlias == sampleName:
-					foundRecord = 1
-					# Only from this sample's own row (#91: it was set on every row, so the last row won).
-					self.sampleAccession[sampleName] = sampleAccessionField
-
-					enasubmit.symlink_input(inputFolder, fq1)
-					enasubmit.symlink_input(inputFolder, fq2)
-
-					manifest = open(sampleName+"_manifestFile.txt","w")
-					manifest.write("INSTRUMENT\t"+instrument+"\nINSERT_SIZE\t"+insertSize+"\nLIBRARY_SOURCE\t"+librarySource+"\nLIBRARY_SELECTION\t"+librarySelection+"\n")
-					manifest.write("STUDY\t"+projectAccessionField+"\nSAMPLE\t"+sampleAccessionField+"\nNAME\t"+sampleName+"\n")
-					manifest.write("LIBRARY_STRATEGY\t"+libraryStrategy+"\nFASTQ\t"+fq1+"\nFASTQ\t"+fq2+"\n")
-					manifest.close()
-
-					self.logArea.append("Submitting reads for sample "+sampleName+"....\n")
-					self.logArea.repaint()
-
-					# webin-cli exits non-zero when validation or submission fails: the sample then FAILS
-					# (before #50 the batch carried on and the accessions were left blank).
-					testFlag = ["-test"] if self.testSubmissionCombo.currentText()=="Yes" else []
-					try:
-						runner.run("java", "-Xmx2048m", "-jar", installationDirectory+"src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar", "-context", "reads", "-userName", username, "-password", password, "-manifest", sampleName+"_manifestFile.txt", *testFlag, "-submit", stdout="fastqReceipt")
-					except ToolError as exc:
-						# webin-cli reports what went wrong on stdout, i.e. in fastqReceipt: show it in the marker.
-						exc.stderr_tail = (exc.stderr_tail+"\n--- fastqReceipt (webin-cli's output):\n"+enasubmit.receipt_tail("fastqReceipt", password)).strip("\n")
-						raise
-					enasubmit.clean_webin_receipt("fastqReceipt")
-					with open("fastqReceipt") as receipt:
-						print(receipt.read())
-					run, experiment = enasubmit.webin_accessions("fastqReceipt")
-					if run:
-						self.runAccession[sampleName] = run
-					if experiment:
-						self.experimentAccession[sampleName] = experiment
-
-					self.logArea.append("Fastq files submitted!\n")
-					self.logArea.append("Run accession number: "+self.runAccession[sampleName]+"\n")
-					self.logArea.append("Experiment accession number: "+self.experimentAccession[sampleName]+"\n")
-					self.logArea.repaint()
-
-			if foundRecord == 0:
-				raise ValueError("Sample "+sampleName+" has no row in the reads table "+readsInfo)
-			print(sampleName,self.sampleAccession[sampleName],self.runAccession[sampleName],self.experimentAccession[sampleName])
-
-		# A sample that fails after its registration keeps the accession ENA gave it in
-		# accessionNumbersTable.txt (with no run/experiment), so its reads can be submitted again
-		# with "New sample" = No. ENA test submissions are discarded within 24 hours anyway.
-		results = []
-		for dataset in self.onlyfiles:
-			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
-			os.chdir(workingDirectory)
-			sampleName = self.getPrefix((dataset[0].split("/"))[-1])
-			self.refreshTextArea(sampleName)
-			if not sampleName:
-				break
-			if not sampleName in self.experimentAccession:
-				self.experimentAccession[sampleName] = ""
-			if not sampleName in self.runAccession:
-				self.runAccession[sampleName] = ""
-			ctx = batch.SampleContext(sampleName)
-			try:
-				processSample(sampleName, ctx)
-				results.append(batch.SampleResult(ctx.name, ok=True))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-				self.logArea.repaint()
-			finally:
-				ctx.close()
-		os.chdir(workingDirectory)
-
-		outfile = open("accessionNumbersTable.txt","w")
-		outfile.write("SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n")
-		for item in self.onlyfiles:
-			item2 = self.getPrefix((item[0].split("/"))[-1])
-			if not item2:
-				break
-			outfile.write(item2+"\t"+self.sampleAccession.get(item2,"")+"\t"+self.runAccession.get(item2,"")+"\t"+self.experimentAccession.get(item2,"")+"\n")
-		outfile.close()
-
 		summary = batch.format_summary(results)
-		batch.write_summary(workingDirectory, results)
-		print(summary)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("ENA submission finished")

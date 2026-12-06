@@ -1,0 +1,280 @@
+"""The headless ENA submission pipeline (src/scripts/utils/dbsubmissionpipeline.py), #137 / ADR-0007.
+
+No Qt and no network, so these run in CI: a fake installation holds the submission template and stub
+`curl` and `java` scripts (the runner calls them by path) that answer as ENA's drop box and webin-cli
+do, or fail, as the environment variables STUB_CURL and STUB_JAVA say.
+"""
+
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UTILS = os.path.join(REPO, "src", "scripts", "utils")
+sys.path.insert(0, UTILS)
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "dbsubmission", "utils"))
+
+import batch  # noqa: E402
+import dbsubmissionpipeline as dp  # noqa: E402
+
+PASSWORD = "S3NT1NEL-pw"
+
+CURL = r"""#!/bin/sh
+case "$STUB_CURL" in
+  error) echo '<RECEIPT success="false"><MESSAGES><ERROR>Login failed</ERROR></MESSAGES></RECEIPT>'; exit 0 ;;
+esac
+for a in "$@"; do
+  case "$a" in
+    PROJECT=*) echo '<PROJECT accession="PRJEB0001" alias="proj" status="PRIVATE"/>'; exit 0 ;;
+    SAMPLE=*) echo '<SAMPLE accession="ERS0001" alias="s" status="PRIVATE"/>'; exit 0 ;;
+  esac
+done
+exit 2
+"""
+
+JAVA = r"""#!/bin/sh
+case "$STUB_JAVA" in
+  fail) echo "ERROR: Invalid submission"; exit 1 ;;
+esac
+echo "INFO : The submission has been completed successfully. The following experiment accession was assigned to the submission: ERX0001"
+echo "INFO : The submission has been completed successfully. The following run accession was assigned to the submission: ERR0001"
+"""
+
+READS_HEADER = "project\tsample\talias\tinstrument\tinsert\tsource\tselection\tstrategy\tfq1\tfq2\n"
+SAMPLES_HEADER = "alias\tcenter\ttitle\ttaxon\tname\tgeo\thost\thealth\tsource\tsex\thostname\tcollector\tinstitution\tisolate\n"
+
+
+class Install(unittest.TestCase):
+    """A fake installation, a batch folder, an inputs folder and a caller's folder."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.install = os.path.join(self.dir, "install") + "/"
+        bins = self.install + "src/conda/bin/"
+        os.makedirs(bins)
+        for name, text in (("curl", CURL), ("java", JAVA)):
+            with open(bins + name, "w") as fh:
+                fh.write(text)
+            os.chmod(bins + name, os.stat(bins + name).st_mode | stat.S_IXUSR)
+        template = self.install + "src/scripts/dbsubmission/utils/"
+        os.makedirs(template)
+        shutil.copyfile(os.path.join(REPO, "src", "scripts", "dbsubmission", "utils", "submission.xml"),
+                        template + "submission.xml")
+        self.inputs = os.path.join(self.dir, "inputs")
+        self.batch_dir = os.path.join(self.dir, "batch")
+        self.caller = os.path.join(self.dir, "caller")
+        for d in (self.inputs, self.batch_dir, self.caller):
+            os.mkdir(d)
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.caller)
+        for var in ("PATH", "STUB_CURL", "STUB_JAVA"):
+            self.addCleanup(self.restore, var, os.environ.get(var))
+        self.lines = []
+        self.reads = self.table("reads.tsv", READS_HEADER)
+        self.samples = self.table("samples.tsv", SAMPLES_HEADER)
+        self.project = self.table("project.tsv", "alias\tname\ttitle\tdescription\nproj\tP\tT\tD\n")
+
+    @staticmethod
+    def restore(var, value):
+        if value is None:
+            os.environ.pop(var, None)
+        else:
+            os.environ[var] = value
+
+    def table(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+    def pair(self, name):
+        return (os.path.join(self.inputs, name + "_1.fastq.gz"), os.path.join(self.inputs, name + "_2.fastq.gz"))
+
+    def reads_row(self, name):
+        with open(self.reads, "a") as fh:
+            fh.write("PRJEB9\tERS9\t%s\tIllumina\t300\tGENOMIC\tRANDOM\tWGS\t%s_1.fastq.gz\t%s_2.fastq.gz\n"
+                     % (name, name, name))
+
+    def settings(self, **overrides):
+        values = dict(test_submission=True, new_project=False, new_samples=False, project_table=self.project,
+                      sample_table=self.samples, reads_table=self.reads, username="user", password=PASSWORD,
+                      batch_dir=self.batch_dir, input_dir=self.inputs, installation_directory=self.install)
+        values.update(overrides)
+        return dp.RunSettings(**values)
+
+    def run_batch(self, pairs, on_sample=None, **overrides):
+        return dp.submit_batch(list(pairs), self.settings(**overrides), log=self.lines.append, on_sample=on_sample)
+
+    def out(self, name):
+        return os.path.join(self.batch_dir, name)
+
+    def read(self, name):
+        with open(self.out(name)) as fh:
+            return fh.read()
+
+    def files_with(self, text):
+        found = []
+        for root, _, files in os.walk(self.dir):
+            for f in files:
+                path = os.path.join(root, f)
+                if os.path.islink(path):
+                    continue
+                with open(path, errors="replace") as fh:
+                    if text in fh.read() and not path.startswith(self.install):
+                        found.append(path)
+        return found
+
+
+class NoWindowNeeded(unittest.TestCase):
+
+    def test_importing_the_pipeline_loads_no_qt(self):
+        code = ("import sys; sys.path.insert(0, %r); import dbsubmissionpipeline; "
+                "print(sorted(m for m in sys.modules if m.split('.')[0] == 'PyQt5'))" % UTILS)
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "[]")
+
+
+class Credentials(Install):
+
+    def test_the_settings_never_show_the_password(self):
+        settings = self.settings()
+        self.assertNotIn(PASSWORD, repr(settings))
+        self.assertNotIn(PASSWORD, str(settings))
+        self.assertEqual(settings.password, PASSWORD)
+
+    def test_a_failed_project_creation_leaves_the_password_nowhere(self):
+        os.environ["STUB_CURL"] = "error"
+        with self.assertRaises(dp.SubmissionStopped):
+            self.run_batch([self.pair("s1")], new_project=True)
+        self.assertEqual(self.files_with(PASSWORD), [])
+        self.assertFalse(any(PASSWORD in l for l in self.lines))
+        self.assertIn("project_tools.log", os.listdir(self.batch_dir))
+
+
+class Stops(Install):
+    """The two stops before any sample (#137 decision 5): today's texts, no summary, no table."""
+
+    def assertNothingSummarised(self):
+        self.assertNotIn(batch.SUMMARY_NAME, os.listdir(self.batch_dir))
+        self.assertNotIn("accessionNumbersTable.txt", os.listdir(self.batch_dir))
+
+    def test_a_missing_template(self):
+        os.remove(self.install + "src/scripts/dbsubmission/utils/submission.xml")
+        with self.assertRaises(dp.SubmissionStopped) as caught:
+            self.run_batch([self.pair("s1")])
+        self.assertEqual(caught.exception.text, "The submission template could not be copied: nothing was submitted.")
+        self.assertIn("submission.xml", caught.exception.detail)
+        self.assertNothingSummarised()
+
+    def test_a_failed_project_creation(self):
+        os.environ["STUB_CURL"] = "error"
+        with self.assertRaises(dp.SubmissionStopped) as caught:
+            self.run_batch([self.pair("s1")], new_project=True)
+        self.assertTrue(caught.exception.text.startswith("The project could not be created: nothing was submitted.\n"))
+        self.assertEqual(caught.exception.detail,
+                         "See project_logFile.txt and project_tools.log in " + self.batch_dir)
+        self.assertIn("ERROR creating the project", self.read("project_logFile.txt"))
+        self.assertNothingSummarised()
+        self.assertEqual(os.getcwd(), self.caller)
+
+
+class ABatch(Install):
+
+    def test_a_sample_with_no_reads_row_fails_and_the_batch_carries_on(self):
+        self.reads_row("s2")
+        results = self.run_batch([self.pair("s1"), self.pair("s2")])
+        self.assertEqual([(r.name, r.ok) for r in results], [("s1", False), ("s2", True)])
+        self.assertEqual(results[0].stage, "reads submission")
+        self.assertIn("s1_FAILED", os.listdir(self.batch_dir))
+        self.assertIn("1 of 2 samples completed", self.read(batch.SUMMARY_NAME))
+        self.assertEqual(self.read("accessionNumbersTable.txt"),
+                         "SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n"
+                         "s1\t\t\t\ns2\tERS9\tERR0001\tERX0001\n")
+        self.assertTrue(any("Sample s1 FAILED in stage reads submission" in l for l in self.lines))
+
+    def test_new_project_and_samples(self):
+        self.reads_row("s1")
+        with open(self.samples, "a") as fh:
+            fh.write("s1\tC\tT\t10359\tHCMV\tUK\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\n")
+        results = self.run_batch([self.pair("s1")], new_project=True, new_samples=True)
+        self.assertEqual([r.ok for r in results], [True])
+        self.assertIn("A project was created on ENA with the accession number: PRJEB0001\n\n", self.lines)
+        self.assertIn("STUDY\tPRJEB0001\nSAMPLE\tERS0001\n", self.read("s1_manifestFile.txt"))
+
+    def test_each_run_starts_with_no_accessions(self):
+        # Today the accessions were class attributes of the window: a later run showed an earlier one's.
+        self.reads_row("s1")
+        self.run_batch([self.pair("s1")])
+        self.assertIn("s1\tERS9\tERR0001\tERX0001\n", self.read("accessionNumbersTable.txt"))
+        os.environ["STUB_JAVA"] = "fail"
+        results = self.run_batch([self.pair("s1")])
+        self.assertFalse(results[0].ok)
+        self.assertIn("s1\tERS9\t\t\n", self.read("accessionNumbersTable.txt"))
+
+    def test_samples_run_in_selection_order_each_announced_first(self):
+        seen = []
+        pairs = [self.pair("zeta"), self.pair("alpha")]
+        results = self.run_batch(pairs, on_sample=lambda pair: seen.append(
+            (pair, os.path.exists(self.out(dp.get_prefix(os.path.basename(pair[0]), gz=True) + "_logFile.txt")))))
+        self.assertEqual([r.name for r in results], ["zeta", "alpha"])
+        self.assertEqual(seen, [(pairs[0], False), (pairs[1], False)])
+
+    def test_it_works_in_the_batch_folder_and_gives_the_callers_folder_back(self):
+        self.reads_row("s1")
+        self.run_batch([self.pair("s1")])
+        self.assertEqual(os.getcwd(), self.caller)
+        self.assertEqual(os.listdir(self.caller), [])
+        self.assertIn("submission.xml", os.listdir(self.batch_dir))
+        self.assertTrue(os.path.islink(self.out("s1_1.fastq.gz")))
+        self.assertEqual(os.readlink(self.out("s1_1.fastq.gz")), self.inputs + "/s1_1.fastq.gz")
+
+
+class TheInputsAreCheckedFirst(Install):
+    """Today's six checks (#137 decision 5), in today's order, with today's texts."""
+
+    def problems(self, pairs=None, **overrides):
+        pairs = [self.pair("s1")] if pairs is None else pairs
+        return [p.text for p in dp.check_inputs(pairs, self.settings(**overrides))]
+
+    def test_good_inputs(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_each_check_in_order(self):
+        self.assertEqual(self.problems(pairs=[], new_project=True, project_table="", new_samples=True,
+                                       sample_table="", reads_table="", username="", password=""), [
+            "No fastq files has been selected.",
+            "A valid project info table should be provided",
+            "A valid sample info table should be provided",
+            "A valid reads info table should be provided",
+            "A valid ENA username was not provided",
+            "A valid ENA password was not provided"])
+
+    def test_the_tables_are_needed_only_for_what_is_created(self):
+        self.assertEqual(self.problems(new_project=False, project_table="", new_samples=False, sample_table=""), [])
+
+    def test_the_details(self):
+        problems = dp.check_inputs([], self.settings(username=""))
+        self.assertEqual([p.detail for p in problems], [
+            "You should select at least one paired end reads dataset to submit to ENA\n ",
+            "You should insert your ENA username and password (see manual) "])
+
+    def test_submit_batch_raises_before_anything_runs_or_is_written(self):
+        with self.assertRaises(ValueError) as caught:
+            self.run_batch([], password="")
+        self.assertIn("No fastq files", str(caught.exception))
+        self.assertIn("password", str(caught.exception))
+        self.assertNotIn(PASSWORD, str(caught.exception))
+        self.assertEqual(os.listdir(self.batch_dir), [])
+        self.assertEqual(self.lines, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

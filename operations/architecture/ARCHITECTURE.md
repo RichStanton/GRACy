@@ -319,8 +319,9 @@ Assembly config files are `Key value` lines (tab or spaces between key and value
 and blank lines. Since #15 they're read **by key** by `src/scripts/utils/assemblyconf.py` into a frozen
 `AssemblyConfig` (switches as bools, read paths absolute, `None` for "not given" or a trim set to `no`).
 `performAssembly` calls `load_all()` on every selected conf **before any sample runs**: any problem in
-any file (missing/unknown/duplicate key, bad value, read file that doesn't exist) is reported in one
-dialog and nothing runs. `assembleSample` then reads only its `AssemblyConfig`. Relative read paths
+any file (missing/unknown/duplicate key, bad value, read file that doesn't exist), or a `Project_name`
+used by two confs (each sample's folder is named after it; #110), is reported in one dialog and
+nothing runs. `assembleSample` then reads only its `AssemblyConfig`. Relative read paths
 resolve against the conf's own folder. The filter settings are required only with
 `Reads_quality_filter yes`, the `_toFill` pair (both or neither) only with `Refine_assembly yes`; the
 full rules are on #15. Stage 1 still hands the six filter settings to `runQualityFiltering.py` through a

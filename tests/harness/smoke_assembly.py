@@ -584,7 +584,11 @@ def _batch_through_window(confs, keep_intermediate, window):
     timer.timeout.connect(lambda: ticks.append(time.monotonic()))
     timer.start(TICK_MS)
     qt.QtCore.QTimer.singleShot(0, ui.runButton.click)
-    app.exec_()
+    here = os.getcwd()
+    try:
+        app.exec_()
+    finally:
+        os.chdir(here)   # the window moves into the batch folder at the end; the harness's paths are relative
     timer.stop()
     window["ticks"] = len(ticks)
     window["max_gap"] = max((b - a for a, b in zip(ticks, ticks[1:])), default=float("inf"))

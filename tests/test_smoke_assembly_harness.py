@@ -383,7 +383,9 @@ class ThroughTheWindow(unittest.TestCase):
         code = DRIVE_HEADLESS.replace("h.run_pipeline(Path(%(run_dir)r))",
                                       "h.run_pipeline(Path(%(run_dir)r), window=window)")
         code = code.replace("seen = {}", "seen = {}; window = {}").replace(
-            "print(json.dumps(seen))", "seen['window'] = window; print(json.dumps(seen))")
+            "print(json.dumps(seen))",
+            "seen['window'] = window; seen['cwd_kept'] = os.getcwd() == here; print(json.dumps(seen))")
+        code = code.replace("import json, sys", "import json, os, sys\nhere = os.getcwd()")
         code = code % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
                        "run_dir": run_dir}
         out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -395,6 +397,9 @@ class ThroughTheWindow(unittest.TestCase):
         self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Assembly finished"])
         self.assertIn("1 of 1 samples completed", seen["window"]["dialog"][2])
         self.assertIn("PyQt5", " ".join(seen["qt"]))
+        # The window moves into the batch folder when it finishes; the harness's own relative paths
+        # (--golden) must still work afterwards.
+        self.assertTrue(seen["cwd_kept"])
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
 """Regression tests for BUG-4 (issue #5).
 
-`annotationQt.py` has no `import warnings`, so `warnings` is a function-local, assigned
+`annotationQt.py` (since #136, `utils/annotationpipeline.py`) has no `import warnings`, so `warnings` is a function-local, assigned
 partway through the annotation loop (`warnings = []`). On the paths that reach the early
 "Check Exonerate output" loops first, `warnings.append(...)` runs *before* that
 assignment, raising `UnboundLocalError: local variable 'warnings' referenced before
@@ -14,7 +14,7 @@ import os
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODULE_PATH = os.path.join(REPO, "src/scripts/annotation/annotationQt.py")
+MODULE_PATH = os.path.join(REPO, "src/scripts/utils/annotationpipeline.py")   # moved from the window (#136)
 
 
 class WarningsInitialisedBeforeUseTest(unittest.TestCase):

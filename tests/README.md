@@ -85,6 +85,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   checked instead). `--with-failing-sample` puts `broken.fasta` (not FASTA) first: makeblastdb
   rejects it, so it must fail alone in stage "gene models" with `broken.fasta_FAILED` and no
   annotation files, the summary must say 2 of 3, and the two real genomes must still match the golden.
+  Since #136 the harness calls `annotationpipeline.annotate_batch` directly, with no window.
 
 - **SNP calling** (#68): `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`
   (~1 min). It runs the merlin and merlinVar reads against the Merlin reference, using the Merlin GFF +
@@ -255,6 +256,13 @@ batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch fold
 `check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib);
 `test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
 recorders, including the three number checks.
+
+**The headless annotation pipeline** (#136). `test_annotationpipeline.py` runs `annotate_batch()` with
+no Qt or toolchain (Biopython only), so it runs in CI: genomes whose FASTA isn't there fail in stage
+"gene models" before any tool runs and drive the batch (`<genome>_FAILED`, `batch_summary.txt`, selection
+order, `on_sample`, the scratch folder), plus `check_inputs()`'s two checks, `reverse_complement` and
+`check_cds` pinned as they are, and the early stop of the loop over the loci (master's `break` at line
+453). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by a recorder.
 
 **The headless SNP calling pipeline** (#135). `test_snpcallingpipeline.py` runs `call_snps_batch()` with
 no Qt or toolchain, so it runs in CI: samples whose reads fail the input check, or whose reads pass and

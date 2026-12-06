@@ -1,6 +1,7 @@
 """smoke_annotation.py — end-to-end smoke test of the annotation module (#67), before #49 migrates it.
 
-Drives the real annotationQt.py headless (shared driver: module_smoke.py) on a two-genome batch:
+Calls the real pipeline, annotationpipeline.annotate_batch (#136; before, it drove annotationQt.py
+through module_smoke.py), with no window, on a two-genome batch:
   merlin_reference.fasta  - data/merlinReference/hcmv_genome.fasta (the Merlin reference)
   merlinVar_genome.fasta  - the merlinVar golden genome (Merlin + ~3,900 SNPs), from
                             tests/fixtures/annotation/merlinVar_genome.fasta.gz
@@ -161,28 +162,24 @@ def export_snp_fixture(out_dir, dest):
 
 # --- The run ------------------------------------------------------------------------------------
 def run_once(run_dir, failing=False):
-    """Run the real module on both genomes (after broken.fasta if `failing`); return the output folder."""
+    """Run the real pipeline on both genomes (after broken.fasta if `failing`); return the output folder."""
     run_dir = Path(run_dir).resolve()
     inputs = prepare_inputs(run_dir / "inputs")
-    names = list(GENOMES)
     if failing:
         inputs.insert(0, write_broken_genome(run_dir / "inputs"))
-        names.insert(0, BROKEN)
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    mod = ms.load_module("annotation/annotationQt.py")
-    app, ui, shown = ms.make_widget(mod)
-    ui.confFiles = [str(p) for p in inputs]
-    ui.selectedFilesArea.setPlainText("\n".join(names))
-    ui.outputFolderEntry.setText(str(out))
+    # The pipeline, headless (#136): what the window passes, with no window.
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import annotationpipeline
+    settings = annotationpipeline.RunSettings(batch_dir=str(out), installation_directory=str(REPO) + "/",
+                                              scratch_dir=str(work))
     started = time.time()
-    with ms.chdir(work):
-        ui.runAnnotation()
-    app.processEvents()
+    results = annotationpipeline.annotate_batch([str(p) for p in inputs], settings)
     print("annotation ran in %.0f s" % (time.time() - started), flush=True)
-    for text in shown:
-        print("module dialog: %s" % text)
+    for r in results:
+        print("genome %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
     return out
 
 

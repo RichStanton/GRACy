@@ -8,9 +8,9 @@ work** and **where things live**; depth lives in `operations/` (don't restate it
 
 ## What this is
 
-**GRACy** (Genome Research Assistant for CytomegaloVirus) — a desktop bioinformatics pipeline app for
-end-to-end HCMV genome analysis. Wraps ~25 CLI bioinformatics tools in a Tkinter/PyQt5 GUI, targeting
-Linux HPC environments and wet-lab scientists. This clone is a fork of
+**GRACy** (Genome Reconstruction and Annotation of Cytomegalovirus) — a desktop bioinformatics
+pipeline app for end-to-end HCMV genome analysis. Wraps ~25 CLI bioinformatics tools in a
+Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This clone is a fork of
 [salvocamiolo/GRACy](https://github.com/salvocamiolo/GRACy) (`upstream` remote) with bugfixes/updates;
 `origin` is `RichStanton/GRACy`, where issues and PRs for this fork live.
 

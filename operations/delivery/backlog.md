@@ -46,7 +46,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#13](https://github.com/RichStanton/GRACy/issues/13) | Alignment helper, **rescoped 2026-12-05** to the five plain bowtie2 → view → sort sites, behaviour identical (`utils/alignment.py`; goldens unchanged) — `ready-for-agent` | #12 | ✅ closed (PR #97) |
 | [#14](https://github.com/RichStanton/GRACy/issues/14) | Extract a headless pipeline module (GUI↔pipeline seam) | #11, #12 | open |
 | [#15](https://github.com/RichStanton/GRACy/issues/15) | Config module — keyed, validated `.conf` parsing; **rescoped 2026-12-05** in a grill session: unblocked from #14 (a first slice of it), assembly-only `utils/assemblyconf.py`, same file format read by key, every conf in a batch checked before any sample runs; decisions on the issue (done: `utils/assemblyconf.py`, `load_all` before the sample loop, one dialog listing every problem and nothing runs; red on master: a moved line named the folder `no/`, swapped `minQualMean`/`minLen` filtered out every read, `YES` skipped stage 1, relative paths not found; all four goldens unchanged) — `ready-for-agent` | — | ✅ closed (PR #109) |
-| [#106](https://github.com/RichStanton/GRACy/issues/106) | Remove `qualityFiltering.conf`: stage 1 calls `qualityfilter.quality_filter()` with the config (option chosen: function call) (follow-up from the #15 grill; fits #14) — `ready-for-human` | — | in PR #121 |
+| [#106](https://github.com/RichStanton/GRACy/issues/106) | Remove `qualityFiltering.conf`: stage 1 calls `qualityfilter.quality_filter()` with the config (option chosen: function call) (follow-up from the #15 grill; fits #14) — `ready-for-human` | — | ✅ closed (PR #121) |
 | [#16](https://github.com/RichStanton/GRACy/issues/16) | `os.system` → no shell; **rescoped 2026-12-05** to the launcher's six module starts (install paths with spaces broke every button; fixed: `launcher.py`, Popen argument list, reaping, error dialog) — `ready-for-agent` | #12 | ✅ closed (PR #95) |
 | [#17](https://github.com/RichStanton/GRACy/issues/17) | Replace the Python 2 env with `condaLegacy` (Py 3.6); **now `ready-for-agent`**, design in [ADR-0005](../decisions/ADR-0005-replace-python2-env-with-condalegacy.md) | — | ✅ closed (PRs #62, #64) |
 | [#61](https://github.com/RichStanton/GRACy/issues/61) | Move all envs to a supported Python and current tool versions (step 2) — `ready-for-human` | #17 | open |
@@ -243,4 +243,4 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   Detail in the [journal](../journal/2026-12-06.md).
   - **Manual:** decided the 2020 PDF is replaced by a Markdown manual for this fork (#118, tracking,
     held until the open issues are done); tool name fixed in the docs (#119, PR #120, merged).
-  - **#106** (remove `qualityFiltering.conf`): in PR #121; both assembly goldens unchanged.
+  - **#106** (remove `qualityFiltering.conf`): merged (PR #121); both assembly goldens unchanged.

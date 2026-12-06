@@ -20,7 +20,8 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "dbsubmission", "utils"))
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
-MODULE = os.path.join(REPO, "src", "scripts", "dbsubmission", "dbsubmissionQt.py")
+MODULE = os.path.join(REPO, "src", "scripts", "utils", "dbsubmissionpipeline.py")   # the steps, since #137
+WINDOW = os.path.join(REPO, "src", "scripts", "dbsubmission", "dbsubmissionQt.py")
 
 import enasubmit  # noqa: E402
 import toolrunner  # noqa: E402
@@ -144,9 +145,12 @@ class SourceGuard(unittest.TestCase):
         self.src = "\n".join(self.lines)
 
     def test_no_shell_no_stdin_no_exit(self):
-        self.assertEqual([l for l in self.lines if "os.system" in l], [])
-        self.assertEqual([l for l in self.lines if "stdin" in l], [])            # #90
-        self.assertEqual([l for l in self.lines if re.search(r"(?<![\w.])exit\(", l)], [])
+        with open(WINDOW) as fh:   # the window too, which held the steps before #137
+            window = [l for l in fh.read().splitlines() if not l.lstrip().startswith("#")]
+        for lines in (self.lines, window):
+            self.assertEqual([l for l in lines if "os.system" in l], [])
+            self.assertEqual([l for l in lines if "stdin" in l], [])            # #90
+            self.assertEqual([l for l in lines if re.search(r"(?<![\w.])exit\(", l) and "app.exec_()" not in l], [])
 
     def test_tools_go_through_the_runner_with_the_password_hidden(self):
         self.assertEqual(len(re.findall(r'runner\.run\("curl"', self.src)), 2)   # project, sample
@@ -165,7 +169,7 @@ class SourceGuard(unittest.TestCase):
         # #91: it was set on every reads-table row before the `if sampleAlias == sampleName:` test, so
         # with existing samples the last row's accession won. It must be inside that block.
         lines = self.src.splitlines()
-        i = next(n for n, l in enumerate(lines) if "self.sampleAccession[sampleName] = sampleAccessionField" in l)
+        i = next(n for n, l in enumerate(lines) if "sampleAccession[sampleName] = sampleAccessionField" in l)
         match = max(n for n, l in enumerate(lines[:i]) if "if sampleAlias == sampleName:" in l)
         indent = lambda l: len(l) - len(l.lstrip("\t"))
         self.assertGreater(indent(lines[i]), indent(lines[match]))

@@ -295,5 +295,63 @@ class Fixtures(unittest.TestCase):
         self.assertEqual([r[0] for r in self.rows("samples.tsv")[1:]], list(h.SAMPLES))
 
 
+DRIVE_HEADLESS = r"""
+import json, sys
+sys.path.insert(0, %(utils)r)
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("smoke_dbsubmission", %(harness)r)
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+import dbsubmissionpipeline
+seen = {}
+def fake(pairs, settings, log=print, on_sample=None):
+    seen["pairs"] = [[Path(a).name, Path(b).name] for a, b in pairs]
+    seen["settings"] = {k: getattr(settings, k) for k in settings.__dataclass_fields__}
+    seen["cwd"] = str(Path.cwd())
+    return []
+dbsubmissionpipeline.submit_batch = fake
+h.run_mode(Path(%(run_dir)r), %(mode)r, failing=%(failing)r)
+seen["qt"] = sorted(m for m in sys.modules if m.startswith("PyQt"))
+print(json.dumps(seen))
+"""
+
+
+class DrivesThePipelineHeadless(unittest.TestCase):
+    """#137: the harness calls submit_batch itself, with no window and no Qt."""
+
+    def drive(self, mode, failing=False):
+        import json, subprocess, sys
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = DRIVE_HEADLESS % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                                 "run_dir": run_dir, "mode": mode, "failing": failing}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return run_dir, json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_the_settings_each_mode_builds(self):
+        h = load()
+        for mode, (test, project, samples) in (("test", (True, True, True)), ("live", (False, True, True)),
+                                               ("existing", (True, False, False))):
+            with self.subTest(mode=mode):
+                run_dir, seen = self.drive(mode)
+                fixtures = str(REPO / "tests" / "fixtures" / "dbsubmission")
+                self.assertEqual(seen["pairs"], [["sampleA_1.fastq.gz", "sampleA_2.fastq.gz"],
+                                                 ["sampleB_1.fastq.gz", "sampleB_2.fastq.gz"]])
+                self.assertEqual(seen["settings"], {
+                    "test_submission": test, "new_project": project, "new_samples": samples,
+                    "project_table": fixtures + "/project.tsv", "sample_table": fixtures + "/samples.tsv",
+                    "reads_table": fixtures + "/reads.tsv", "username": h.USERNAME, "password": h.SENTINEL,
+                    "batch_dir": run_dir + "/work", "input_dir": run_dir + "/inputs",
+                    "installation_directory": run_dir + "/install/"})
+                self.assertEqual(seen["qt"], [])
+
+    def test_the_broken_sample_runs_first(self):
+        _, seen = self.drive("test", failing=True)
+        self.assertEqual(seen["pairs"][0], ["broken_1.fastq.gz", "broken_2.fastq.gz"])
+        self.assertEqual(len(seen["pairs"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

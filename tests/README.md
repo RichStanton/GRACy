@@ -181,6 +181,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `broken_FAILED`. Its accession table row must keep its sample accession with no run or experiment.
   The summary must say 2 of 3, and the others must still match the golden (broken's row and calls are
   dropped from the fingerprint). The stubs number accessions by sample name, not call order.
+  Since #137 the harness calls `dbsubmissionpipeline.submit_batch` directly, with no window: the
+  batch's results stand in for the end-of-batch dialog, and a `SubmissionStopped` is a failure.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
@@ -256,6 +258,15 @@ batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch fold
 `check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib);
 `test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
 recorders, including the three number checks.
+
+**The headless ENA submission pipeline** (#137). `test_dbsubmissionpipeline.py` runs `submit_batch()`
+with no Qt and no network, so it runs in CI: a fake installation holds the submission template and
+stub `curl` and `java` scripts that answer as the drop box and webin-cli do, or fail. It checks that
+the password is in no `repr`, file or log line after a failed project creation; both
+`SubmissionStopped` cases (no summary, no table); per-sample failover; fresh accessions on a second
+run; selection order and `on_sample`; the batch folder; and `check_inputs()`'s six checks.
+`test_readpairs.py` covers `get_prefix(gz=True)`. `test_dbsubmission_window.py` drives the window
+offscreen with `submit_batch` replaced by a recorder, including the "ENA submission stopped" dialog.
 
 **The headless annotation pipeline** (#136). `test_annotationpipeline.py` runs `annotate_batch()` with
 no Qt or toolchain (Biopython only), so it runs in CI: genomes whose FASTA isn't there fail in stage

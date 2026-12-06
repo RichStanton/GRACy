@@ -1,0 +1,371 @@
+"""The ENA submission pipeline, run without a window (#137, ADR-0007).
+
+`submit_batch` submits a batch of read pairs to ENA; `submit_sample` submits one. They take the pairs
+(paths of read 1 and read 2, gzipped, paired by the caller) and the **run settings** (`RunSettings`),
+report progress through a `log` callable (default `print`), and `submit_batch` returns
+`batch.SampleResult`s. The ENA submission window (`dbsubmissionQt.py`) is a thin layer over them;
+the smoke harness and scripts call them directly. Nothing here imports Qt.
+
+The pipeline was moved here from the window's `submitSamples` without changing its logic (#137). It
+works in the **batch folder** (`settings.batch_dir`), which it changes into and gives back: the XMLs,
+receipts, manifests, logs, FASTQ links, `accessionNumbersTable.txt` and `batch_summary.txt` all go
+there (a separate output folder is #163). The ENA password is a run setting that never shows in the
+settings' repr, a log line or a file: the runner hides it as `<hidden>` (#50).
+"""
+
+import os
+import shutil
+import sys
+import time
+import traceback
+from collections import namedtuple
+from dataclasses import dataclass, field
+
+# GRACy's bundled conda bins must be on PATH before any tool runs (#33). See toolpath.py.
+from toolpath import ensure_tool_path
+# Tools run through the command runner (#50, ADR-0004): a failure raises and fails that sample.
+from toolrunner import ToolRunner, ToolError, SampleLog, remove_files
+from readpairs import get_prefix
+import batch
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dbsubmission", "utils"))
+import enasubmit
+
+
+@dataclass(frozen=True)
+class RunSettings:
+	"""How a batch is submitted: what the window's fields set (#137). The pairs are the batch's other input."""
+	test_submission: bool       # ENA's test service: everything is discarded within 24 hours
+	new_project: bool           # register a new project (study) from project_table first
+	new_samples: bool           # register a new sample per pair from sample_table
+	project_table: str
+	sample_table: str
+	reads_table: str
+	username: str
+	password: str = field(repr=False)   # never in repr() or str(): nothing may print it
+	batch_dir: str              # the batch folder: the pipeline works here (the window: the start folder)
+	input_dir: str              # the folder the reads table's FASTQ names are linked from
+	installation_directory: str
+
+
+# A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
+Problem = namedtuple("Problem", "text detail")
+
+
+class SubmissionStopped(Exception):
+	"""A failure before any sample was submitted (the submission template, or the new project): the
+	batch stops, with no summary and no accession table. `text` and `detail` are the window's dialog."""
+
+	def __init__(self, text, detail):
+		super().__init__(text)
+		self.text = text
+		self.detail = detail
+
+
+def check_inputs(pairs, settings):
+	"""The checks made before a batch runs, in today's order; returns their problems (none: good to run)."""
+	problems = []
+	if not pairs:
+		problems.append(Problem("No fastq files has been selected.",
+		                        "You should select at least one paired end reads dataset to submit to ENA\n "))
+	if settings.project_table == "" and settings.new_project:
+		problems.append(Problem("A valid project info table should be provided",
+		                        "It seems like you chose to create a new project (aka study) on the ENA database. You should provide a table reporting the project information to do so (see manual) "))
+	if settings.sample_table == "" and settings.new_samples:
+		problems.append(Problem("A valid sample info table should be provided",
+		                        "It seems like you chose to create a new sample for each dataset on the ENA database. You should provide a table reporting the samples information to do so (see manual) "))
+	if settings.reads_table == "":
+		problems.append(Problem("A valid reads info table should be provided",
+		                        "You should provide a table with all the required read datasets information in order to submit them to ENA (see manual) "))
+	if settings.username == "":
+		problems.append(Problem("A valid ENA username was not provided",
+		                        "You should insert your ENA username and password (see manual) "))
+	if settings.password == "":
+		problems.append(Problem("A valid ENA password was not provided",
+		                        "You should insert your ENA username and password (see manual) "))
+	return problems
+
+
+def _create_new_project(projectFile, runner, settings):
+	if not os.path.isfile(projectFile):
+		raise ValueError("Project table not found: "+projectFile)
+	projectInfoFile = open(projectFile)
+	projectInfoFile.readline()
+	line = projectInfoFile.readline().rstrip()
+	projectInfoFile.close()
+	projectInfoFields = line.split("\t")
+	projectAlias = projectInfoFields[0]
+	projectName = projectInfoFields[1]
+	projectTitle = projectInfoFields[2]
+	projectDescription = projectInfoFields[3]
+	project_xml = open("project.xml","w")
+	project_xml.write("<PROJECT_SET>\n")
+	project_xml.write("<PROJECT alias=\""+projectAlias+"\">\n")
+	project_xml.write("<NAME>"+projectName+"</NAME>\n")
+	project_xml.write("<TITLE>"+projectTitle+"</TITLE>\n")
+	project_xml.write("<DESCRIPTION>"+projectDescription+"</DESCRIPTION>\n")
+	project_xml.write("<SUBMISSION_PROJECT>\n<SEQUENCING_PROJECT></SEQUENCING_PROJECT>\n</SUBMISSION_PROJECT>\n<PROJECT_LINKS>\n<PROJECT_LINK>\n<XREF_LINK>\n<DB></DB>\n<ID></ID>\n</XREF_LINK>\n</PROJECT_LINK>\n</PROJECT_LINKS>\n</PROJECT>\n</PROJECT_SET>")
+	project_xml.close()
+	# curl exits 0 when ENA answers with an error page, so the receipt is checked for an accession.
+	runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "PROJECT=@project.xml", enasubmit.dropbox_url(settings.test_submission), stdout="projectReceipt")
+	accession = enasubmit.receipt_accession("projectReceipt", ["PRJE"])
+	if accession is None:
+		raise ValueError("ENA's receipt has no project accession: see projectReceipt")
+	return accession
+
+def _create_new_sample(sampleName, runner, settings, sampleAccession):
+	if not sampleName in sampleAccession:
+		sampleAccession[sampleName] = ""
+	infile = open(settings.sample_table)
+	infile.readline() #Read header
+	try:
+		while True:
+			line = infile.readline().rstrip()
+			if not line:
+				break
+			fields = line.split("\t")
+			alias = fields[0]
+			center = fields[1]
+			title = fields[2]
+			taxonID = fields[3]
+			scientificName = fields[4]
+			geographicLocation = fields[5]
+			hostCommonName = fields[6]
+			hostHealthState = fields[7]
+			isolationSource = fields[8]
+			sex = fields[9]
+			hostScientificName = fields[10]
+			collectorName = fields[11]
+			collectingInstitution = fields[12]
+			isolate = fields[13]
+
+			if alias == sampleName:
+				xmlfile = open(alias+"_sample.xml","w")
+				xmlfile.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<SAMPLE_SET>\n<SAMPLE alias=\""+alias+"\" center_name=\""+center+"\">\n")
+				xmlfile.write("<TITLE>"+title+"</TITLE>\n<SAMPLE_NAME>\n<TAXON_ID>"+taxonID+"</TAXON_ID>\n<SCIENTIFIC_NAME>"+scientificName+"</SCIENTIFIC_NAME>\n")
+				xmlfile.write(" <COMMON_NAME></COMMON_NAME>\n</SAMPLE_NAME>\n<SAMPLE_ATTRIBUTES>\n<SAMPLE_ATTRIBUTE>\n")
+				xmlfile.write(" <TAG>geographic location (country and/or sea)</TAG>\n<VALUE>"+geographicLocation+"</VALUE>\n")
+				xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host common name</TAG>\n<VALUE>"+hostCommonName+"</VALUE>\n")
+				xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host health state</TAG>\n<VALUE>"+hostHealthState+"</VALUE>\n")
+				xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>isolation source host associated</TAG>\n<VALUE>"+isolationSource+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+				xmlfile.write("<TAG>host sex</TAG>\n<VALUE>"+sex+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+				xmlfile.write("<TAG>host scientific name</TAG>\n<VALUE>"+hostScientificName+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+				xmlfile.write("<TAG>collector name</TAG>\n<VALUE>"+collectorName+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+				xmlfile.write("<TAG>collecting institution</TAG>\n<VALUE>"+collectingInstitution+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+				xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+isolate+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
+				xmlfile.close()
+				runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(settings.test_submission), stdout="sampleReceipt.txt")
+				accession = enasubmit.receipt_accession("sampleReceipt.txt", ["ERS", "SRS", "DRS"])
+				if accession is None:
+					raise ValueError("ENA's receipt has no sample accession for "+sampleName+": see sampleReceipt.txt")
+				return accession
+	finally:
+		infile.close()
+	# Was print + exit(), which closed the app: now only this sample fails (ADR-0004).
+	raise ValueError("Sample "+sampleName+" was not found in the sample table "+settings.sample_table)
+
+
+def _submit_batch(pairs, settings, log, on_sample):
+	"""The batch, in the batch folder (the current directory). Was the window's submitSamples."""
+	installationDirectory = settings.installation_directory
+	# This run's accessions only (they were the window's class attributes, so a later run showed an
+	# earlier run's: #137 decision 6).
+	sampleAccession = {}
+	experimentAccession = {}
+	runAccession = {}
+	isTest = "Yes" if settings.test_submission else "No"
+
+	createProject = "Yes" if settings.new_project else "No"
+	createSample = "Yes" if settings.new_samples else "No"
+	projectInfo = settings.project_table
+	sampleInfo = settings.sample_table
+	readsInfo = settings.reads_table
+	username = settings.username
+	password = settings.password   # a secret: the runner shows it as <hidden> in every log (#50)
+	workingDirectory = os.getcwd()
+	inputFolder = settings.input_dir
+	log("isTest: "+str(isTest)+"\n"+"inputFolder: "+str(inputFolder)+"\nCreatePoject: "+str(createProject)+"\nCreateSample: "+str(createSample)+"\nProjectInfo: "+str(projectInfo)+"\nSampleInfo: "+str(sampleInfo)+"\nReadsInfo: "+str(readsInfo)+"\n\n")
+
+	# Before the per-sample loop: the submission template and, if asked for, the project. Without
+	# them nothing can be submitted, so a failure here stops the action (no sample is submitted).
+	try:
+		shutil.copyfile(installationDirectory+"src/scripts/dbsubmission/utils/submission.xml", "submission.xml")
+	except OSError as exc:
+		raise SubmissionStopped("The submission template could not be copied: nothing was submitted.", str(exc))
+
+	if createProject=="Yes":
+		log("Creating a new Project....\n")
+		projectLog = open("project_logFile.txt","w")
+		open("project_tools.log","w").close()
+		try:
+			runner = ToolRunner(installationDirectory, log=SampleLog(projectLog, "project_tools.log"), secrets=[password])
+			projectAccessionNumber = _create_new_project(projectInfo, runner, settings)
+		except Exception as exc:   # not KeyboardInterrupt / SystemExit
+			projectLog.write("\nERROR creating the project:\n"+traceback.format_exc()+"\n")
+			raise SubmissionStopped("The project could not be created: nothing was submitted.\n"+batch.short_reason(exc), "See project_logFile.txt and project_tools.log in "+workingDirectory)
+		finally:
+			projectLog.close()
+		log("A project was created on ENA with the accession number: "+projectAccessionNumber+"\n\n")
+
+	def processSample(sampleName, ctx):
+		# All samples share the working folder, so the FAILED marker and the logs are named per sample.
+		ctx.sample_dir = workingDirectory
+		ctx.marker_name = sampleName+"_FAILED"
+		remove_files(os.path.join(workingDirectory, ctx.marker_name))   # a re-run starts without the old marker
+		logFile = open(sampleName+"_logFile.txt","w")
+		ctx.files.append(logFile)
+		ctx.logFile = logFile
+		toolsLog = sampleName+"_tools.log"
+		open(toolsLog,"w").close()
+		runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog), secrets=[password])
+
+		#Create samples if needed
+		if createSample == "Yes":
+			ctx.stage = "sample registration"
+			log("Creating a new sample for dataset "+sampleName+"....\n")
+			sampleAccessionNumber = _create_new_sample(sampleName, runner, settings, sampleAccession)
+			log("Sample created for dataset "+sampleName+" with accession number: "+sampleAccessionNumber+"\n")
+			time.sleep(3)
+
+		#Grab reads information from readsInfo file
+		ctx.stage = "reads submission"
+		infile = open(readsInfo)
+		ctx.files.append(infile)
+		infile.readline()
+		foundRecord = 0
+		while True:
+			line = infile.readline().rstrip()
+			if not line:
+				break
+			fields = line.split("\t")
+			projectAccessionField = fields[0]
+			sampleAccessionField = fields[1]
+
+			sampleAlias = fields[2]
+			instrument = fields[3]
+			insertSize = fields[4]
+			librarySource = fields[5]
+			librarySelection = fields[6]
+			libraryStrategy = fields[7]
+			fq1 = fields[8]
+			fq2 = fields[9]
+
+			if createProject == "Yes":
+				projectAccessionField = projectAccessionNumber
+			if createSample =="Yes":
+				sampleAccessionField = sampleAccessionNumber
+
+			if sampleAlias == sampleName:
+				foundRecord = 1
+				# Only from this sample's own row (#91: it was set on every row, so the last row won).
+				sampleAccession[sampleName] = sampleAccessionField
+
+				enasubmit.symlink_input(inputFolder, fq1)
+				enasubmit.symlink_input(inputFolder, fq2)
+
+				manifest = open(sampleName+"_manifestFile.txt","w")
+				manifest.write("INSTRUMENT\t"+instrument+"\nINSERT_SIZE\t"+insertSize+"\nLIBRARY_SOURCE\t"+librarySource+"\nLIBRARY_SELECTION\t"+librarySelection+"\n")
+				manifest.write("STUDY\t"+projectAccessionField+"\nSAMPLE\t"+sampleAccessionField+"\nNAME\t"+sampleName+"\n")
+				manifest.write("LIBRARY_STRATEGY\t"+libraryStrategy+"\nFASTQ\t"+fq1+"\nFASTQ\t"+fq2+"\n")
+				manifest.close()
+
+				log("Submitting reads for sample "+sampleName+"....\n")
+
+				# webin-cli exits non-zero when validation or submission fails: the sample then FAILS
+				# (before #50 the batch carried on and the accessions were left blank).
+				testFlag = ["-test"] if settings.test_submission else []
+				try:
+					runner.run("java", "-Xmx2048m", "-jar", installationDirectory+"src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar", "-context", "reads", "-userName", username, "-password", password, "-manifest", sampleName+"_manifestFile.txt", *testFlag, "-submit", stdout="fastqReceipt")
+				except ToolError as exc:
+					# webin-cli reports what went wrong on stdout, i.e. in fastqReceipt: show it in the marker.
+					exc.stderr_tail = (exc.stderr_tail+"\n--- fastqReceipt (webin-cli's output):\n"+enasubmit.receipt_tail("fastqReceipt", password)).strip("\n")
+					raise
+				enasubmit.clean_webin_receipt("fastqReceipt")
+				with open("fastqReceipt") as receipt:
+					print(receipt.read())
+				run, experiment = enasubmit.webin_accessions("fastqReceipt")
+				if run:
+					runAccession[sampleName] = run
+				if experiment:
+					experimentAccession[sampleName] = experiment
+
+				log("Fastq files submitted!\n")
+				log("Run accession number: "+runAccession[sampleName]+"\n")
+				log("Experiment accession number: "+experimentAccession[sampleName]+"\n")
+
+		if foundRecord == 0:
+			raise ValueError("Sample "+sampleName+" has no row in the reads table "+readsInfo)
+		print(sampleName,sampleAccession[sampleName],runAccession[sampleName],experimentAccession[sampleName])
+
+	# A sample that fails after its registration keeps the accession ENA gave it in
+	# accessionNumbersTable.txt (with no run/experiment), so its reads can be submitted again
+	# with "New sample" = No. ENA test submissions are discarded within 24 hours anyway.
+	results = []
+	for dataset in pairs:
+		# Every sample starts from the batch's folder, and one failed sample never stops the batch.
+		os.chdir(workingDirectory)
+		sampleName = get_prefix((dataset[0].split("/"))[-1], gz=True)
+		if on_sample is not None: on_sample(dataset)
+		if not sampleName:
+			break
+		if not sampleName in experimentAccession:
+			experimentAccession[sampleName] = ""
+		if not sampleName in runAccession:
+			runAccession[sampleName] = ""
+		ctx = batch.SampleContext(sampleName)
+		try:
+			processSample(sampleName, ctx)
+			results.append(batch.SampleResult(ctx.name, ok=True))
+		except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+			results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+			log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+		finally:
+			ctx.close()
+	os.chdir(workingDirectory)
+
+	outfile = open("accessionNumbersTable.txt","w")
+	outfile.write("SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n")
+	for item in pairs:
+		item2 = get_prefix((item[0].split("/"))[-1], gz=True)
+		if not item2:
+			break
+		outfile.write(item2+"\t"+sampleAccession.get(item2,"")+"\t"+runAccession.get(item2,"")+"\t"+experimentAccession.get(item2,"")+"\n")
+	outfile.close()
+
+	summary = batch.format_summary(results)
+	batch.write_summary(workingDirectory, results)
+	print(summary)
+	return results
+
+
+def submit_batch(pairs, settings, log=print, on_sample=None):
+	"""Submit every read pair in turn, in the order given; return one batch.SampleResult each
+	(ADR-0004 decision 2).
+
+	The inputs are checked first (check_inputs): with any problem, ValueError lists them all and
+	nothing runs or is written. The submission template and, if asked for, the new project come
+	before any sample: if either fails, SubmissionStopped is raised and no summary or accession table
+	is written. A sample that fails gets a <sample>_FAILED marker and an ok=False result, and the batch
+	moves on. At the end accessionNumbersTable.txt and batch_summary.txt are written. `on_sample(pair)`
+	is called as each sample starts. The accessions are this run's only. Works in settings.batch_dir
+	and gives the caller's working directory back.
+	"""
+	problems = check_inputs(pairs, settings)
+	if problems:
+		raise ValueError("\n".join(p.text for p in problems))
+	ensure_tool_path(settings.installation_directory)
+	here = os.getcwd()
+	try:
+		os.chdir(settings.batch_dir)
+		return _submit_batch(pairs, settings, log, on_sample)
+	finally:
+		os.chdir(here)
+
+
+def submit_sample(pair, settings, log=print):
+	"""Submit one read pair: a batch of one, so its accession table and summary are written too.
+	Raises SubmissionStopped as submit_batch does, and RuntimeError (with the batch summary's reason)
+	if the sample fails."""
+	result, = submit_batch([pair], settings, log)
+	if not result.ok:
+		raise RuntimeError("Sample %s FAILED in stage %s: %s" % (result.name, result.stage, result.reason))
+	return result

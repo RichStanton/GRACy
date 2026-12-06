@@ -381,8 +381,8 @@ if __name__ == "__main__":
 **Critical:** except in assembly, the pipeline logic still lives in methods of the Qt class, with no
 separation of GUI from business logic. Assembly's pipeline moved to `utils/assemblypipeline.py` in
 #14 ([ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)); its window is a thin layer,
-and still blocks while a batch runs (moving the run to a thread is #126). Another module made headless
-should follow ADR-0007's shape. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
+and since #126 it runs the batch on a worker thread (`utils/qtbatch.py`), so it stays responsive.
+Another module made headless should follow ADR-0007's shape, and reuse `qtbatch` for its window. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
 
 ### External Tool Invocation
 

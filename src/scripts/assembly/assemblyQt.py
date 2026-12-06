@@ -24,6 +24,8 @@ import assemblyconf
 import batch
 # The pipeline itself, run without a window (#14, ADR-0007).
 import assemblypipeline
+# It runs off the GUI thread, so the window repaints and answers while it does (#126).
+import qtbatch
 
 
 class Ui_Form(object):
@@ -112,6 +114,8 @@ class Ui_Form(object):
 
 		self.inputFileButton.clicked.connect(self.selectFiles)
 		self.runButton.clicked.connect(self.performAssembly)
+		self.batch = None
+		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
 	confFiles = []
 
@@ -148,7 +152,6 @@ class Ui_Form(object):
 			report = "\n".join(exc.problems)
 			print(report)
 			self.logArea.append("\nNothing was run: the configuration files have problems.\n" + report + "\n")
-			self.logArea.repaint()
 			msg = QMessageBox()
 			msg.setIcon(QMessageBox.Warning)
 			msg.setWindowTitle("Invalid configuration files")
@@ -167,24 +170,43 @@ class Ui_Form(object):
 			installation_directory=self.installationDirectory,
 			batch_dir=batchDir)
 
-		def log(line):
-			print(line)
-			self.logArea.append(line)
-			self.logArea.repaint()   # the window is blocked while the batch runs (#126)
+		def job(log, on_sample):
+			return assemblypipeline.assemble_batch(configs, settings, log=log, on_sample=on_sample)
 
-		def on_sample(config):
-			self.refreshTextArea(os.path.basename(config.source_path))
+		self.batch = qtbatch.Batch(job)
+		self.batch.line.connect(self.showLine)
+		self.batch.sample.connect(lambda config: self.refreshTextArea(os.path.basename(config.source_path)))
+		self.batch.finished.connect(lambda results: self.batchFinished(batchDir, results))
+		self.batch.crashed.connect(self.batchCrashed)
+		self.setRunning(True)
+		self.batch.start()
 
-		results = assemblypipeline.assemble_batch(configs, settings, log=log, on_sample=on_sample)
+	def setRunning(self, running):
+		"""While a batch runs, nothing that would change it can be touched (#126)."""
+		for widget in (self.runButton, self.inputFileButton, self.numThreadsCombo, self.memoryCombo,
+		               self.intermediateFilesCombo):
+			widget.setEnabled(not running)
+		self.runButton.setText("Running\u2026" if running else "Run")
+
+	def showLine(self, line):
+		print(line)
+		self.logArea.append(line)
+
+	def batchFinished(self, batchDir, results):
 		# The pipeline gives the working directory back; the file dialog opens in the batch folder
 		# next time, as it did before #14.
 		os.chdir(batchDir)
+		self.setRunning(False)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if batch.all_clean(results) else QMessageBox.Warning)
 		msg.setWindowTitle("Assembly finished")
 		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
+
+	def batchCrashed(self, error, trace):
+		self.setRunning(False)
+		qtbatch.report_crash(self.showLine, "Assembly", error, trace)
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate
@@ -231,7 +253,9 @@ class Ui_Form(object):
 
 
 if __name__ == "__main__":
-	import sys
+	import signal
+	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#126).
+	signal.signal(signal.SIGINT, signal.SIG_DFL)
 	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()

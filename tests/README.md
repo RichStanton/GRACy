@@ -61,6 +61,12 @@ the good sample still matches the golden, and that `batch_summary.txt` reports 1
 the input check catches the bad reads before any tool reads them: the marker must name stage
 "input check" and its message. (From #52 to #86, prinseq's own `ERROR:` line failed it in stage 1.)
 
+`--with-failing-genome --via-window` (#126) runs that batch through the real assembly window,
+offscreen, as a user would: the confs picked, the smoke settings chosen in its dropdowns, Run
+pressed. On top of the checks above, it checks the window's end-of-batch dialog (a Warning saying
+1 of 2) and that a timer on the GUI thread kept ticking throughout (no gap over 2 s). Run it
+whenever the window or `utils/qtbatch.py` changes.
+
 **Module smoke tests** (#66–#70) guard the other modules before their migration to the command runner
 (#46–#50). They share `tests/harness/module_smoke.py`: drive the real Qt module headless, fingerprint
 **every** output file (optionally in a canonical, order-independent form) and compare with a golden

@@ -343,5 +343,64 @@ class OnlyTheCoverageGapRunKeepsIntermediateFiles(unittest.TestCase):
                 self.assertIs(self.keep_setting(**mode), False)
 
 
+
+class ThroughTheWindow(unittest.TestCase):
+    """#126 --via-window: the batch runs through the real window, offscreen, on its worker thread."""
+
+    def setUp(self):
+        self.h = _load_harness()
+
+    def window(self, **over):
+        seen = {"dialog": ["Warning", "Assembly finished", "1 of 2 samples completed.\n..."],
+                "ticks": 900, "max_gap": 0.2}
+        seen.update(over)
+        return seen
+
+    def test_a_good_run_passes(self):
+        self.assertEqual(self.h.check_window(self.window()), [])
+
+    def test_no_dialog(self):
+        self.assertIn("no end-of-batch dialog", self.h.check_window(self.window(dialog=None))[0])
+
+    def test_the_wrong_dialog(self):
+        for dialog in (["Information", "Assembly finished", "1 of 2 samples completed."],
+                       ["Critical", "Assembly stopped", "Assembly stopped unexpectedly."],
+                       ["Warning", "Assembly finished", "0 of 2 samples completed."]):
+            with self.subTest(dialog=dialog):
+                self.assertTrue(self.h.check_window(self.window(dialog=dialog)))
+
+    def test_a_frozen_window(self):
+        problems = self.h.check_window(self.window(max_gap=7.5))
+        self.assertEqual(len(problems), 1)
+        self.assertIn("7.5 s", problems[0])
+
+    @unittest.skipUnless(importlib.util.find_spec("PyQt5"), "needs PyQt5 (the bundled python)")
+    def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
+        import json, os, subprocess, sys, tempfile, shutil
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        window = {}
+        code = DRIVE_HEADLESS.replace("h.run_pipeline(Path(%(run_dir)r))",
+                                      "h.run_pipeline(Path(%(run_dir)r), window=window)")
+        code = code.replace("seen = {}", "seen = {}; window = {}").replace(
+            "print(json.dumps(seen))",
+            "seen['window'] = window; seen['cwd_kept'] = os.getcwd() == here; print(json.dumps(seen))")
+        code = code.replace("import json, sys", "import json, os, sys\nhere = os.getcwd()")
+        code = code % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                       "run_dir": run_dir}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
+        self.assertEqual(out.returncode, 0, out.stderr)
+        seen = json.loads(out.stdout.strip().splitlines()[-1])
+        self.assertEqual(seen["settings"], [4, 8, False, str(REPO) + "/", run_dir])
+        self.assertEqual(seen["seq"], "ACGT")
+        self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Assembly finished"])
+        self.assertIn("1 of 1 samples completed", seen["window"]["dialog"][2])
+        self.assertIn("PyQt5", " ".join(seen["qt"]))
+        # The window moves into the batch folder when it finishes; the harness's own relative paths
+        # (--golden) must still work afterwards.
+        self.assertTrue(seen["cwd_kept"])
+
+
 if __name__ == "__main__":
     unittest.main()

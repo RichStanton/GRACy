@@ -3,7 +3,8 @@
 #
 # Thin wrapper around tests/harness/smoke_assembly.py: it picks the bundled interpreter (which
 # has Biopython) and enforces an outer time budget. The Python driver does the real work: it calls
-# the headless pipeline, assemblypipeline.assemble_batch (#14), with no window.
+# the headless pipeline, assemblypipeline.assemble_batch (#14), with no window (or, with
+# --via-window, through the real window offscreen, #126).
 #
 # Usage:   bash tests/harness/smoke_assembly.sh [extra args passed through to the .py]
 #   e.g.   bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint

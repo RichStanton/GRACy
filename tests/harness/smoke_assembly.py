@@ -7,8 +7,9 @@ structural refactors (#12 runner, #14 headless seam, #16 subprocess) lean on: on
 maintainer blesses a golden output, this harness turns a behaviour change into a red test.
 
 It calls the headless pipeline, `assemblypipeline.assemble_batch` (#14, ADR-0007), with no
-window and no Qt. (Before #14 it drove the Qt window offscreen, the only way in then; the goldens
-were recorded that way and didn't move when #14 moved the pipeline out of the window.)
+window and no Qt; with --via-window it runs the batch through the real window instead (#126).
+(Before #14 it drove the Qt window offscreen, the only way in then; the goldens were recorded that
+way and didn't move when #14 moved the pipeline out of the window.)
 
 Heavy + manual (like tests/harness/verify_install.sh): a full run shells out to bowtie2,
 SPAdes, samtools, picard, bcftools on ~130 MB of reads and takes many minutes. It needs the
@@ -28,6 +29,10 @@ Usage:
     # The coverage-gap reads with Merlin 1,501-2,500 also removed from the assembly reads: stage 6
     # must report a 5' missing end of ~2.5 kb (#116; ~8 min, ~9 GB; alone):
     bash tests/harness/smoke_assembly.sh --missing-end [--golden tests/expected/smoke_assembly_missing_end.fingerprint]
+
+    # The failing-genome batch through the real assembly window, offscreen, on its worker thread:
+    # checks the golden, the FAILED marker, the window's "1 of 2" dialog and that it kept ticking (#126):
+    bash tests/harness/smoke_assembly.sh --with-failing-genome --via-window --golden tests/expected/smoke_assembly.fingerprint
 
     # Validate the plausibility/fingerprint checks alone, no toolchain, in seconds:
     python3 tests/harness/smoke_assembly.py --check-only
@@ -517,14 +522,88 @@ def check_intermediates(run_dir, failed=None):
     return problems
 
 
-def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False, missing_end=False):
+# --- Through the window (#126): the batch on the window's worker thread --------------------------
+ASSEMBLY_WINDOW = REPO / "src" / "scripts" / "assembly" / "assemblyQt.py"
+TICK_MS = 50          # a timer on the window's (GUI) thread ticks this often while the batch runs
+MAX_FROZEN_S = 2.0    # the longest the window may go without a tick: it repaints and answers
+
+
+def check_window(window):
+    """What the window reported for a --with-failing-genome --via-window run: its end-of-batch dialog
+    says 1 of 2 completed, as a warning, and its timer kept ticking (#126). Returns problems."""
+    problems = []
+    dialog = window.get("dialog")
+    if dialog is None:
+        problems.append("the window showed no end-of-batch dialog")
+    elif dialog[:2] != ["Warning", "Assembly finished"] or "1 of 2 samples completed" not in dialog[2]:
+        problems.append("the window's dialog is %r, expected a Warning 'Assembly finished' saying "
+                        "'1 of 2 samples completed'" % (dialog,))
+    if window.get("max_gap", float("inf")) > MAX_FROZEN_S:
+        problems.append("the window froze: its timer went %.1f s without a tick (at most %.1f s allowed; "
+                        "%d ticks in all)" % (window.get("max_gap", float("inf")), MAX_FROZEN_S,
+                                              window.get("ticks", 0)))
+    return problems
+
+
+def _batch_through_window(confs, keep_intermediate, window):
+    """Run the batch as a user would: the confs picked in the real assembly window, the smoke settings
+    chosen in its dropdowns, Run pressed, and Qt's event loop running until the end-of-batch dialog.
+    Fills `window` with that dialog (icon name, title, text) and how steadily the GUI thread ticked."""
+    import importlib.util
+    import time
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    spec = importlib.util.spec_from_file_location("assemblyQt", str(ASSEMBLY_WINDOW))
+    qt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qt)
+    box = qt.QMessageBox
+    app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    icons = {box.Information: "Information", box.Warning: "Warning", box.Critical: "Critical"}
+    window["dialog"] = None
+
+    def record(msg):   # the first dialog ends the run, as clicking OK on it would end the user's wait
+        window["dialog"] = [icons.get(msg.icon(), str(msg.icon())), msg.windowTitle(), msg.text()]
+        app.quit()
+        return 0
+    box.exec_ = record
+
+    form = qt.QtWidgets.QWidget()
+    ui = qt.Ui_Form()
+    ui.setupUi(form, str(REPO) + "/")
+    for combo, text in ((ui.numThreadsCombo, "4"), (ui.memoryCombo, "8"),
+                        (ui.intermediateFilesCombo, "Yes" if keep_intermediate else "No")):
+        combo.setCurrentText(text)
+        if combo.currentText() != text:
+            raise RuntimeError("the window's %s has no %r" % (combo.objectName(), text))
+    ui.confFiles = list(confs)          # what its file dialog does when the confs are picked
+    for conf in confs:
+        ui.selectedFilesArea.append(os.path.basename(conf))
+    form.show()
+
+    ticks = []
+    timer = qt.QtCore.QTimer()
+    timer.timeout.connect(lambda: ticks.append(time.monotonic()))
+    timer.start(TICK_MS)
+    qt.QtCore.QTimer.singleShot(0, ui.runButton.click)
+    here = os.getcwd()
+    try:
+        app.exec_()
+    finally:
+        os.chdir(here)   # the window moves into the batch folder at the end; the harness's paths are relative
+    timer.stop()
+    window["ticks"] = len(ticks)
+    window["max_gap"] = max((b - a for a, b in zip(ticks, ticks[1:])), default=float("inf"))
+
+
+def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False, missing_end=False,
+                 window=None):
     """Run the real assembly pipeline headless and return the produced genome's sequence.
 
     Calls `assemblypipeline.assemble_batch` directly (#14), with the run settings the smoke runs
     have always used (4 threads, 8 GB) and the run directory as the batch folder. Intermediate files
     are removed (#129) except in the coverage-gap run, whose checks read stage 5's joined pieces. Returns the genome sequence (str). Raises RuntimeError if the merlin sample didn't
     deliver its `<project>_genome.fasta`. With `with_failing_sample`, a sample that must fail runs
-    first in the same batch (see render_failing_conf).
+    first in the same batch (see render_failing_conf). With `window`, a dict, the batch runs through
+    the real assembly window instead (#126), which fills it in (see _batch_through_window).
     """
     import assemblyconf
     import assemblypipeline
@@ -538,6 +617,13 @@ def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, covera
         confs.insert(0, str(render_failing_conf(run_dir)))
     settings = assemblypipeline.RunSettings(threads=4, memory_gb=8, keep_intermediate=coverage_gap,
                                             installation_directory=str(REPO) + "/", batch_dir=str(run_dir))
+    if window is not None:
+        _batch_through_window(confs, coverage_gap, window)
+        genome = Path(run_dir) / (PROJECT_NAME + "_genome.fasta")   # delivered to the batch folder
+        if not genome.exists():
+            raise RuntimeError("the window's batch delivered no genome for %s (dialog: %r)"
+                               % (PROJECT_NAME, window.get("dialog")))
+        return read_fasta_seq(str(genome))
     results = assemblypipeline.assemble_batch(assemblyconf.load_all(confs), settings)
 
     merlin = next(r for r in results if r.name == PROJECT_NAME)
@@ -586,12 +672,17 @@ def main(argv=None):
     mode.add_argument("--missing-end", action="store_true",
                       help="the coverage-gap reads with Merlin 1,501-2,500 also removed from the assembly "
                            "reads; check stage 6 reports a 5' missing end of ~2.5 kb (#116); ~8 min, ~9 GB, alone")
+    parser.add_argument("--via-window", action="store_true",
+                        help="with --with-failing-genome: run the batch through the real assembly window, "
+                             "offscreen, and check its dialog and that it stayed responsive (#126)")
     parser.add_argument("--keep", action="store_true",
                         help="keep the run directory (default: kept anyway; reserved for future cleanup)")
     args = parser.parse_args(argv)
 
     if args.check_only:
         return _self_check()
+    if args.via_window and not args.with_failing_genome:
+        parser.error("--via-window checks the --with-failing-genome batch's dialog; give both")
 
     if not READS_DIR.is_dir():
         print("FATAL: testDataset reads not found at %s" % READS_DIR, file=sys.stderr)
@@ -602,10 +693,11 @@ def main(argv=None):
     print("reads     : %s" % READS_DIR)
     print("running the assembly pipeline (this takes several minutes)...", flush=True)
 
+    window = {} if args.via_window else None
     try:
         seq = run_pipeline(run_dir, with_failing_sample=args.with_failing_genome,
                            variant_reads=args.variant_reads, coverage_gap=args.coverage_gap,
-                           missing_end=args.missing_end)
+                           missing_end=args.missing_end, window=window)
     except Exception as exc:   # noqa: BLE001 — top-level harness boundary; report and fail
         print("FATAL: pipeline did not complete: %s" % exc, file=sys.stderr)
         return 1
@@ -619,6 +711,16 @@ def main(argv=None):
             return 1
         print("\nfailover  : ok (%s marked FAILED at stage %s, no genome; batch summary 1 of 2)"
               % (FAILING_PROJECT, FAILING_STAGE))
+
+    if window is not None:
+        problems = check_window(window)
+        if problems:
+            print("\nWINDOW check FAILED:", file=sys.stderr)
+            for p in problems:
+                print("  - %s" % p, file=sys.stderr)
+            return 1
+        print("window    : ok (dialog '%s', 1 of 2; GUI timer ticked %d times, longest gap %.2f s)"
+              % (window["dialog"][1], window["ticks"], window["max_gap"]))
 
     fp = fingerprint(seq)
     print("\ngenome    : %s" % (run_dir / (PROJECT_NAME + "_genome.fasta")))

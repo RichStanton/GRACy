@@ -49,13 +49,15 @@ class InputCheckWiring(unittest.TestCase):
 
     def test_assembly_checks_both_read_pairs_its_conf_names(self):
         """The conf names the reads to assemble and the reads stage 5 fills gaps with; both are
-        checked, whichever stages are switched on (the toFill pair once, if it's the same files)."""
+        checked, whichever stages are switched on (the toFill pair once, if it's the same files).
+        Since #15 the toFill pair may be left out when stage 5 is off; then there's nothing to check."""
         src = source(os.path.join("assembly", "assemblyQt.py"))
         before = 'ctx.stage = "1 (clean reads)"'
         self.assertChecksFirst(src, "check_pair(read1, read2)", after="ctx.logFile = logFile", before=before)
         self.assertChecksFirst(src, "check_pair(read1_toFill, read2_toFill)", after="ctx.logFile = logFile",
                                before=before)
-        self.assertIn("if (read1_toFill, read2_toFill) != (read1, read2):", src)
+        self.assertTrue("if read1_toFill is not None and (read1_toFill, read2_toFill) != (read1, read2):" in src,
+                        "the toFill pair isn't checked as #86 and #15 require")
 
 
 if __name__ == "__main__":

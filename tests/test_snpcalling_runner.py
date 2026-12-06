@@ -1,7 +1,8 @@
 """SNP calling runs its tools through the command runner (#48, ADR-0004).
 
-SourceGuard: no os.system(), exit() or time.sleep() left in snpCallingQt.py or its helper
-utils/trimPolyN.py (whose `mv`s could fail silently). No deps.
+SourceGuard: no os.system(), exit() or time.sleep() left in snpCallingQt.py, the pipeline it calls
+(utils/snpcallingpipeline.py, moved from the window in #135) or its helper utils/trimPolyN.py (whose
+`mv`s could fail silently). No deps.
 
 Deliverables (#82, #73), source-level; the smoke test checks the real files:
 - the BAM delivered is the one lofreq called from (`_markedDuplicates.bam`), under the name users
@@ -17,12 +18,13 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLDER = os.path.join(REPO, "src", "scripts", "snpCalling")
+PIPELINE = os.path.join(REPO, "src", "scripts", "utils", "snpcallingpipeline.py")   # the steps, since #135
 
 
 class SourceGuard(unittest.TestCase):
 
     def test_no_os_system_exit_or_sleep(self):
-        for rel in ("snpCallingQt.py", os.path.join("utils", "trimPolyN.py")):
+        for rel in ("snpCallingQt.py", os.path.join("utils", "trimPolyN.py"), PIPELINE):
             bad = []
             for n, line in enumerate(open(os.path.join(FOLDER, rel)).read().split("\n"), 1):
                 code = line.split("#", 1)[0]
@@ -35,7 +37,7 @@ class SourceGuard(unittest.TestCase):
 class Deliverables(unittest.TestCase):
 
     def setUp(self):
-        self.src = open(os.path.join(FOLDER, "snpCallingQt.py")).read()
+        self.src = open(PIPELINE).read()
 
     def test_bam_lofreq_used_is_indexed_and_delivered(self):
         marked = 'sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"'

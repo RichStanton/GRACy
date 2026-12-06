@@ -44,7 +44,8 @@ class InputCheckWiring(unittest.TestCase):
                                before='runner.run("fastuniq"')
 
     def test_snp_calling(self):
-        self.assertChecksFirst(source(os.path.join("snpCalling", "snpCallingQt.py")),
+        # The steps moved from the window to the pipeline module in #135.
+        self.assertChecksFirst(source(os.path.join("utils", "snpcallingpipeline.py")),
                                "check_pair(read1, read2)",
                                after="ctx.logFile = logFile",
                                before="os.makedirs(sampleTempFolder, exist_ok=True)")

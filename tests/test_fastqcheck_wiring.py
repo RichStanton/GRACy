@@ -30,7 +30,8 @@ class InputCheckWiring(unittest.TestCase):
         self.assertLess(at, src.index(before))
 
     def test_reads_filtering(self):
-        self.assertChecksFirst(source(os.path.join("readsFiltering", "readsFilteringQt.py")),
+        # The steps moved from the window to the pipeline module in #133.
+        self.assertChecksFirst(source(os.path.join("utils", "readsfilteringpipeline.py")),
                                "check_pair(dataset[0], dataset[1])",
                                after="ctx.logFile = logFile",
                                before='shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")')

@@ -12,26 +12,7 @@ from PyQt5.QtWidgets import QMessageBox
 
 
 import sys
-from os import listdir
-from os.path import isfile, join
 import os
-import time
-import numpy as nm
-import matplotlib.pyplot as plt
-
-
-# Length of the HCMV reference genome (bp), used to turn aligned breadth into a
-# coverage percentage (#75; was a fraction). Defined once and shared by both coverage calculations (BUG-5,
-# issue #6); was previously hardcoded as a magic number at each site.
-HCMV_GENOME_SIZE = 235646.0
-
-
-def filtered_reads_label(hostRemoval, trimming):
-	"""What the reads are after the filtering steps that ran, for the summary rows of their Merlin
-	alignment (#76): e.g. "reads after host reads removal and adaptor trimming"; None if neither ran
-	(the filtered reads would then be the original reads)."""
-	steps = [name for name, on in (("host reads removal", hostRemoval), ("adaptor trimming", trimming)) if on]
-	return "reads after " + " and ".join(steps) if steps else None
 
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
@@ -41,17 +22,10 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # The window scales as a whole on high-DPI displays (#108).
 import uiscale
-# Tools run through the command runner (#46, ADR-0004): a failure raises and fails that sample.
-from toolrunner import ToolRunner, SampleLog, remove_files
-# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
-from fastqcheck import check_pair
-from alignment import align_pe
-from shellfree import average_depth, count_lines   # were `| awk` and `| wc -l` stages
-from percent import format_percent   # summary percentages, rounded to 2 decimals (#75)
 import batch
-import glob
-import shutil
-import traceback
+# The pipeline itself, run without a window (#133, ADR-0007).
+import readsfilteringpipeline
+from readpairs import get_prefix
 
 
 class Ui_Form(object):
@@ -268,19 +242,6 @@ class Ui_Form(object):
 		
 
 
-	def getPrefix(self,a):
-		if "_1.fastq" in a:
-			return ((a.replace("_1.fastq","").split("/")[-1]))
-		if "R1_001.fastq" in a:
-			return ((a.replace("_R1_001.fastq","").split("/"))[-1])
-		if "_1.fq" in a:
-			return ((a.replace("_1.fq","").split("/"))[-1])
-		if "R1_001.fq" in a:
-			return ((a.replace("_R1_001.fq","").split("/"))[-1])
-
-
-
-		
 	def selectRecodingFile(self):
 		filename, __ = QFileDialog.getOpenFileName(None,"Select recoding file","./")
 		if len(filename)>2:
@@ -293,531 +254,50 @@ class Ui_Form(object):
 		if len(filename)>2:
 			self.bowtieIndexEntry.setText(filename)
 
-	def plotCoveragePlot(self,covFile,expName):
-		position = []
-		coverage = []
-		windowSize = 0
-		avPos = 0
-		covFile = open(covFile)
-		coverageToPlot = []
-		positionToPlot = []
-		while True:
-			line = covFile.readline().rstrip()
-			if not line:
-				break
-			fields = line.split("\t")
-			position.append(int(fields[1]))
-			coverage.append(int(fields[2]))
-			windowSize +=1
-			if windowSize == 200:
-				avPos += 200
-				positionToPlot.append(avPos)
-				avCoverage = nm.mean(coverage)
-				coverageToPlot.append(int(avCoverage))
-				position = []
-				coverage = []
-				windowSize = 0
-
-		plt.figure(figsize=(20,10))
-		plt.plot(positionToPlot,coverageToPlot,linewidth=0.3)
-		plt.xticks(nm.arange(0,235000,10000))
-		plt.xlabel("Position (bp)")
-		plt.ylabel("Coverage")
-		plt.title(expName)
-		plt.savefig(expName+"_covPlot.png",format='png')
-		plt.savefig(expName+"_covPlot.pdf",format='pdf')
-		plt.savefig(expName+"_covPlot.eps",format='eps')
-		plt.savefig(expName+"_covPlot.svg",format='svg')
-
-
 	def runTool(self,installationDirectory):
+		# The pipeline runs headless (#133, ADR-0007); this window passes it the read pairs it paired
+		# and the run settings from its widgets, and shows what it reports.
+		settings = readsfilteringpipeline.RunSettings(
+			threads=int(self.numThreadsCombo.currentText()),
+			batch_dir=self.outputFolderEntry.text(),
+			host_removal=self.humanReadsRemovalCheckbox.isChecked(),
+			name_recoding=self.sampleNameRecodingCheckbox.isChecked(),
+			trimming=self.adaptersTrimmingCheckbox.isChecked(),
+			deduplication=self.readsDeduplicationCheckbox.isChecked(),
+			merlin_alignment=self.merlinReferenceAlignmentCheckbox.isChecked(),
+			installation_directory=installationDirectory,
+			scratch_dir=os.getcwd(),   # the folder GRACy was started from, as before (#144)
+			adapter1=self.adapter1Entry.text(),
+			adapter2=self.adapter2Entry.text(),
+			bowtie_index=self.bowtieIndexEntry.text(),
+			recoding_file=self.recodingFileEntry.text())
 
-	
-		if str(self.selectedFilesArea.toPlainText()) == "":
+		problems = readsfilteringpipeline.check_inputs(self.onlyfiles, settings)
+		if problems:
 			msg = QMessageBox()
 			msg.setIcon(QMessageBox.Warning)
-			msg.setText("No fastq files has been selected.")
+			msg.setText(problems[0].text)
 			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should select at least one paired end reads dataset.\n ")
+			msg.setDetailedText(problems[0].detail)
 			msg.setStandardButtons(QMessageBox.Ok)
 			msg.exec_()
 			return
 
-		outputFolder = self.outputFolderEntry.text()
-		if outputFolder == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("An output folder should be selected.")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the folder where all the produced output files will be saved")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		recodFile = self.recodingFileEntry.text()
-		if recodFile == "" and self.sampleNameRecodingCheckbox.isChecked()==True:
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid recoding table should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("It seems like you chose to recode the your sequencing data filenames but you did not provide any recoding table file.\n You should select a file reporting two tab separated columns (see manual) ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		dnaBases = "agctAGCT"
-		adapter1Chars = self.adapter1Entry.text()
-		adapter2Chars = self.adapter2Entry.text()
-		for base in dnaBases:
-			adapter1Chars = adapter1Chars.replace(base,"")
-			adapter2Chars = adapter2Chars.replace(base,"")
-		if len(adapter1Chars)>0 or len(adapter2Chars) >0:
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("One of the adapter contains non-canonical DNA bases")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("Only bases A, G, C and T are allowed in the adapter string ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-
-		bowtie2Ref = self.bowtieIndexEntry.text()
-		if bowtie2Ref == "" and self.humanReadsRemovalCheckbox.isChecked()==True:
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A valid bowtie2 index for the human reference genome should be specified")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("It seems like you chose to remove the human reads but no bowtie2 index for the human reference genome was specified. Please select the file ending with the suffix \"index.1.bt2\" ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-
-		#Check recoding file
-		codes = {}
-		if self.sampleNameRecodingCheckbox.isChecked() == True:
-			rcodefile = open(self.recodingFileEntry.text())
-
-
-			while True:
-				line = rcodefile.readline().rstrip()
-				if not line:
-					break
-				fields = line.split("\t")
-				oldName = (fields[0].split("/"))[-1]
-				if not oldName in codes:
-					codes[oldName]=fields[1]
-		else:
-			for item in self.onlyfiles:
-				justFile = item[0].split("/")[-1]
-				if not justFile in codes:
-					codes[justFile] = justFile
-				justFile = item[1].split("/")[-1]
-				if not justFile in codes:
-					codes[justFile] = justFile
-
-
-		outputFolder = os.path.abspath(outputFolder)
-		os.makedirs(outputFolder, exist_ok=True)
-		workingDirectory = os.getcwd()
-
-		#Start filtering
-
-		statisticsToReport = []
-		statisticsToReport.append("Original reads")
-		datasetStatistics = {}
-		numTasks = 1
-		if self.humanReadsRemovalCheckbox.isChecked() == True:
-			numTasks += 4
-			statisticsToReport.append("Number Reads after host reads removal")
-			statisticsToReport.append("Percentage Reads after host reads removal")
-		if self.adaptersTrimmingCheckbox.isChecked() == True:
-			numTasks += 2
-			statisticsToReport.append("Number Reads after adaptor trimming")
-			statisticsToReport.append("Percentage Reads after adaptor trimming")
-		if self.readsDeduplicationCheckbox.isChecked() == True:
-			numTasks += 2
-			statisticsToReport.append("Number Reads after deduplication")
-			statisticsToReport.append("Percentage Reads after deduplication")
-		if self.merlinReferenceAlignmentCheckbox.isChecked() == True:
-			numTasks += 5
-			statisticsToReport.append("Merlin coverage for original reads")
-			statisticsToReport.append("Number Original reads mapping to Merlin")
-			statisticsToReport.append("Percentage Original reads mapping to Merlin")
-			statisticsToReport.append("Number of bases covered by original reads")
-			statisticsToReport.append("Percentage of bases covered by original reads")
-
-			# The original reads are aligned before any filtering; the filtered reads get their own rows (#76).
-			filteredReads = filtered_reads_label(self.humanReadsRemovalCheckbox.isChecked(), self.adaptersTrimmingCheckbox.isChecked())
-			if filteredReads is not None:
-				numTasks += 5
-				statisticsToReport.append("Merlin coverage for "+filteredReads)
-				statisticsToReport.append("Number of "+filteredReads+" mapping to Merlin")
-				statisticsToReport.append("Percentage of "+filteredReads+" mapping to Merlin")
-				statisticsToReport.append("Number of bases covered by "+filteredReads)
-				statisticsToReport.append("Percentage of bases covered by "+filteredReads)
-
-			if self.readsDeduplicationCheckbox.isChecked() == True:
-				numTasks += 5
-				statisticsToReport.append("Merlin coverage for deduplicated reads")
-				statisticsToReport.append("Number of deduplicated reads mapping to Merlin")
-				statisticsToReport.append("Percentage of deduplicated reads mapping to Merlin")
-				statisticsToReport.append("Number of bases covered by deduplicated reads")
-				statisticsToReport.append("Percentage of bases covered by deduplicated reads")
-
-
-
-
-		def filterSample(dataset, ctx):
-			if not dataset[0] ==".":
-				if not dataset in datasetStatistics:
-					datasetStatistics[dataset] = []
-				
-				prefix = self.getPrefix(codes[(dataset[0].split("/"))[-1]])
-				# All samples share the output folder, so the FAILED marker is named per sample. The logs are
-				# written there directly (they survive a failure); the reads are moved there on success.
-				ctx.name = prefix
-				ctx.sample_dir = outputFolder
-				ctx.marker_name = prefix+"_FAILED"
-				remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
-				logFile = open(os.path.join(outputFolder, prefix+"_logFile.txt"), "w")
-				ctx.files.append(logFile)
-				ctx.logFile = logFile
-				toolsLog = os.path.join(outputFolder, prefix+"_tools.log")
-				open(toolsLog, "w").close()
-				runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
-				ctx.stage = "input check"
-				check_pair(dataset[0], dataset[1])
-
-				def merlinStatistics(reads1, reads2, plotName, readsNumber, description):
-					"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:
-					mean depth, reads mapping, % of readsNumber (the pair's own read count, #76), bases
-					covered, % of Merlin."""
-					self.logTextArea.append( "Performing alignment for "+description)
-					self.logTextArea.repaint()
-					def alignmentProgress(step):
-						self.logTextArea.append( "Done!")
-						if step == "view":
-							self.logTextArea.append( "Convert sam to bam....")
-						elif step == "sort":
-							self.logTextArea.append( "Sorting bam....")
-						if step != "done":
-							self.logTextArea.repaint()
-					# The shared chain (#13); the SAM stays for the mapped-reads count below.
-					align_pe(runner, installationDirectory+"data/merlinReference/hcmv", reads1, reads2, "alignment_140875", threads=self.numThreadsCombo.currentText(), progress=alignmentProgress)
-					self.logTextArea.append( "Calculating coverage for "+description)
-					self.logTextArea.repaint()
-					# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l`
-					# (breadth) on the same output, now one depth file read in Python (#46).
-					runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
-					runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
-					self.plotCoveragePlot("coverage_140875.txt", plotName)
-					avCov = average_depth("depth_140875.txt")
-					self.logTextArea.append( "Done!")
-					self.logTextArea.repaint()
-					print("Average coverage for "+description, avCov)
-					# Was `samtools view -F 4 | wc -l`: -c counts the same records.
-					readsMapping = float(int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam")))
-					breadthValue = float(count_lines("depth_140875.txt"))
-					return [avCov, str(readsMapping), format_percent(readsMapping, readsNumber),
-					        str(breadthValue), format_percent(breadthValue, HCMV_GENOME_SIZE)]
-				ctx.stage = "copy reads"
-				self.refreshTextArea(self.getPrefix( (dataset[0].split("/"))[-1]))
-				for item in self.onlyfiles:
-					print(item)
-
-				self.logTextArea.append("Starting filtering for reads in dataset "+self.getPrefix(codes[(dataset[0].split("/"))[-1]]))
-				self.logTextArea.repaint()
-				
-
-
-				shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")
-				shutil.copyfile(dataset[1], "tempReads_140875_2.fastq")
-				#Check the format of the input fastq file header
-				fqfile = open("tempReads_140875_1.fastq")
-				header = fqfile.readline().rstrip()
-				if " 1" in header:
-					runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
-				
-				self.logTextArea.append( "Calculating the number of reads")
-				self.logTextArea.repaint()
-				
-				lineCount = count_lines(dataset[0])   # was `wc -l`
-				
-
-
-				numberOfReads = lineCount/2
-				originalReadsNumber = numberOfReads
-				datasetStatistics[dataset].append(numberOfReads)
-				
-				self.logTextArea.append( "Done!\nNumber of reads: "+str(numberOfReads)+"")
-				self.logTextArea.repaint()
-				
-
-
-				# The original reads' Merlin statistics come from the reads as given, before host removal and
-				# trimming replace tempReads_140875_* (#76); they are reported after the filtering rows.
-				if self.merlinReferenceAlignmentCheckbox.isChecked() == True:
-					ctx.stage = "Merlin alignment (original reads)"
-					originalMerlinStatistics = merlinStatistics("tempReads_140875_1.fastq", "tempReads_140875_2.fastq", prefix, originalReadsNumber, "original reads")
-
-				suffixCode = ""
-				if self.humanReadsRemovalCheckbox.isChecked() == True:
-					suffixCode+="_nh"
-					ctx.stage = "host removal"
-					
-					self.logTextArea.append( "Removing human reads from dataset "+self.getPrefix(codes[(dataset[0].split("/"))[-1]]))
-					self.logTextArea.repaint()
-					
-					self.logTextArea.append( "Mapping reads to the host reference genome....")
-					self.logTextArea.repaint()
-
-
-					runner.run("bowtie2", "--local", "-x", bowtie2Ref.replace(".rev.1.bt2",""), "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-p", self.numThreadsCombo.currentText(), "-S", "hostAlignment_140875.sam")
-					#subprocess.call(installationDirectory+"src/conda/bin/bowtie2 --local -x "+bowtie2Ref.replace(".1.bt2","")+" -1 tempReads_140875_1.fastq -2 tempReads_140875_2.fastq -p "+self.numThreadsCombo.currentText()+" -S hostAlignment_140875.sam",shell=True)
-
-
-					
-					self.logTextArea.append( "Converting alignment format for reads")
-					self.logTextArea.repaint()
-					
-					
-					runner.run("samtools", "view", "-bS", "-h", "hostAlignment_140875.sam", stdout="hostAlignment_140875.bam")
-					
-					self.logTextArea.append( "Done!")
-					self.logTextArea.repaint()
-					
-					
-					
-
-					
-					self.logTextArea.append( "Extracting unmapped reads")
-					self.logTextArea.repaint()
-					
-					
-					
-					runner.run("bam2fastq", "--no-aligned", "--force", "--strict", "-o", "unmapped_140875#.fq", "hostAlignment_140875.bam")
-					
-
-					
-					self.logTextArea.append( "Done!")
-					self.logTextArea.repaint()
-					
-					
-					
-					os.replace("unmapped_140875_1.fq", "tempReads_140875_1.fastq")
-					os.replace("unmapped_140875_2.fq", "tempReads_140875_2.fastq")
-					remove_files("hostAlignment_140875.bam")
-
-					
-					self.logTextArea.append( "Calculating the number of host free reads")
-					self.logTextArea.repaint()
-					
-					
-					lineCount = count_lines("tempReads_140875_1.fastq")
-					
-
-					numberOfReads = lineCount/2
-					datasetStatistics[dataset].append(str(numberOfReads))
-					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
-					
-					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
-					self.logTextArea.repaint()
-					
-					
-					
-
-
-
-					#step += 1
-					#self.progressbar['value']=int( (step/numStep)*100)
-
-
-				if self.adaptersTrimmingCheckbox.isChecked() == True:
-					suffixCode += "_tr"
-
-					
-					self.logTextArea.append( "Trimming reads for dataset "+self.getPrefix(codes[(dataset[0].split("/"))[-1]]))
-					self.logTextArea.repaint()
-					
-					
-					
-					ctx.stage = "trimming"
-					print("Performing trim_galore")
-					if len(self.adapter1Entry.text())>5 and len(self.adapter2Entry.text())>5:
-						adpt1 = self.adapter1Entry.text()
-						adpt2 = self.adapter2Entry.text()
-						runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
-					else:
-						runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
-					
-
-					
-					self.logTextArea.append( "Done!")
-					self.logTextArea.repaint()
-					
-					
-					
-
-					os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
-					os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
-					remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
-
-					
-					self.logTextArea.append( "Calculating the number reads after trimming")
-					self.logTextArea.repaint()
-					
-					
-					lineCount = count_lines("tempReads_140875_1.fastq")
-					
-
-					numberOfReads = lineCount/2
-					datasetStatistics[dataset].append(str(numberOfReads))
-					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
-					
-					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
-					self.logTextArea.repaint()
-					
-					
-					
-
-
-
-
-				filteredReadsNumber = numberOfReads   # after host removal and trimming, whichever ran (#76)
-
-				if self.readsDeduplicationCheckbox.isChecked() == True:
-
-					
-					self.logTextArea.append( "Performing deduplication on dataset "+self.getPrefix(codes[(dataset[0].split("/"))[-1]]))
-					self.logTextArea.repaint()
-					
-					
-					
-					ctx.stage = "deduplication"
-					with open("dedupTemplate.txt", "w") as fh:
-						fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
-					runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_1.fastq", "-p", self.getPrefix( codes[ (dataset[0].split("/"))[-1] ]) +suffixCode+"_dd_2.fastq")
-					remove_files("dedupTemplate.txt")
-					dedupFileName1 = self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_1.fastq"
-					dedupFileName2 = self.getPrefix( codes[ (dataset[0].split("/"))[-1] ] )+suffixCode+"_dd_2.fastq"
-					
-					self.logTextArea.append( "Done!")
-					
-					
-					
-					
-
-					
-					self.logTextArea.append( "Calculating the number reads after deduplicating for dataset "+self.getPrefix(codes[(dataset[0].split("/"))[-1]]))
-					self.logTextArea.repaint()
-					
-					
-					
-					lineCount = count_lines(dedupFileName1)
-					
-
-					numberOfReads = lineCount/2
-					dedupReadsNumber = numberOfReads
-					datasetStatistics[dataset].append(str(numberOfReads))
-					datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
-					
-					self.logTextArea.append( "Done!...... Number of reads: "+str(numberOfReads)+"")
-					
-					
-					
-
-
-				if self.merlinReferenceAlignmentCheckbox.isChecked() == True:
-					datasetStatistics[dataset].extend(originalMerlinStatistics)
-					if filteredReads is not None:
-						ctx.stage = "Merlin alignment (filtered reads)"
-						datasetStatistics[dataset].extend(merlinStatistics("tempReads_140875_1.fastq", "tempReads_140875_2.fastq", prefix+suffixCode, filteredReadsNumber, filteredReads))
-					if self.readsDeduplicationCheckbox.isChecked() == True:
-						# The plot is named after the reads it shows (was always "_nh_tr_dd", whatever ran).
-						ctx.stage = "Merlin alignment (deduplicated)"
-						datasetStatistics[dataset].extend(merlinStatistics(dedupFileName1, dedupFileName2, prefix+suffixCode+"_dd", dedupReadsNumber, "deduplicated reads"))
-
-
-				ctx.stage = "outputs"
-				shutil.move("tempReads_140875_1.fastq", outputFolder+"/"+self.getPrefix(codes[(dataset[0].split("/"))[-1]])  +suffixCode+"_1.fastq")
-				shutil.move("tempReads_140875_2.fastq", outputFolder+"/"+self.getPrefix(codes[(dataset[0].split("/"))[-1]]) +suffixCode+"_2.fastq")
-				if self.readsDeduplicationCheckbox.isChecked() == True:
-					shutil.move(dedupFileName1, os.path.join(outputFolder, dedupFileName1))
-					shutil.move(dedupFileName2, os.path.join(outputFolder, dedupFileName2))
-				for path in sorted(glob.glob(self.getPrefix(codes[(dataset[0].split("/"))[-1]])+"*")):   # was `mv <prefix>* <outputFolder>/`
-					shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
-
-				for a in range(len(statisticsToReport)):
-					print(statisticsToReport[a],datasetStatistics[dataset][a])
-
-				remove_files("*.sam", "*.bam", "readsMapping", "avCoverage.txt", "breadth.txt")
-
-
-
-				for item in datasetStatistics:
-					print(item)
-					for a in datasetStatistics[item]:
-						print(str(a)+"\t")
-				print("\n")
-
-
-		results = []
-		for dataset in self.onlyfiles:
-			if dataset[0] == ".":
-				continue
-			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
-			os.chdir(workingDirectory)
-			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
-			try:
-				filterSample(dataset, ctx)
-				results.append(batch.SampleResult(ctx.name, ok=True))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				# A failed sample's partial statistics stay out of summaryTable.txt (the batch summary names it).
-				datasetStatistics.pop(dataset, None)
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				self.logTextArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-				self.logTextArea.repaint()
-			finally:
-				ctx.close()
-		os.chdir(workingDirectory)
-		outfile = open("summaryTable.txt","w")
-		outfile.write("Statistics\t")
-
-
-		for item in datasetStatistics:
-			outfile.write(self.getPrefix(codes[(item[0].split("/"))[-1]])  +"\t")
-		outfile.write("\n")
-		for a in range(len(statisticsToReport)):
-			outfile.write(statisticsToReport[a]+"\t")
-			for item in datasetStatistics:
-				outfile.write(str(datasetStatistics[item][a])+"\t")
-			outfile.write("\n")
-
-
-		outfile.close()
-		shutil.move("summaryTable.txt", os.path.join(outputFolder, "summaryTable.txt"))
-		remove_files("coverage.txt", "*140875*")
-		print("finished")
-				
-		self.logTextArea.append( "\n\nFiltering complete on all datasets!\n")
-		self.logTextArea.repaint()
-		summary = batch.format_summary(results)
-		batch.write_summary(outputFolder, results)
-		print(summary)
+		def log(line):
+			print(line)
+			self.logTextArea.append(line)
+			self.logTextArea.repaint()   # the window is blocked while the batch runs (#138)
+
+		def on_sample(pair):
+			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))
+
+		results = readsfilteringpipeline.filter_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("Reads filtering finished")
-		msg.setText(summary)
+		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
-
-
-		
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate

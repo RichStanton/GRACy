@@ -12,11 +12,13 @@ with the steps that ran, and each mapping percentage divides by the aligned read
 
 import importlib.util
 import os
+import sys
 import re
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODULE_PATH = os.path.join(REPO, "src", "scripts", "readsFiltering", "readsFilteringQt.py")
+MODULE_PATH = os.path.join(REPO, "src", "scripts", "utils", "readsfilteringpipeline.py")  # moved from the window (#133)
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 
 def _load():

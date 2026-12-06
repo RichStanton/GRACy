@@ -18,7 +18,7 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
-MODULE = os.path.join(REPO, "src", "scripts", "readsFiltering", "readsFilteringQt.py")
+MODULE = os.path.join(REPO, "src", "scripts", "utils", "readsfilteringpipeline.py")  # moved from the window (#133)
 
 import percent  # noqa: E402
 

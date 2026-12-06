@@ -180,5 +180,61 @@ class Fingerprint(unittest.TestCase):
         self.assertNotEqual(h.fingerprints(a), h.fingerprints(b))
 
 
+DRIVE_HEADLESS = r"""
+import json, sys
+sys.path.insert(0, %(utils)r)
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("smoke_genotyping", %(harness)r)
+h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
+import genotypingpipeline, genotypeplot
+seen = {}
+def fake(pairs, settings, log=print, on_sample=None):
+    seen["pairs"] = [[Path(a).name, Path(b).name] for a, b in pairs]
+    seen["settings"] = {k: getattr(settings, k) for k in settings.__dataclass_fields__}
+    for a, _ in pairs:   # what a completed sample leaves in the batch folder
+        Path(settings.batch_dir, Path(a).name.replace(".fastq", "_IDCard.txt")).write_text("x")
+    return []
+genotypingpipeline.genotype_batch = fake
+genotypeplot.plot_genotypes = lambda cards, png: seen.setdefault("plot", [[Path(c).name for c in cards], png])
+h.write_broken_sample = lambda folder: (Path(folder).mkdir(parents=True, exist_ok=True), [Path(folder) / "broken_1.fastq", Path(folder) / "broken_2.fastq"])[1]
+seen["out"] = str(h.run_once(Path(%(run_dir)r), failing=%(failing)r))
+seen["qt"] = sorted(m for m in sys.modules if m.startswith("PyQt"))
+print(json.dumps(seen))
+"""
+
+
+class DrivesThePipelineHeadless(unittest.TestCase):
+    """#134: the harness calls genotype_batch and plot_genotypes itself, with no window and no Qt."""
+
+    def drive(self, failing):
+        import json, subprocess, sys
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = DRIVE_HEADLESS % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                                 "run_dir": run_dir, "failing": failing}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return run_dir, json.loads(out.stdout.strip().splitlines()[-1])
+
+    def test_the_module_defaults_and_the_plot(self):
+        run_dir, seen = self.drive(failing=False)
+        self.assertEqual(seen["pairs"], [["merlin_1.fastq", "merlin_2.fastq"], ["merlinVar_1.fastq", "merlinVar_2.fastq"]])
+        self.assertEqual(seen["settings"], {
+            "batch_dir": run_dir + "/output",
+            "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
+            "min_reads": 10, "detection_threshold": 0.02, "installation_directory": str(REPO) + "/",
+            "scratch_dir": run_dir + "/work"})
+        self.assertEqual(seen["plot"], [["merlinVar_1_IDCard.txt", "merlin_1_IDCard.txt"],
+                                        run_dir + "/output/genotypes.png"])
+        self.assertEqual(seen["qt"], [])
+
+    def test_the_failing_sample_is_in_the_batch(self):
+        _, seen = self.drive(failing=True)
+        self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
+        self.assertEqual(len(seen["pairs"]), 3)
+
+
 if __name__ == "__main__":
     unittest.main()

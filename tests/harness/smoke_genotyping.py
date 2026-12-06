@@ -1,10 +1,11 @@
 """smoke_genotyping.py — end-to-end smoke test of the genotyping module (#66), before #47 migrates it.
 
-Drives the real genotypingQt.py headless (shared driver: module_smoke.py) on a two-sample batch:
+Calls the headless pipeline, genotypingpipeline.genotype_batch (#134, ADR-0007), with no window and no Qt
+(before #134 it drove genotypingQt.py offscreen), on a two-sample batch:
   merlin    testDataset/reads/merlin_{1,2}.fastq    - reads from the Merlin reference itself
   merlinVar testDataset/reads/merlinVar_{1,2}.fastq - Merlin + ~3,900 SNPs
 with the module's defaults (k-mer DB mainDB_seqs_filtered.txt, minimum genotype frequency 0.02,
-minimum reads 10, threads 8), then its Plot action on the two IDCards.
+minimum reads 10, threads 8), then genotypeplot.plot_genotypes, the window's Plot drawing, on the two IDCards.
 
 Outputs: <sample>_1_IDCard.txt (genotype calls for 13 hypervariable genes), <sample>_1_logFile.txt
 (run times "at HH:MM" normalised away) and genotypes.png. Since the command-runner migration (#47)
@@ -179,37 +180,33 @@ def run_once(run_dir, failing=False):
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    mod = ms.load_module("genotyping/genotypingQt.py")
-    app, ui, shown = ms.make_widget(mod)
-    ui.onlyfiles = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
-    names = list(SAMPLES)
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import genotypingpipeline
+    import genotypeplot
+    pairs = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
     if failing:
-        # The module sorts samples by full path: with all three in one folder, broken sorts first,
+        # The pipeline sorts samples by full path: with all three in one folder, broken sorts first,
         # so the run also shows that a failed sample doesn't leak into the next one.
         inputs = run_dir / "inputs"
         broken = write_broken_sample(inputs)
         for s in SAMPLES:
             for mate in (1, 2):
                 shutil.copyfile(str(READS / ("%s_%d.fastq" % (s, mate))), str(inputs / ("%s_%d.fastq" % (s, mate))))
-        ui.onlyfiles = [tuple(str(p) for p in broken)] + [
+        pairs = [tuple(str(p) for p in broken)] + [
             (str(inputs / (s + "_1.fastq")), str(inputs / (s + "_2.fastq"))) for s in SAMPLES]
-        assert sorted(ui.onlyfiles)[0][0] == str(broken[0])
-        names.insert(0, BROKEN)
-    ui.selectedFilesArea.setPlainText("\n".join(names))
-    ui.outputFolderEntry.setText(str(out))
+        assert sorted(pairs)[0][0] == str(broken[0])
+    # The window's defaults: k-mer DB mainDB_seqs_filtered.txt, minimum reads 10, frequency 0.02.
+    settings = genotypingpipeline.RunSettings(
+        batch_dir=str(out), db_file=str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
+        min_reads=10, detection_threshold=0.02, installation_directory=str(REPO) + "/", scratch_dir=str(work))
     started = time.time()
-    with ms.chdir(work):
-        ui.runGenotyping()
-        app.processEvents()
-        print("genotyping ran in %.0f s" % (time.time() - started), flush=True)
-        # Plot: the module asks for the IDCards (file dialog) and a plot name (input dialog).
-        cards = sorted(str(p) for p in out.glob("*_IDCard.txt"))
-        mod.QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (cards, ""))
-        mod.QInputDialog.getText = staticmethod(lambda *a, **k: (PLOT_NAME, True))
-        ui.plotGenotypes()
-        app.processEvents()
-    for text in shown:
-        print("module dialog: %s" % text)
+    results = genotypingpipeline.genotype_batch(pairs, settings)
+    print("genotyping ran in %.0f s" % (time.time() - started), flush=True)
+    for r in results:
+        print("sample %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
+    # Plot, as the window's Plot action does with the IDCards chosen and the name entered.
+    cards = sorted(str(p) for p in out.glob("*_IDCard.txt"))
+    genotypeplot.plot_genotypes(cards, str(out) + "/" + PLOT_NAME + ".png")
     left = sorted(p.name for p in work.iterdir())
     if left:
         print("left in the working folder: %s" % ", ".join(left))

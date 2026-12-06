@@ -15,11 +15,13 @@ Both blocks now share `collectKmers(sequence, kmerLength)`, so enumeration track
 """
 import importlib.util
 import os
+import sys
 import re
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODULE_PATH = os.path.join(REPO, "src/scripts/genotyping/genotypingQt.py")
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+MODULE_PATH = os.path.join(REPO, "src/scripts/utils/genotypingpipeline.py")  # moved from genotypingQt.py (#134)
 
 
 def _load_module():

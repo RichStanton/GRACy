@@ -1,4 +1,4 @@
-"""Guard: every name the assembly window and pipeline import is used (#127).
+"""Guards from #127: every name the assembly window and pipeline import is used; no idle waits.
 
 #14 moved the pipeline out of assemblyQt.py and left the window importing 15 names it no longer
 used. Stdlib-only (ast), so it runs in CI. Covers only these two files.
@@ -31,6 +31,15 @@ class NoUnusedImports(unittest.TestCase):
         for rel in FILES:
             with self.subTest(file=rel):
                 self.assertEqual(unused_imports(os.path.join(REPO, rel)), [])
+
+
+
+class NoIdleWaits(unittest.TestCase):
+    """#127: stage 1 slept a second before reading a closed file's first line, for nothing."""
+
+    def test_the_pipeline_does_not_sleep(self):
+        with open(os.path.join(REPO, FILES[1])) as fh:
+            self.assertNotIn("time.sleep(", fh.read())
 
 
 if __name__ == "__main__":

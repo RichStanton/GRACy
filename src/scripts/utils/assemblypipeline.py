@@ -15,7 +15,6 @@ import datetime
 import glob
 import os
 import shutil
-import time
 import traceback
 from dataclasses import dataclass
 
@@ -142,7 +141,6 @@ def _clean_reads(s):
 		testFormat = open(projectName+"_hq_1.fastq")
 		header = testFormat.readline().rstrip()
 		testFormat.close()
-		time.sleep(1)
 		if " 1" in header:
 			runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", projectName+"_hq_1.fastq", projectName+"_hq_2.fastq")
 
@@ -171,7 +169,6 @@ def _clean_reads(s):
 		testFormat = open(read1)
 		header = testFormat.readline().rstrip()
 		testFormat.close()
-		time.sleep(1)
 		if " 1" in header:
 			shutil.copy(read1, "qualityFiltered_1.fq")
 			shutil.copy(read2, "qualityFiltered_2.fq")

@@ -265,5 +265,83 @@ class DrivesThePipelineHeadless(unittest.TestCase):
         self.assertEqual(seen["qt"], [])
 
 
+class IntermediateFilesCheck(unittest.TestCase):
+    """#129: after a run with "Leave intermediate files: No", merlin's folder holds exactly the
+    keep-list and its log says what was removed; a failed sample is left as it was."""
+
+    KEPT = ["1_cleanReads/merlin_hq_1.fastq", "1_cleanReads/merlin_hq_2.fastq",
+            "1_cleanReads/qualityFiltered_1.fq", "1_cleanReads/qualityFiltered_2.fq",
+            "2_spadesAssembly/assemblyStatistics.txt", "2_spadesAssembly/scaffolds.fasta",
+            "3_scaffoldsOrientation/finalScaffold.fasta", "3_scaffoldsOrientation/insert_size_histogram.pdf",
+            "4_createConsensus/merlin_genome.fasta", "5_refineAssembly/finalScaffold.fasta",
+            "5_refineAssembly/notRefined.txt", "6_createConsensus/dedupped.bai", "6_createConsensus/dedupped.bam",
+            "6_createConsensus/merlin_genome.fasta", "6_createConsensus/output_filtered.vcf.gz",
+            "6_createConsensus/output_filtered.vcf.gz.tbi", "merlin.conf", "tools.log"]
+    LOG = "Date: x\nIntermediate files removed: 156 files, 546 MB (Leave intermediate files: No)\n"
+
+    def setUp(self):
+        import tempfile, shutil
+        self.h = _load_harness()
+        self.run_dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.run_dir))
+
+    def make(self, sample, names, log=LOG):
+        for name in names:
+            path = self.run_dir / sample / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("x")
+        (self.run_dir / sample / "logFile.log").write_text(log)
+
+    def test_exactly_the_keep_list_passes(self):
+        self.make("merlin", self.KEPT)
+        self.assertEqual(self.h.check_intermediates(self.run_dir), [])
+
+    def test_an_intermediate_file_left_behind_fails(self):
+        self.make("merlin", self.KEPT + ["6_createConsensus/pileup.txt", "3_scaffoldsOrientation/ragout-out/a.fa"])
+        problems = self.h.check_intermediates(self.run_dir)
+        self.assertTrue(any("6_createConsensus/pileup.txt" in p for p in problems), problems)
+        self.assertTrue(any("ragout-out/a.fa" in p for p in problems), problems)
+
+    def test_a_kept_file_removed_fails(self):
+        self.make("merlin", [n for n in self.KEPT if n != "6_createConsensus/dedupped.bam"])
+        self.assertTrue(any("6_createConsensus/dedupped.bam" in p for p in self.h.check_intermediates(self.run_dir)))
+
+    def test_no_log_line_fails(self):
+        self.make("merlin", self.KEPT, log="Date: x\n")
+        self.assertTrue(any("Intermediate files removed" in p for p in self.h.check_intermediates(self.run_dir)))
+
+    def test_a_failed_sample_is_not_cleaned(self):
+        self.make("merlin", self.KEPT)
+        self.make("badsample", ["FAILED", "badsample.conf", "tools.log"], log="Date: x\nERROR in stage input check\n")
+        self.assertEqual(self.h.check_intermediates(self.run_dir, failed="badsample"), [])
+        self.make("badsample", ["FAILED"], log="Intermediate files removed: 1 file, 0.0 MB (Leave intermediate files: No)\n")
+        self.assertTrue(any("badsample" in p for p in self.h.check_intermediates(self.run_dir, failed="badsample")))
+
+
+class OnlyTheCoverageGapRunKeepsIntermediateFiles(unittest.TestCase):
+    """Its checks read stage 5's joined pieces, which the keep-list removes (#129)."""
+
+    def keep_setting(self, **mode):
+        import json, subprocess, sys, tempfile, shutil
+        run_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, run_dir)
+        code = DRIVE_HEADLESS.replace("h.run_pipeline(Path(%(run_dir)r))",
+                                      "h.run_pipeline(Path(%(run_dir)r), **" + repr(mode) + ")")
+        code = code % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
+                       "run_dir": run_dir}
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout.strip().splitlines()[-1])["settings"][2]
+
+    def test_coverage_gap_keeps_them(self):
+        self.assertIs(self.keep_setting(coverage_gap=True), True)
+
+    def test_the_other_modes_remove_them(self):
+        for mode in ({}, {"variant_reads": True}, {"missing_end": True}, {"with_failing_sample": True}):
+            with self.subTest(mode=mode):
+                self.assertIs(self.keep_setting(**mode), False)
+
+
 if __name__ == "__main__":
     unittest.main()

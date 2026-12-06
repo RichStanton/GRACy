@@ -27,6 +27,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Run settings**: the choices that apply to a whole batch rather than to one sample (threads,
   memory, whether to keep intermediate files), made in the module's window or by whatever runs the
   batch. Never in a `.conf`: what's in a `.conf` describes one sample.
+- **Intermediate file**: a file a pipeline stage writes for its own work, in the sample's stage
+  folders, that the delivered genome, the reports a user reads and a re-run with stages switched off
+  don't need. With "Leave intermediate files: No" (the default), they're removed when a sample
+  completes; a failed sample keeps them for diagnosis. (Not "temporary file" or "scratch file".)
 - **Repeat region**: parts of the HCMV genome present in more than one copy (the terminal and
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
   variant comparisons exclude them.
@@ -95,6 +99,7 @@ GRACy/
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
+│       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
 │       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
 │       │   └── uiscale.py          # GUI scale factor for high-DPI displays (#108)
 │       ├── readsFiltering/
@@ -433,7 +438,12 @@ installation directory and the **batch folder**. `SampleResult.genome` is the ge
 (`None` with stage 6 off). The six stages were moved from the window as they were, one function each
 (tidy-ups: #127, #128, #129); they still move between the stage folders with relative `os.chdir`s, and
 both functions give the caller's working directory back. Its tests run in CI
-(`tests/test_assemblypipeline.py`).
+(`tests/test_assemblypipeline.py`). With `keep_intermediate` false (the window's "Leave intermediate
+files: No", the default), a sample that completes has its **intermediate files** removed by
+`intermediates.py` (#129): everything in the six stage folders except `KEEP`, its keep-list (each
+stage's hand-off, the statistics, histogram and open-gap list a user reads, and stage 6's BAM and
+VCF), with a line in `logFile.log` saying how much went. It's the only place the setting is read;
+stage 3's own pattern clean-up was removed. A failed sample keeps everything.
 
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 

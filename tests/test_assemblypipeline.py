@@ -176,5 +176,71 @@ class RunSettingsReachTheTools(BatchFolder):
         self.assertEqual(self.recorded()[self.recorded().index("-p") + 1], "7")
 
 
+ALL_STAGES_OFF = dict(Reads_quality_filter="no", Denovo_assembly="no", Scaffolding="no",
+                      First_Consensus_call="no", Refine_assembly="no", Second_consensus_call="no")
+# What each switched-off stage needs from an earlier run, plus an intermediate file in each folder.
+EARLIER_RUN = ["2_spadesAssembly/scaffolds.fasta", "2_spadesAssembly/spades.log",
+               "3_scaffoldsOrientation/finalScaffold.fasta", "3_scaffoldsOrientation/ragout-out/x.fasta",
+               "4_createConsensus/s_genome.fasta", "4_createConsensus/test_sorted.bam",
+               "5_refineAssembly/finalScaffold.fasta", "5_refineAssembly/test.sam",
+               "6_createConsensus/s_genome.fasta", "6_createConsensus/pileup.txt"]
+
+
+class IntermediateFiles(BatchFolder):
+    """#129: with "Leave intermediate files: No" a completed sample's intermediate files are removed.
+
+    Every stage is switched off with its output from an earlier run in place, so the sample completes
+    without running a tool (stage 1 only links the reads in)."""
+
+    def earlier_run(self, names=EARLIER_RUN):
+        for name in names:
+            path = os.path.join(self.batch_dir, "s", name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write("x" * 100)
+
+    def run_sample(self, keep_intermediate):
+        conf = self.conf("s", **ALL_STAGES_OFF)
+        return assemblypipeline.assemble_batch(assemblyconf.load_all([conf]),
+                                               self.settings(keep_intermediate=keep_intermediate),
+                                               log=self.lines.append)[0]
+
+    def exists(self, name):
+        return os.path.lexists(os.path.join(self.batch_dir, "s", name))
+
+    def log_text(self):
+        with open(os.path.join(self.batch_dir, "s", "logFile.log")) as fh:
+            return fh.read()
+
+    def test_no_removes_them_when_the_sample_completes(self):
+        self.earlier_run()
+        result = self.run_sample(keep_intermediate=False)
+        self.assertTrue(result.ok, (result.stage, result.reason))
+        for gone in ("2_spadesAssembly/spades.log", "3_scaffoldsOrientation/ragout-out", "4_createConsensus/test_sorted.bam",
+                     "5_refineAssembly/test.sam", "6_createConsensus/pileup.txt"):
+            self.assertFalse(self.exists(gone), gone)
+        for kept in ("1_cleanReads/qualityFiltered_1.fq", "2_spadesAssembly/scaffolds.fasta",
+                     "4_createConsensus/s_genome.fasta", "6_createConsensus/s_genome.fasta", "s.conf"):
+            self.assertTrue(self.exists(kept), kept)
+        self.assertIn("Intermediate files removed: 5 files, 0.0 MB (Leave intermediate files: No)\n",
+                      self.log_text())
+
+    def test_yes_keeps_them(self):
+        self.earlier_run()
+        self.assertTrue(self.run_sample(keep_intermediate=True).ok)
+        for name in EARLIER_RUN:
+            self.assertTrue(self.exists(name), name)
+        self.assertNotIn("Intermediate files removed", self.log_text())
+
+    def test_a_failed_sample_keeps_them_for_diagnosis(self):
+        self.earlier_run([n for n in EARLIER_RUN if n != "6_createConsensus/s_genome.fasta"])
+        result = self.run_sample(keep_intermediate=False)
+        self.assertEqual((result.ok, result.stage), (False, "6 (final consensus)"))
+        for name in EARLIER_RUN:
+            if name != "6_createConsensus/s_genome.fasta":
+                self.assertTrue(self.exists(name), name)
+        self.assertNotIn("Intermediate files removed", self.log_text())
+
+
 if __name__ == "__main__":
     unittest.main()

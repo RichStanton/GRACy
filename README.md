@@ -105,6 +105,29 @@ Second_consensus_call   yes
 - Every selected conf is checked before anything runs. If any has a problem (a missing or misspelt
   key, a bad value, a read file that doesn't exist), GRACy lists every problem and runs nothing.
 
+### Assembly output and intermediate files
+
+Each sample's genome is written to the batch folder (the folder of the first `.conf` selected) as
+`<Project_name>_genome.fasta`. Each sample also gets its own folder, `<Project_name>/`, holding
+`logFile.log`, `tools.log`, a copy of its conf and one folder per stage.
+
+The window's **Leave intermediate files** setting is `No` by default. With `No`, when a sample
+completes, GRACy removes its **intermediate files**: the files the stages write for their own work. It
+keeps:
+
+- the sample's logs and conf;
+- each stage's result, which a later run with that stage switched off reads (e.g. the clean reads in
+  `1_cleanReads/`, `2_spadesAssembly/scaffolds.fasta`, each stage's genome or scaffold);
+- `2_spadesAssembly/assemblyStatistics.txt`, `3_scaffoldsOrientation/insert_size_histogram.pdf` and
+  `5_refineAssembly/notRefined.txt` (the gaps left open);
+- in `6_createConsensus/`: `dedupped.bam` (+ `dedupped.bai`) and `output_filtered.vcf.gz`
+  (+ `.tbi`). These are the reads and the variants against `6_createConsensus/<Project_name>_genome.fasta`,
+  the genome *before* the last consensus was applied, not against the delivered genome.
+
+`logFile.log` ends with a line saying how many files were removed and how much space they took. A
+sample that fails keeps everything, for diagnosis. Choose `Yes` to keep every file. On the bundled
+test data, `No` leaves about 140 MB in a sample folder; `Yes` leaves about 1 GB.
+
 A script to auto-generate config files for batch runs is available at: https://github.com/Kosennai/GRACy-Auto-Config-Maker
 
 ---

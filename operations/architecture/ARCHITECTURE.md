@@ -342,8 +342,15 @@ checks. Genomes run in selection order, in the scratch folder. The smoke harness
 
 ### Module 6 — Database Submission (`dbsubmission/`)
 
-**Entry:** `dbsubmissionQt.py` (helpers: `utils/enasubmit.py`; `utils/` also holds the `submission.xml`
-template and `webin-cli-4.2.0.jar`). *(Corrected 2026-12-05: this section described a `dbsubmission.py`
+**Entry:** `dbsubmissionQt.py` (the window) → `utils/dbsubmissionpipeline.py`'s `submit_batch()`, which
+runs without a window (#137, ADR-0007's shape). The window pairs the selected gzipped FASTQs and builds
+the run settings (the three Yes/No choices, the three tables, the Webin username and password, which is
+a `repr=False` field and never logged, the batch folder and the reads' folder); `check_inputs()` holds
+today's six checks. A failure before any sample (the template, or the new project) raises
+`SubmissionStopped`, which the window shows as its "ENA submission stopped" dialog. The accession
+dictionaries are fresh each run. The smoke harness calls `submit_batch()` directly. (Helpers:
+`dbsubmission/utils/enasubmit.py`; that folder also holds the `submission.xml` template and
+`webin-cli-4.2.0.jar`.) *(Corrected 2026-12-05: this section described a `dbsubmission.py`
 that packages genomes; no such file exists.)*
 
 **What it does:** submits **raw reads** to ENA. Optionally registers a new project (`project.xml`, by
@@ -557,7 +564,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 |-------|---------|---------|---------|
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
-| Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135) and annotation (#136); ENA submission (#137) is still open (follow ADR-0007's shape) |
+| Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135), annotation (#136) and ENA submission (#137): every module's pipeline now runs without its window |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |

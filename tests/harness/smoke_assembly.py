@@ -490,6 +490,31 @@ def check_summary(run_dir, expected):
     return []
 
 
+# --- Stage time lines (#128) --------------------------------------------------------------------
+STAGE_NAMES = ("Quality filtering", "De novo assembly", "Scaffolding", "First consensus calling",
+               "Assembly sequence refining", "Second consensus calling")   # all six run in every smoke run
+_TIME_LINE = re.compile(r"(%s) (started|ended) at \d\d:\d\d" % "|".join(STAGE_NAMES))
+
+
+def check_stage_times(log_text):
+    """Every `<stage> started at HH:MM` / `ended at HH:MM` line in logFile.log ends straight after its
+    time (before #128 some ran into the next line), and each stage has both. Returns problems."""
+    problems, seen = [], set()
+    for line in log_text.splitlines():
+        if not re.search(r"\b(started|ended|finishes) at \d\d:\d\d", line):
+            continue
+        match = _TIME_LINE.fullmatch(line)
+        if match:
+            seen.add(match.groups())
+        else:
+            problems.append("logFile.log line isn't a stage time line on its own: %r" % line)
+    for stage in STAGE_NAMES:
+        for word in ("started", "ended"):
+            if (stage, word) not in seen:
+                problems.append("logFile.log has no '%s %s at HH:MM' line" % (stage, word))
+    return problems
+
+
 # --- Intermediate files (#129): what "Leave intermediate files: No" leaves --------------------
 import intermediates  # noqa: E402
 REMOVED_LINE = "Intermediate files removed: "
@@ -778,6 +803,14 @@ def main(argv=None):
         removed = next(l for l in (run_dir / PROJECT_NAME / "logFile.log").read_text().splitlines()
                        if REMOVED_LINE in l)
         print("intermediate files: ok (exactly the keep-list left; %s)" % removed.split(REMOVED_LINE, 1)[1])
+
+    problems = check_stage_times((run_dir / PROJECT_NAME / "logFile.log").read_text())
+    if problems:
+        print("\nSTAGE TIME LINES check FAILED:", file=sys.stderr)
+        for p in problems:
+            print("  - %s" % p, file=sys.stderr)
+        return 1
+    print("stage times: ok (each of the six stages has its started at / ended at lines)")
 
     expected = (SUMMARY_GAP if args.coverage_gap else SUMMARY_MISSING_END if args.missing_end else None)
     problems = check_summary(run_dir, expected)

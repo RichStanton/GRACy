@@ -192,13 +192,3 @@ def load_all(paths):
     if problems:
         raise ConfigError(problems)
     return configs
-
-
-def filter_lines(config):
-    """The six quality-filter settings as `key<TAB>value` lines, in the order runQualityFiltering.py
-    reads them (it reads qualityFiltering.conf by position). A skipped trim (None) is written `no`."""
-    lines = []
-    for key in FILTER_KEYS:
-        value = getattr(config, KEYS[key][0])
-        lines.append("%s\t%s\n" % (key, "no" if value is None else value))
-    return lines

@@ -138,7 +138,7 @@ class ValueRules(ConfTestCase):
         self.assertIsNone(config.min_len)
 
     def test_min_qual_mean_must_be_a_number(self):
-        # runQualityFiltering.py passes it to prinseq unconditionally: `no` isn't an option.
+        # quality_filter (#106) passes it to prinseq unconditionally: `no` isn't an option.
         problems = self.problems(self.template().replace("minQualMean\t28", "minQualMean\tno"))
         self.assertEqual(problems, ["sample.conf line 8: minQualMean must be a whole number >= 0, not 'no'"])
 
@@ -280,31 +280,6 @@ class Batch(ConfTestCase):
         problems = self.problems(open(os.path.join(REPO, "data", "assembly.conf")).read(), "assembly.conf")
         self.assertEqual(len(problems), 4)
         self.assertTrue(all("names a file that does not exist: /home/user/salvo/" in p for p in problems), problems)
-
-
-class FilterSettingsForPrinseq(ConfTestCase):
-    """qualityFiltering.conf gets the six settings from the checked config, in the order
-    runQualityFiltering.py reads them, not copied from the user's lines (#15, option a)."""
-
-    def test_written_in_the_order_runqualityfiltering_reads_them(self):
-        config = assemblyconf.load(self.write(self.template()))
-        self.assertEqual(assemblyconf.filter_lines(config), [
-            "minQualMean\t28\n", "trimLeft\t7\n", "trimQualRight\t28\n",
-            "trimQualWindow\t30\n", "trimQualStep\t5\n", "minLen\t50\n"])
-
-    def test_reordered_or_spaced_conf_gives_the_same_lines(self):
-        # #15 red case B: swapping minQualMean and minLen filtered out every read.
-        text = self.template().replace("\t", " ")
-        lines = text.splitlines(True)
-        i, j = lines.index("minQualMean 28\n"), lines.index("minLen 50\n")
-        lines[i], lines[j] = lines[j], lines[i]
-        config = assemblyconf.load(self.write("".join(lines)))
-        self.assertEqual(assemblyconf.filter_lines(config)[0], "minQualMean\t28\n")
-        self.assertEqual(assemblyconf.filter_lines(config)[5], "minLen\t50\n")
-
-    def test_a_skipped_trim_is_written_as_no(self):
-        config = assemblyconf.load(self.write(self.template().replace("trimLeft\t7", "trimLeft\tNO")))
-        self.assertEqual(assemblyconf.filter_lines(config)[1], "trimLeft\tno\n")
 
 
 if __name__ == "__main__":

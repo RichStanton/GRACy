@@ -37,7 +37,8 @@ class InputCheckWiring(unittest.TestCase):
                                before='shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")')
 
     def test_genotyping(self):
-        self.assertChecksFirst(source(os.path.join("genotyping", "genotypingQt.py")),
+        # The steps moved from the window to the pipeline module in #134.
+        self.assertChecksFirst(source(os.path.join("utils", "genotypingpipeline.py")),
                                "check_pair(read1, read2)",
                                after="ctx.logFile = logFile",
                                before='runner.run("fastuniq"')

@@ -110,7 +110,7 @@ class ProgressAndFailure(AlignmentTestCase):
 SITES = {
     "utils/assemblypipeline.py": (0, 1),           # bwaPE() keeps its own chain (out of scope); #14
     "snpCalling/snpCallingQt.py": (0, 0),
-    "genotyping/genotypingQt.py": (0, 0),
+    "utils/genotypingpipeline.py": (0, 0),   # moved from the window (#134)
     "assembly/utils/gapPrediction.py": (0, 0),
     "utils/readsfilteringpipeline.py": (1, 0),  # host removal stays (--local, unmapped reads only); #133
 }

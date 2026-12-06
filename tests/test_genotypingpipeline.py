@@ -1,0 +1,167 @@
+"""The headless genotyping pipeline (src/scripts/utils/genotypingpipeline.py), #134 / ADR-0007.
+
+These run without Qt, numpy, matplotlib or the toolchain, so they run in CI: a sample whose reads fail
+the input check (#86) fails before any tool runs, which is enough to drive the batch end to end.
+"""
+
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UTILS = os.path.join(REPO, "src", "scripts", "utils")
+sys.path.insert(0, UTILS)
+
+import batch  # noqa: E402
+import genotypingpipeline as gp  # noqa: E402
+
+GOOD_1 = "@r1/1\nACGT\n+\nIIII\n"
+GOOD_2 = "@r1/2\nACGT\n+\nIIII\n"
+CUT_1 = "@r1/1\nACGT\n"   # cut off after the sequence line: fails the input check
+DB = os.path.join(REPO, "src", "scripts", "genotyping", "kmerDB", "mainDB_seqs_filtered.txt")
+
+
+class Batch(unittest.TestCase):
+    """A batch folder, a scratch folder and a caller's folder, each empty to start with."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.reads = os.path.join(self.dir, "reads")
+        self.batch_dir = os.path.join(self.dir, "out")
+        self.scratch = os.path.join(self.dir, "scratch")
+        self.caller = os.path.join(self.dir, "caller")
+        for d in (self.reads, self.scratch, self.caller):
+            os.mkdir(d)
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.caller)
+        self.addCleanup(os.environ.__setitem__, "PATH", os.environ.get("PATH", ""))
+        self.lines = []
+
+    def pair(self, name, read1=CUT_1, read2=GOOD_2):
+        paths = []
+        for n, text in ((1, read1), (2, read2)):
+            paths.append(os.path.join(self.reads, "%s_%d.fastq" % (name, n)))
+            with open(paths[-1], "w") as fh:
+                fh.write(text)
+        return tuple(paths)
+
+    def settings(self, **overrides):
+        values = dict(batch_dir=self.batch_dir, db_file=DB, min_reads=10, detection_threshold=0.02,
+                      installation_directory=REPO + "/", scratch_dir=self.scratch)
+        values.update(overrides)
+        return gp.RunSettings(**values)
+
+    def run_batch(self, pairs, on_sample=None, **overrides):
+        return gp.genotype_batch(list(pairs), self.settings(**overrides), log=self.lines.append,
+                                 on_sample=on_sample)
+
+    def out(self, name):
+        return os.path.join(self.batch_dir, name)
+
+
+class NoWindowNeeded(unittest.TestCase):
+
+    def test_importing_the_pipeline_loads_no_qt_numpy_or_matplotlib(self):
+        code = ("import sys; sys.path.insert(0, %r); import genotypingpipeline; "
+                "print(sorted(m for m in sys.modules if m.split('.')[0] in ('PyQt5', 'numpy', 'matplotlib')))"
+                % UTILS)
+        out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "[]")
+
+
+class ABatch(Batch):
+
+    def test_samples_that_fail_the_input_check_and_the_batch_carries_on(self):
+        results = self.run_batch([self.pair("broken"), self.pair("other")])
+        self.assertEqual([(r.name, r.ok, r.stage) for r in results],
+                         [("broken", False, "input check"), ("other", False, "input check")])
+        self.assertTrue(os.path.isfile(self.out("broken_1_FAILED")))
+        self.assertTrue(os.path.isfile(self.out("other_1_FAILED")))
+        with open(self.out(batch.SUMMARY_NAME)) as fh:
+            self.assertIn("0 of 2 samples completed", fh.read())
+        self.assertTrue(any("Sample broken FAILED in stage input check" in l for l in self.lines))
+        self.assertEqual(self.lines[-1], "\n\nGenotyping complete!")
+
+    def test_the_pairs_run_in_sorted_order(self):
+        pairs = [self.pair("zeta"), self.pair("alpha"), self.pair("mid")]
+        results = self.run_batch(pairs)
+        self.assertEqual([r.name for r in results], ["alpha", "mid", "zeta"])
+
+    def test_each_sample_is_announced_first(self):
+        seen = []
+
+        def on_sample(pair):   # before anything else in the sample: no marker or log yet
+            seen.append((pair, os.path.exists(self.out(os.path.basename(pair[0])[:-6] + "_logFile.txt"))))
+        a, b = self.pair("a"), self.pair("b")
+        self.run_batch([b, a], on_sample=on_sample)
+        self.assertEqual(seen, [(a, False), (b, False)])
+
+    def test_it_works_in_the_scratch_folder_and_gives_the_callers_folder_back(self):
+        self.run_batch([self.pair("a")])
+        self.assertEqual(os.getcwd(), self.caller)
+        self.assertEqual(os.listdir(self.caller), [])
+        # A failed sample's IDCard was opened in the scratch folder, where the pipeline works.
+        self.assertIn("a_1_IDCard.txt", os.listdir(self.scratch))
+
+    def test_the_callers_folder_is_given_back_when_the_batch_raises(self):
+        def boom(pair):
+            raise RuntimeError("boom")
+        with self.assertRaises(RuntimeError):
+            self.run_batch([self.pair("a")], on_sample=boom)
+        self.assertEqual(os.getcwd(), self.caller)
+
+
+class TheInputsAreCheckedFirst(Batch):
+    """Today's three checks before a run (#134 decision 3), with today's dialog and detail text."""
+
+    def problems(self, pairs=None, **overrides):
+        pairs = [self.pair("a")] if pairs is None else pairs
+        return [(p.text, p.detail) for p in gp.check_inputs(pairs, self.settings(**overrides))]
+
+    def test_good_inputs(self):
+        self.assertEqual(self.problems(), [])
+
+    def test_no_files(self):
+        self.assertEqual(self.problems(pairs=[]), [(
+            "No fastq files has been selected.", "You should select at least one paired end reads dataset.\n ")])
+
+    def test_no_output_folder(self):
+        self.assertEqual(self.problems(batch_dir=""), [(
+            "An output folder should be selected.",
+            "You should open the folder where all the produced output files will be saved")])
+
+    def test_no_database_name(self):
+        db_folder = os.path.join(REPO, "src", "scripts", "genotyping", "kmerDB") + "/"
+        self.assertEqual(self.problems(db_file=db_folder), [(
+            "A kmer database should be selected.",
+            "You should open the file containing the Kmer database (usually mainDB_seqs_filtered.txt within the "
+            "GRACy the distribution")])
+
+    def test_genotype_batch_raises_before_anything_runs_or_is_written(self):
+        with self.assertRaises(ValueError) as caught:
+            self.run_batch([], batch_dir="")
+        self.assertIn("No fastq files", str(caught.exception))
+        self.assertIn("output folder", str(caught.exception))
+        self.assertEqual(os.listdir(self.scratch), [])
+        self.assertEqual(self.lines, [])
+
+
+class MovedHelpers(unittest.TestCase):
+
+    def test_the_hypervariable_loci_in_order(self):
+        self.assertEqual(gp.orderedHyperLoci, ["rl5a", "rl6", "rl12", "rl13", "ul1", "ul9", "ul11", "ul20", "ul73",
+                                               "ul74", "ul120", "ul139", "ul146"])
+
+    def test_collect_kmers(self):
+        self.assertEqual(gp.collectKmers("ABCDE", 3), ["ABC", "BCD", "CDE"])
+
+
+if __name__ == "__main__":
+    unittest.main()

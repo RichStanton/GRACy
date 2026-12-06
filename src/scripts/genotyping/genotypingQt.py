@@ -12,29 +12,7 @@ from PyQt5.QtWidgets import QInputDialog
 from PyQt5.QtWidgets import QMessageBox
 
 import sys
-from matplotlib.patches import Patch
-from matplotlib import colors as colorcode
-from io import StringIO
-from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import letter
-import datetime
-import random as rd
-from Bio import SeqIO
 import os
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-
-
-def collectKmers(sequence, kmerLength):
-	"""Return the successive kmerLength-mers of sequence, left to right.
-
-	Both read-loading loops share this so k-mer enumeration always tracks the
-	kmerLength derived from the database. BUG-3 (issue #4): the dedupFile2 loop
-	previously hardcoded a fixed length of 17, so counts drifted silently
-	whenever kmerLength was not 17.
-	"""
-	return [sequence[a:a + kmerLength] for a in range(0, len(sequence) - kmerLength + 1)]
 
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
@@ -44,20 +22,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # The window scales as a whole on high-DPI displays (#108).
 import uiscale
-# Tools run through the command runner (#47, ADR-0004): a failure raises and fails that sample.
-from toolrunner import ToolRunner, SampleLog, remove_files
-# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
-from fastqcheck import check_pair
-from alignment import align_pe
-from shellfree import average_depth   # was `samtools depth | awk` (shared with reads filtering, #46)
 import batch
-import shutil
-import traceback
+# The pipeline and the genotype plot, run without a window (#134, ADR-0007).
+import genotypingpipeline
+import genotypeplot
+from readpairs import get_prefix
 
 
 
 class Ui_Form(object):
 	def setupUi(self, Form,installationDirectory):
+		self.installationDirectory = installationDirectory
 		ensure_tool_path(installationDirectory)
 		Form.setObjectName("Form")
 		Form.resize(1072, 668)
@@ -191,18 +166,6 @@ class Ui_Form(object):
 				else:
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq","").split("/"))[-1])
 
-	def getPrefix(self,a):
-		if "_1.fastq" in a:
-			return ((a.replace("_1.fastq","").split("/")[-1]))
-		if "R1_001.fastq" in a:
-			return ((a.replace("_R1_001.fastq","").split("/"))[-1])
-		if "_1.fq" in a:
-			return ((a.replace("_1.fq","").split("/"))[-1])
-		if "R1_001.fq" in a:
-			return ((a.replace("_R1_001.fq","").split("/"))[-1])
-
-			
-	
 	def selectInputFile(self):
 		filename, __ = QFileDialog.getOpenFileNames(None,"Select input file","./")
 		self.inputFileEntry.setText(filename)
@@ -213,474 +176,62 @@ class Ui_Form(object):
 		self.outputFolderEntry.setText(folderName)
 
 	def runGenotyping(self):
-		self.onlyfiles = sorted(self.onlyfiles)
-		#Initialize variables
-		orderedHyperLoci = ["rl5a","rl6","rl12","rl13","ul1","ul9","ul11","ul20","ul73","ul74","ul120","ul139","ul146"]
-
-		#numReads = int(self.numReadsEntry.get())
-		dbfile = installationDirectory+"src/scripts/genotyping/kmerDB/"+self.dbEntry.text()
-		NumThreads = int(self.numThreadsEntry.text())
-		
-
-		if str(self.selectedFilesArea.toPlainText()) == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("No fastq files has been selected.")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should select at least one paired end reads dataset.\n ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		outputFolder = self.outputFolderEntry.text()
-		if outputFolder == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("An output folder should be selected.")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the folder where all the produced output files will be saved")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		
-		dbFileName = self.dbEntry.text()
-		if dbFileName == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A kmer database should be selected.")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the file containing the Kmer database (usually mainDB_seqs_filtered.txt within the GRACy the distribution")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-
-		outputFolder = os.path.abspath(outputFolder)
-		os.makedirs(outputFolder, exist_ok=True)
-		workingDirectory = os.getcwd()
-		datasets = self.onlyfiles
-
-
-		numDatasets = len(datasets)
-
-		def genotypeSample(dataset, ctx):
-
-			read1 = dataset[0]
-			read2 = dataset[1]
-
-			self.refreshTextArea(self.getPrefix((dataset[0].split("/"))[-1]))
-
-			#Extract path and files info
-			inputPath =  '/'.join(read1.split('/')[0:-1])
-			fileRoot1 = ((read1.split("/"))[-1])
-			if fileRoot1[-2:] == "fq":
-				fileRoot1 = fileRoot1[:-3]
-			else:
-				fileRoot1 = fileRoot1[:-6]
-
-			fileRoot2 = ((read2.split("/"))[-1])
-			if fileRoot2[-2:] == "fq":
-				fileRoot2 = fileRoot2[:-3]
-			else:
-				fileRoot2 = fileRoot2[:-6]
-
-			sampleRoot = fileRoot1[:-2]
-			ctx.name = sampleRoot
-			# All samples share the output folder, so the FAILED marker is named per sample. The
-			# logs are written there directly (they survive a failure); the IDCard is moved there
-			# only when the sample succeeds.
-			ctx.sample_dir = outputFolder
-			ctx.marker_name = fileRoot1+"_FAILED"
-			remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
-			outfile = open(fileRoot1+"_IDCard.txt","w")
-			ctx.files.append(outfile)
-			logFile = open(os.path.join(outputFolder, fileRoot1+"_logFile.txt"),"w")
-			ctx.files.append(logFile)
-			ctx.logFile = logFile
-			toolsLog = os.path.join(outputFolder, fileRoot1+"_tools.log")
-			open(toolsLog, "w").close()
-			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
-			ctx.stage = "input check"
-			check_pair(read1, read2)
-			now = datetime.datetime.now()
-			logFile.write("Genotyping sample "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
-
-			fileList = "list"+str(rd.randint(0,1000000))+".txt"
-			listFile = open(fileList,"w")
-			listFile.write(read1+"\n"+read2+"\n")
-			listFile.close()
-
-			#Perform deduplication
-			now = datetime.datetime.now()
-			logFile.write("Deduplication for dataset "+fileRoot1+"  started at "+now.strftime("%H:%M")+"\n")
-
-			
-			
-			self.logArea.append("Genotyping dataset "+fileRoot1+"/"+fileRoot2+"\n")
-			self.logArea.repaint()
-			
-			
-			
-			
-
-
-			
-			self.logArea.append("Performing deduplication....")
-			self.logArea.repaint()
-			
-			
-			
-
-			#print "Performing deduplication...."
-			dedupFile1 = fileRoot1+"_noDup_1.fq"
-			dedupFile2 = fileRoot2+"_noDup_2.fq"
-			ctx.stage = "deduplication"
-			runner.run("fastuniq", "-i", fileList, "-t", "q", "-o", dedupFile1, "-p", dedupFile2)
-			remove_files(fileList)
-
-			
-			
-			self.logArea.repaint()
-			
-			
-			
-
-			now = datetime.datetime.now()
-			logFile.write("Deduplication for dataset "+sampleRoot+"  ended at "+now.strftime("%H:%M")+"\n\n")
-			
-			
-			
-
-			#******************* Calculate average coverage for deduplicated reads   **************
-			now = datetime.datetime.now()
-			logFile.write("Reference coverage calculation for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
-
-			
-			self.logArea.append("Performing reference alignment....")
-			self.logArea.repaint()
-			
-			
-			
-			ctx.stage = "reference coverage"
-			def alignmentProgress(step):
-				if step in ("view", "sort"):
-					self.logArea.repaint()
-					self.logArea.append("Converting sam to bam...." if step == "view" else "Sorting bam....")
-					self.logArea.repaint()
-			# The shared chain (#13): no -p, as before (bowtie2's default, one thread).
-			align_pe(runner, installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", dedupFile1, dedupFile2, "alignmenthsbfy43223", progress=alignmentProgress)
-			
-			
-			
-			
-			
-			
-			
-			
-			
-
-			
-			self.logArea.append("Calculating average coverage....")
-			self.logArea.repaint()
-			
-			
-			
-			# Was `samtools depth | awk` into avCoverage.txt; the average is now taken in Python.
-			runner.run("samtools", "depth", "alignmenthsbfy43223_sorted.bam", stdout="alignmenthsbfy43223.depth")
-			
-			
-			
-			
-			
-			
-			
-			
-
-			avCov = average_depth("alignmenthsbfy43223.depth")
-			detectionTreshold = float(avCov*float(self.detectionThresholdEntry.text()))
-			
-			self.logArea.append("Average coverage for deduplicated reads: "+str(avCov)+"\n")
-			self.logArea.repaint()
-			
-			
-			
-			remove_files("alignmenthsbfy43223.*", fileList)
-			now = datetime.datetime.now()
-			logFile.write("Reference coverage calculation for dataset "+sampleRoot+"  ended at "+now.strftime("%H:%M")+"\n\n")
-
-			#Collect kmers from database
-			geneKmers = {}
-			kmerdbfile = open(dbfile)
-			kmerdbfile.readline()
-			while True:
-				line = kmerdbfile.readline().rstrip()
-				if not line:
-					break
-				fields = line.split("\t")
-				if not (fields[0],fields[1]) in geneKmers:
-					geneKmers[(fields[0],fields[1])] = []
-					kmerseqs = fields[2].split(",")
-					for item in kmerseqs:
-						if not len(item) == 0:
-							kmerLength = len(item)
-							geneKmers[(fields[0],fields[1])].append(item)
-
-
-			#Get sequences in memory
-			reads = []
-			numSeq = 0
-			overallGeneInfo = {}
-			
-			self.logArea.append("Caclculate kmer frequencies for file "+dedupFile1+"....")
-			self.logArea.repaint()
-			
-			
-			
-			ctx.stage = "k-mer counting"
-			runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
-
-			
-			
-			
-			
-			
-			
-			
-			
-
-			numSeq = 0
-			
-			self.logArea.append("Caclculate kmer frequencies for file "+dedupFile2+"....")
-			self.logArea.repaint()
-			
-			
-			
-
-			runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
-
-			
-			
-			
-			
-			
-
-
-			
-			self.logArea.append("Merging kmer files....")
-			self.logArea.repaint()
-			
-			
-			
-
-			runner.run("jellyfish", "merge", dedupFile1+"_kmerCount.jf", dedupFile2+"_kmerCount.jf")
-			
-			
-			
-			
-			
-
-			
-			
-			
-
-			readsKmer = {}
-
-			
-			self.logArea.append("Loading kmers for sequences in "+dedupFile1+" into memory....")
-			self.logArea.repaint()
-			
-			
-			
-			for seq_record in SeqIO.parse(dedupFile1,"fastq"):
-				sequence = str(seq_record.seq)
-				revSequence = str(seq_record.seq.reverse_complement())
-				reads.append(str(seq_record.seq))
-				reads.append(str(seq_record.seq.reverse_complement()))
-				for kmer in collectKmers(sequence,kmerLength):
-					if not kmer in readsKmer:
-						readsKmer[kmer] = []
-					readsKmer[kmer].append(str(seq_record.id))
-
-				for kmer in collectKmers(revSequence,kmerLength):
-					if not kmer in readsKmer:
-						readsKmer[kmer] = []
-					readsKmer[kmer].append(str(seq_record.id))
-
-				numSeq +=1
-				#if numSeq == int(numReads/2):
-				#    break
-
-			
-			
-			
-			
-			
-
-
-			
-			self.logArea.append("Loading kmers for sequences in "+dedupFile2+" into memory....")
-			self.logArea.repaint()
-			
-			
-			
-
-			for seq_record in SeqIO.parse(dedupFile2,"fastq"):
-				sequence = str(seq_record.seq)
-				revSequence = str(seq_record.seq.reverse_complement())
-				reads.append(str(seq_record.seq))
-				reads.append(str(seq_record.seq.reverse_complement()))
-				for kmer in collectKmers(sequence,kmerLength):
-					if not kmer in readsKmer:
-						readsKmer[kmer] = []
-					readsKmer[kmer].append(str(seq_record.id))
-
-				for kmer in collectKmers(revSequence,kmerLength):
-					if not kmer in readsKmer:
-						readsKmer[kmer] = []
-					readsKmer[kmer].append(str(seq_record.id))
-
-				numSeq +=1
-				#if numSeq == int(numReads/2):
-				#    break
-
-			
-			
-			
-			
-			
-
-
-			ctx.stage = "genotyping"
-			now = datetime.datetime.now()
-			logFile.write("Genotyping for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
-
-			#Start searching for signatures
-			for gene in orderedHyperLoci:
-				
-				self.logArea.append("Genotyping gene "+gene+" for sample "+sampleRoot+"....")
-				self.logArea.repaint()
-				
-				
-				
-
-				matchedReads = {}
-				#Collect specific kmers for the genotypes of this gene
-				specificKmerGroup = {}
-				for item in geneKmers:
-					if item[0] == gene:
-						if not item[1] in specificKmerGroup:
-							specificKmerGroup[item[1]] = []
-						for seqs in geneKmers[item]:
-							specificKmerGroup[item[1]].append(seqs)
-
-
-
-
-				countSeq = {}
-				totCount = 0
-				numMatchedKmers = {}
-				for gr in specificKmerGroup:
-
-
-					if not gr in countSeq:
-						countSeq[gr] = 0
-
-					if not gr in matchedReads:
-						matchedReads[gr] = set()
-
-					if not gr in numMatchedKmers:
-						numMatchedKmers[gr] = 0
-
-					runner.run("jellyfish", "query", "mer_counts_merged.jf", *specificKmerGroup[gr], stdout="counts.txt")
-
-					countFile = open("counts.txt")
-
-
-					while True:
-						countLine = countFile.readline().rstrip()
-						if not countLine:
-							break
-						countFields = countLine.split(" ")
-						if int(countFields[1])>int(self.minimumReadsEntry.text()):
-							numMatchedKmers[gr] +=1
-							for item in readsKmer[countFields[0]]:
-								matchedReads[gr].add(item)
-					countFile.close()
-					logFile.write(gene+"\t"+"For genotype "+gr+" there are "+str(len(matchedReads[gr]))+" reads matching\n")
-					if len(matchedReads[gr])>=detectionTreshold:
-						countSeq[gr] = len(matchedReads[gr])
-						totCount = totCount + len(matchedReads[gr])
-
-				
-				
-				
-				
-				
-
-				outfile.write(gene)
-
-
-				for gr in countSeq:
-					if countSeq[gr]>0:
-						percentage = float(countSeq[gr])/float(totCount)
-						outfile.write("\t"+gr+"\t"+str(percentage)+"\t"+str(totCount)+"\t"+str(numMatchedKmers[gr]))
-						
-						self.logArea.append("Found signature for genotype "+gr+" with a percentage of "+(str(percentage*100))[:5]+"%\n")
-						self.logArea.repaint()
-						
-						
-						
-
-				outfile.write("\n")
-				
-				
-				
-
-
-
-			now = datetime.datetime.now()
-			logFile.write("Genotyping sample "+fileRoot1+"  ended at "+now.strftime("%H:%M")+"\n")
-			logFile.close()
-			outfile.close()
-			remove_files(dedupFile1, dedupFile2, "*.jf")
-			remove_files("alignmenthsbfy43223_sorted.bam", "null", "counts.txt")
-			shutil.move(fileRoot1+"_IDCard.txt", os.path.join(outputFolder, fileRoot1+"_IDCard.txt"))
-
-		results = []
-		for dataset in datasets:
-			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
-			os.chdir(workingDirectory)
-			ctx = batch.SampleContext(os.path.basename(dataset[0]))
+		# The pipeline runs headless (#134, ADR-0007); this window passes it the read pairs it paired
+		# and the run settings from its fields, and shows what it reports. The numbers are checked
+		# before anything runs (#134): a typo used to crash the window or fail every sample mid-run.
+		numbers = {}
+		for name, entry, kind, label in (
+				("threads", self.numThreadsEntry, int, "Number of threads"),   # not used yet (#149)
+				("min_reads", self.minimumReadsEntry, int, "Minimum number of reads"),
+				("detection_threshold", self.detectionThresholdEntry, float, "Minimum genotype frequency")):
 			try:
-				genotypeSample(dataset, ctx)
-				results.append(batch.SampleResult(ctx.name, ok=True))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-				self.logArea.repaint()
-			finally:
-				ctx.close()
-		os.chdir(workingDirectory)
+				numbers[name] = kind(entry.text())
+			except ValueError:
+				msg = QMessageBox()
+				msg.setIcon(QMessageBox.Warning)
+				msg.setText(label+" must be "+("a whole number" if kind is int else "a number"))
+				msg.setWindowTitle("Warning")
+				msg.setDetailedText("%r isn't one. Nothing was run." % entry.text())
+				msg.setStandardButtons(QMessageBox.Ok)
+				msg.exec_()
+				return
 
-		self.logArea.append("\n\nGenotyping complete!")
-		self.logArea.repaint()
-		summary = batch.format_summary(results)
-		batch.write_summary(outputFolder, results)
-		print(summary)
+		settings = genotypingpipeline.RunSettings(
+			batch_dir=self.outputFolderEntry.text(),
+			db_file=self.installationDirectory+"src/scripts/genotyping/kmerDB/"+self.dbEntry.text(),
+			min_reads=numbers["min_reads"],
+			detection_threshold=numbers["detection_threshold"],
+			installation_directory=self.installationDirectory,
+			scratch_dir=os.getcwd())   # the folder GRACy was started from, as before (#152)
+
+		problems = genotypingpipeline.check_inputs(self.onlyfiles, settings)
+		if problems:
+			msg = QMessageBox()
+			msg.setIcon(QMessageBox.Warning)
+			msg.setText(problems[0].text)
+			msg.setWindowTitle("Warning")
+			msg.setDetailedText(problems[0].detail)
+			msg.setStandardButtons(QMessageBox.Ok)
+			msg.exec_()
+			return
+
+		def log(line):
+			print(line)
+			self.logArea.append(line)
+			self.logArea.repaint()   # the window is blocked while the batch runs (#139)
+
+		def on_sample(pair):
+			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))
+
+		results = genotypingpipeline.genotype_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("Genotyping finished")
-		msg.setText(summary)
+		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
 
-	
-		
 	def plotGenotypes(self):
-		genes = ["ul139","ul146","ul120","ul74","ul73","ul20","ul11","ul9","ul1","rl13","rl12","rl6","rl5a"]
-		colorDict = {"G1":"blue","G1A":"lightblue","G1B":"darkblue","G1C":"deepskyblue","G2":"red","G2A":"lightcoral","G2B":"darkred","G3":"salmon","G3A":"green","G3B":"darkgreen","G4":"lightgreen","G4A":"yellow","G4B":"darkseagreen","G4C":"pink","G4D":"maroon","G5":"magenta","G6":"orchid","G7":"purple","G8":"silver","G9":"blueviolet","G10":"darkcyan","G11":"navy","G12":"black","G13":"gray","G14":"lightgray"}
-		
 		outputFolder = self.outputFolderEntry.text()
 		if outputFolder == "":
 			msg = QMessageBox()
@@ -691,107 +242,21 @@ class Ui_Form(object):
 			msg.setStandardButtons(QMessageBox.Ok)
 			msg.exec_()
 			return
-		
+
 		os.makedirs(outputFolder, exist_ok=True)
-		packet = StringIO()
 		numberOfPlots,__ = QFileDialog.getOpenFileNames(None,"Select IDcard file(s)","./")
 
 		outputFileName, __ = QInputDialog.getText(None, 'Text Input Dialog', 'Enter plot name:')
 
 		outputFileName = outputFileName+".png"
 
-		
+
 		self.logArea.append("Preparing plot....")
 
-
-		shift = 0
-		fig = plt.figure(figsize=(20,10))
-		plot1 = fig.add_subplot(1,2,1)
-
-		for sample in numberOfPlots:
-			inputFile = sample
-			hg = {}
-			infile = open(inputFile)
-			while True:
-				line = infile.readline().rstrip()
-				if not line:
-					break
-				fields = line.split("\t")
-				if not fields[0] in hg:
-					hg[fields[0]] = []
-				for a in range(1,len(fields),+4):
-					hg[fields[0]].append((fields[a],fields[a+1]))
-
-			sizes = []
-			colors = []
-
-			for gene in genes:
-				if len(hg[gene])>0:
-					for item in hg[gene]:
-						colors.append(colorDict[item[0]])
-						sizes.append(float(item[1]))
-					colors.append("white")
-					sizes.append(0.05)
-				else:
-					colors.append("white")
-					sizes.append(1)
-					colors.append("white")
-					sizes.append(0.05)
-
-
-			plot1.pie(sizes,radius=1-shift,colors=colors)
-			plot1.pie([1],radius=0.95-shift,colors=["white"])
-			
-			shift = shift + 0.07
-
-
-		legend_elements = []
-		for item in colorDict:
-			legend_elements.append(Patch(facecolor=colorcode.to_rgba(colorDict[item]),label=item))
-
-		plt.legend(handles=legend_elements,loc=0,bbox_to_anchor=(1.12, 0.9),prop={'family': 'Arial'})
-
-
-
-		plot1.text(1,0.16,"UL139",rotation=14,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(0.80,0.61,"UL146",rotation=37,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(0.4,0.93,"UL120",rotation=62,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-0.15,1.02,"UL74",rotation=-85,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-0.66,0.84,"UL73",rotation=-60,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-1.05,0.46,"UL20",rotation=-30,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-1.22,-0.05,"UL11",rotation=3,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-1.05,-0.57,"UL9",rotation=24,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-0.67,-0.94,"UL1",rotation=50,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(-0.17,-1.16,"RL13",rotation=75,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(0.35,-1.13,"RL12",rotation=-70,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(0.75,-0.81,"RL6",rotation=-45,fontweight='bold',fontsize=12,fontname="arial")
-		plot1.text(0.97,-0.36,"RL5A",rotation=-14,fontweight='bold',fontsize=12,fontname="arial")
-
-
-
-		plot2 = fig.add_subplot(1,2,2)
-		plot2.axis('off')
-		yLabel = 0.9
-		for sample in numberOfPlots:
-			plot2.text(0.15,yLabel,(sample.split("/"))[-1],fontsize=14)
-			yLabel = yLabel - 0.05
-
-		#if len(numberOfPlots)>1:
-		#	plot2.arrow(0.1,0.9,0,-yLabel,width=0.005)
-
-		fig.savefig(self.outputFolderEntry.text()+"/"+outputFileName,dpi=300)
-
-		
+		# The drawing runs without a window (#134): utils/genotypeplot.py.
+		genotypeplot.plot_genotypes(numberOfPlots, self.outputFolderEntry.text()+"/"+outputFileName)
 
 		self.logArea.append("Plot ready!\n")
-
-
-		can = None
-		new_pdf = None
-		existing_pdf = None
-		output = None
-		page = None
-		outputStream = None
 
 
 	def retranslateUi(self, Form):

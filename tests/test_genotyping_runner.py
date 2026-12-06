@@ -10,13 +10,15 @@
 
 import importlib.util
 import os
+import sys
 import re
 import shutil
 import tempfile
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MODULE_PATH = os.path.join(REPO, "src", "scripts", "genotyping", "genotypingQt.py")
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+MODULE_PATH = os.path.join(REPO, "src", "scripts", "utils", "genotypingpipeline.py")  # moved from the window (#134)
 
 
 def _load():

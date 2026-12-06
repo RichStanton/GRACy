@@ -1,0 +1,522 @@
+"""The genotyping pipeline, run without a window (#134, ADR-0007).
+
+`genotype_batch` runs a batch of read pairs; `genotype_sample` runs one. They take the pairs (paths of
+read 1 and read 2, paired by the caller) and the **run settings** (`RunSettings`), report progress
+through a `log` callable (default `print`), and `genotype_batch` returns `batch.SampleResult`s. The
+genotyping window (`genotypingQt.py`) is a thin layer over them; the smoke harness and scripts call
+them directly. Nothing here imports Qt, numpy or matplotlib. The genotype plot is `genotypeplot.py`.
+
+The pipeline was moved here from the window's `runGenotyping` without changing its logic (#134): the
+sample's steps are still one function, and it still works with relative paths in the **scratch
+folder**, which it changes into and gives back. Its outputs go to the **batch folder**.
+"""
+
+import datetime
+import os
+import random as rd
+import shutil
+import traceback
+from collections import namedtuple
+from dataclasses import dataclass
+
+from Bio import SeqIO
+
+# GRACy's bundled conda bins must be on PATH before any tool runs (#33). See toolpath.py.
+from toolpath import ensure_tool_path
+# Tools run through the command runner (#47, ADR-0004): a failure raises and fails that sample.
+from toolrunner import ToolRunner, SampleLog, remove_files
+# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
+from fastqcheck import check_pair
+from alignment import align_pe
+from shellfree import average_depth   # was `samtools depth | awk` (shared with reads filtering, #46)
+import batch
+
+
+def collectKmers(sequence, kmerLength):
+	"""Return the successive kmerLength-mers of sequence, left to right.
+
+	Both read-loading loops share this so k-mer enumeration always tracks the
+	kmerLength derived from the database. BUG-3 (issue #4): the dedupFile2 loop
+	previously hardcoded a fixed length of 17, so counts drifted silently
+	whenever kmerLength was not 17.
+	"""
+	return [sequence[a:a + kmerLength] for a in range(0, len(sequence) - kmerLength + 1)]
+
+
+# The 13 hypervariable genes, in the order each sample's ID card lists them.
+orderedHyperLoci = ["rl5a","rl6","rl12","rl13","ul1","ul9","ul11","ul20","ul73","ul74","ul120","ul139","ul146"]
+
+
+@dataclass(frozen=True)
+class RunSettings:
+	"""How a batch runs: what the window's fields set (#134). The pairs are the batch's other input.
+	(The window's thread count isn't here: it does nothing today, #149.)"""
+	batch_dir: str              # the batch folder: every sample's outputs ("Output folder"; made absolute)
+	db_file: str                # the k-mer database, a full path (the window: kmerDB/ + the name entered)
+	min_reads: int              # a k-mer counts only when more than this many reads hold it
+	detection_threshold: float  # a genotype is called when its reads reach this fraction of the coverage
+	installation_directory: str
+	scratch_dir: str            # the scratch folder: the pipeline works here, with relative paths
+
+
+# A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
+Problem = namedtuple("Problem", "text detail")
+
+
+def check_inputs(pairs, settings):
+	"""The checks made before a batch runs, in order; returns their problems (none: good to run)."""
+	problems = []
+	if not pairs:
+		problems.append(Problem("No fastq files has been selected.",
+		                        "You should select at least one paired end reads dataset.\n "))
+	if settings.batch_dir == "":
+		problems.append(Problem("An output folder should be selected.",
+		                        "You should open the folder where all the produced output files will be saved"))
+	if os.path.basename(settings.db_file) == "":   # the window's database name was empty
+		problems.append(Problem("A kmer database should be selected.",
+		                        "You should open the file containing the Kmer database (usually mainDB_seqs_filtered.txt within the GRACy the distribution"))
+	return problems
+
+
+def _genotype_sample(dataset, ctx, settings, log, outputFolder):
+	"""One sample's steps, in the scratch folder; its ID card and logs go to outputFolder."""
+	installationDirectory = settings.installation_directory
+	dbfile = settings.db_file
+
+	read1 = dataset[0]
+	read2 = dataset[1]
+
+	#Extract path and files info
+	inputPath =  '/'.join(read1.split('/')[0:-1])
+	fileRoot1 = ((read1.split("/"))[-1])
+	if fileRoot1[-2:] == "fq":
+		fileRoot1 = fileRoot1[:-3]
+	else:
+		fileRoot1 = fileRoot1[:-6]
+
+	fileRoot2 = ((read2.split("/"))[-1])
+	if fileRoot2[-2:] == "fq":
+		fileRoot2 = fileRoot2[:-3]
+	else:
+		fileRoot2 = fileRoot2[:-6]
+
+	sampleRoot = fileRoot1[:-2]
+	ctx.name = sampleRoot
+	# All samples share the output folder, so the FAILED marker is named per sample. The
+	# logs are written there directly (they survive a failure); the IDCard is moved there
+	# only when the sample succeeds.
+	ctx.sample_dir = outputFolder
+	ctx.marker_name = fileRoot1+"_FAILED"
+	remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
+	outfile = open(fileRoot1+"_IDCard.txt","w")
+	ctx.files.append(outfile)
+	logFile = open(os.path.join(outputFolder, fileRoot1+"_logFile.txt"),"w")
+	ctx.files.append(logFile)
+	ctx.logFile = logFile
+	toolsLog = os.path.join(outputFolder, fileRoot1+"_tools.log")
+	open(toolsLog, "w").close()
+	runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+	ctx.stage = "input check"
+	check_pair(read1, read2)
+	now = datetime.datetime.now()
+	logFile.write("Genotyping sample "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
+
+	fileList = "list"+str(rd.randint(0,1000000))+".txt"
+	listFile = open(fileList,"w")
+	listFile.write(read1+"\n"+read2+"\n")
+	listFile.close()
+
+	#Perform deduplication
+	now = datetime.datetime.now()
+	logFile.write("Deduplication for dataset "+fileRoot1+"  started at "+now.strftime("%H:%M")+"\n")
+
+
+
+	log("Genotyping dataset "+fileRoot1+"/"+fileRoot2+"\n")
+
+
+
+
+
+
+
+
+	log("Performing deduplication....")
+
+
+
+
+	#print "Performing deduplication...."
+	dedupFile1 = fileRoot1+"_noDup_1.fq"
+	dedupFile2 = fileRoot2+"_noDup_2.fq"
+	ctx.stage = "deduplication"
+	runner.run("fastuniq", "-i", fileList, "-t", "q", "-o", dedupFile1, "-p", dedupFile2)
+	remove_files(fileList)
+
+
+
+
+
+
+
+	now = datetime.datetime.now()
+	logFile.write("Deduplication for dataset "+sampleRoot+"  ended at "+now.strftime("%H:%M")+"\n\n")
+
+
+
+
+	#******************* Calculate average coverage for deduplicated reads   **************
+	now = datetime.datetime.now()
+	logFile.write("Reference coverage calculation for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
+
+
+	log("Performing reference alignment....")
+
+
+
+	ctx.stage = "reference coverage"
+	def alignmentProgress(step):
+		if step in ("view", "sort"):
+			log("Converting sam to bam...." if step == "view" else "Sorting bam....")
+	# The shared chain (#13): no -p, as before (bowtie2's default, one thread).
+	align_pe(runner, installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", dedupFile1, dedupFile2, "alignmenthsbfy43223", progress=alignmentProgress)
+
+
+
+
+
+
+
+
+
+
+
+
+	log("Calculating average coverage....")
+
+
+
+	# Was `samtools depth | awk` into avCoverage.txt; the average is now taken in Python.
+	runner.run("samtools", "depth", "alignmenthsbfy43223_sorted.bam", stdout="alignmenthsbfy43223.depth")
+
+
+
+
+
+
+
+
+
+
+	avCov = average_depth("alignmenthsbfy43223.depth")
+	detectionTreshold = float(avCov*settings.detection_threshold)
+
+	log("Average coverage for deduplicated reads: "+str(avCov)+"\n")
+
+
+
+	remove_files("alignmenthsbfy43223.*", fileList)
+	now = datetime.datetime.now()
+	logFile.write("Reference coverage calculation for dataset "+sampleRoot+"  ended at "+now.strftime("%H:%M")+"\n\n")
+
+	#Collect kmers from database
+	geneKmers = {}
+	kmerdbfile = open(dbfile)
+	kmerdbfile.readline()
+	while True:
+		line = kmerdbfile.readline().rstrip()
+		if not line:
+			break
+		fields = line.split("\t")
+		if not (fields[0],fields[1]) in geneKmers:
+			geneKmers[(fields[0],fields[1])] = []
+			kmerseqs = fields[2].split(",")
+			for item in kmerseqs:
+				if not len(item) == 0:
+					kmerLength = len(item)
+					geneKmers[(fields[0],fields[1])].append(item)
+
+
+	#Get sequences in memory
+	reads = []
+	numSeq = 0
+	overallGeneInfo = {}
+
+	log("Caclculate kmer frequencies for file "+dedupFile1+"....")
+
+
+
+	ctx.stage = "k-mer counting"
+	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
+
+
+
+
+
+
+
+
+
+
+	numSeq = 0
+
+	log("Caclculate kmer frequencies for file "+dedupFile2+"....")
+
+
+
+
+	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
+
+
+
+
+
+
+
+
+
+	log("Merging kmer files....")
+
+
+
+
+	runner.run("jellyfish", "merge", dedupFile1+"_kmerCount.jf", dedupFile2+"_kmerCount.jf")
+
+
+
+
+
+
+
+
+
+
+
+	readsKmer = {}
+
+
+	log("Loading kmers for sequences in "+dedupFile1+" into memory....")
+
+
+
+	for seq_record in SeqIO.parse(dedupFile1,"fastq"):
+		sequence = str(seq_record.seq)
+		revSequence = str(seq_record.seq.reverse_complement())
+		reads.append(str(seq_record.seq))
+		reads.append(str(seq_record.seq.reverse_complement()))
+		for kmer in collectKmers(sequence,kmerLength):
+			if not kmer in readsKmer:
+				readsKmer[kmer] = []
+			readsKmer[kmer].append(str(seq_record.id))
+
+		for kmer in collectKmers(revSequence,kmerLength):
+			if not kmer in readsKmer:
+				readsKmer[kmer] = []
+			readsKmer[kmer].append(str(seq_record.id))
+
+		numSeq +=1
+		#if numSeq == int(numReads/2):
+		#    break
+
+
+
+
+
+
+
+
+
+
+	log("Loading kmers for sequences in "+dedupFile2+" into memory....")
+
+
+
+
+	for seq_record in SeqIO.parse(dedupFile2,"fastq"):
+		sequence = str(seq_record.seq)
+		revSequence = str(seq_record.seq.reverse_complement())
+		reads.append(str(seq_record.seq))
+		reads.append(str(seq_record.seq.reverse_complement()))
+		for kmer in collectKmers(sequence,kmerLength):
+			if not kmer in readsKmer:
+				readsKmer[kmer] = []
+			readsKmer[kmer].append(str(seq_record.id))
+
+		for kmer in collectKmers(revSequence,kmerLength):
+			if not kmer in readsKmer:
+				readsKmer[kmer] = []
+			readsKmer[kmer].append(str(seq_record.id))
+
+		numSeq +=1
+		#if numSeq == int(numReads/2):
+		#    break
+
+
+
+
+
+
+
+
+	ctx.stage = "genotyping"
+	now = datetime.datetime.now()
+	logFile.write("Genotyping for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
+
+	#Start searching for signatures
+	for gene in orderedHyperLoci:
+
+		log("Genotyping gene "+gene+" for sample "+sampleRoot+"....")
+
+
+
+
+		matchedReads = {}
+		#Collect specific kmers for the genotypes of this gene
+		specificKmerGroup = {}
+		for item in geneKmers:
+			if item[0] == gene:
+				if not item[1] in specificKmerGroup:
+					specificKmerGroup[item[1]] = []
+				for seqs in geneKmers[item]:
+					specificKmerGroup[item[1]].append(seqs)
+
+
+
+
+		countSeq = {}
+		totCount = 0
+		numMatchedKmers = {}
+		for gr in specificKmerGroup:
+
+
+			if not gr in countSeq:
+				countSeq[gr] = 0
+
+			if not gr in matchedReads:
+				matchedReads[gr] = set()
+
+			if not gr in numMatchedKmers:
+				numMatchedKmers[gr] = 0
+
+			runner.run("jellyfish", "query", "mer_counts_merged.jf", *specificKmerGroup[gr], stdout="counts.txt")
+
+			countFile = open("counts.txt")
+
+
+			while True:
+				countLine = countFile.readline().rstrip()
+				if not countLine:
+					break
+				countFields = countLine.split(" ")
+				if int(countFields[1])>settings.min_reads:
+					numMatchedKmers[gr] +=1
+					for item in readsKmer[countFields[0]]:
+						matchedReads[gr].add(item)
+			countFile.close()
+			logFile.write(gene+"\t"+"For genotype "+gr+" there are "+str(len(matchedReads[gr]))+" reads matching\n")
+			if len(matchedReads[gr])>=detectionTreshold:
+				countSeq[gr] = len(matchedReads[gr])
+				totCount = totCount + len(matchedReads[gr])
+
+
+
+
+
+
+
+		outfile.write(gene)
+
+
+		for gr in countSeq:
+			if countSeq[gr]>0:
+				percentage = float(countSeq[gr])/float(totCount)
+				outfile.write("\t"+gr+"\t"+str(percentage)+"\t"+str(totCount)+"\t"+str(numMatchedKmers[gr]))
+
+				log("Found signature for genotype "+gr+" with a percentage of "+(str(percentage*100))[:5]+"%\n")
+
+
+
+
+		outfile.write("\n")
+
+
+
+
+
+
+	now = datetime.datetime.now()
+	logFile.write("Genotyping sample "+fileRoot1+"  ended at "+now.strftime("%H:%M")+"\n")
+	logFile.close()
+	outfile.close()
+	remove_files(dedupFile1, dedupFile2, "*.jf")
+	remove_files("alignmenthsbfy43223_sorted.bam", "null", "counts.txt")
+	shutil.move(fileRoot1+"_IDCard.txt", os.path.join(outputFolder, fileRoot1+"_IDCard.txt"))
+
+
+def genotype_sample(pair, settings, log=print):
+	"""Genotype one read pair: its ID card goes to settings.batch_dir. Works in settings.scratch_dir.
+	Raises whatever made the sample fail, after closing its files. Gives the caller's working
+	directory back either way."""
+	ensure_tool_path(settings.installation_directory)
+	outputFolder = os.path.abspath(settings.batch_dir)
+	os.makedirs(outputFolder, exist_ok=True)
+	ctx = batch.SampleContext(os.path.basename(pair[0]))
+	here = os.getcwd()
+	try:
+		os.chdir(settings.scratch_dir)
+		_genotype_sample(pair, ctx, settings, log, outputFolder)
+	finally:
+		ctx.close()
+		os.chdir(here)
+
+
+def genotype_batch(pairs, settings, log=print, on_sample=None):
+	"""Genotype every read pair in turn, in sorted order; return one batch.SampleResult each
+	(ADR-0004 decision 2).
+
+	The inputs are checked first (check_inputs): with any problem, ValueError lists them all and
+	nothing runs or is written. A sample that fails gets a <sample>_1_FAILED marker and an ok=False
+	result, and the batch moves on. At the end batch_summary.txt is written to the batch folder.
+	`on_sample(pair)` is called as each sample starts, before anything else. Works in
+	settings.scratch_dir and gives the caller's working directory back.
+	"""
+	problems = check_inputs(pairs, settings)
+	if problems:
+		raise ValueError("\n".join(p.text for p in problems))
+	ensure_tool_path(settings.installation_directory)
+
+	outputFolder = os.path.abspath(settings.batch_dir)
+	os.makedirs(outputFolder, exist_ok=True)
+	here = os.getcwd()
+	try:
+		os.chdir(settings.scratch_dir)
+		workingDirectory = os.getcwd()
+		datasets = sorted(pairs)
+
+
+		numDatasets = len(datasets)
+
+		results = []
+		for dataset in datasets:
+			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
+			os.chdir(workingDirectory)
+			if on_sample is not None:
+				on_sample(dataset)
+			ctx = batch.SampleContext(os.path.basename(dataset[0]))
+			try:
+				_genotype_sample(dataset, ctx, settings, log, outputFolder)
+				results.append(batch.SampleResult(ctx.name, ok=True))
+			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
+				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+			finally:
+				ctx.close()
+		os.chdir(workingDirectory)
+
+		log("\n\nGenotyping complete!")
+		summary = batch.format_summary(results)
+		batch.write_summary(outputFolder, results)
+		print(summary)
+		return results
+	finally:
+		os.chdir(here)

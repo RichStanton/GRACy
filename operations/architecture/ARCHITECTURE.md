@@ -18,9 +18,15 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   `Project_name`. Each sample gets its own output folder named after `Project_name`. The unit
   that completes (possibly with warnings) or fails in a batch. (Not "project" or "dataset".)
 - **Genome**: the assembled consensus sequence a sample produces (`<Project_name>_genome.fasta`).
-  A failed sample has no genome.
+  A failed sample has no genome. Assembly delivers it to the batch folder only in stage 6, so a
+  run with stage 6 off delivers none (an earlier run's may still be there).
 - **Batch**: the set of samples selected together in one run of a module, processed one after
   another.
+- **Batch folder**: the folder a batch's sample folders and `batch_summary.txt` go in; the GUI uses
+  the folder of the first `.conf` selected. (Not "working folder" or "working directory".)
+- **Run settings**: the choices that apply to a whole batch rather than to one sample (threads,
+  memory, whether to keep intermediate files), made in the module's window or by whatever runs the
+  batch. Never in a `.conf`: what's in a `.conf` describes one sample.
 - **Repeat region**: parts of the HCMV genome present in more than one copy (the terminal and
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
   variant comparisons exclude them.

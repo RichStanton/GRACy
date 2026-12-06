@@ -15,3 +15,4 @@ Use `_template.md` as the starting point for a new record.
 - [ADR-0004](ADR-0004-command-runner.md) — Command runner: fail loudly, fail over per sample, no shell (accepted, 2026-11-28; #12). Addendum 2026-12-05: stderr failure patterns for tools that exit 0 on error (#52).
 - [ADR-0005](ADR-0005-replace-python2-env-with-condalegacy.md) — Replace the Python 2 env with `condaLegacy` (Python 3.6), versions held except Ragout (accepted, 2026-11-29; #17).
 - [ADR-0006](ADR-0006-fastq-input-check.md) — Check every input FASTQ's structure before a sample runs, always; reject gzip (accepted, 2026-12-05; #86).
+- [ADR-0007](ADR-0007-headless-assembly-pipeline.md) — The assembly pipeline runs headless in `utils/assemblypipeline.py` (`assemble_batch` / `assemble_sample`, `RunSettings`, `log` callback); the GUI is a thin adapter; moved, not rewritten (accepted, 2026-12-06; #14).

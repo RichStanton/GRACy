@@ -29,6 +29,10 @@ Usage:
     # Two deliberate gaps (#58): A must be closed by stage 5, B left open and reported (~8 min, ~9 GB; alone):
     bash tests/harness/smoke_assembly.sh --coverage-gap [--golden tests/expected/smoke_assembly_gap.fingerprint]
 
+    # The coverage-gap reads with Merlin 1,501-2,500 also removed from the assembly reads: stage 6
+    # must report a 5' missing end of ~2.5 kb (#116; ~8 min, ~9 GB; alone):
+    bash tests/harness/smoke_assembly.sh --missing-end [--golden tests/expected/smoke_assembly_missing_end.fingerprint]
+
     # Validate the plausibility/fingerprint checks alone, no toolchain, in seconds:
     python3 tests/harness/smoke_assembly.py --check-only
 
@@ -269,14 +273,17 @@ def filter_fastq(src, dst, remove):
     return kept, dropped
 
 
-def render_gap_conf(run_dir, reads_dir=READS_DIR, lists_dir=GAP_LISTS, report=print):
+def render_gap_conf(run_dir, reads_dir=READS_DIR, lists_dir=GAP_LISTS, report=print, missing_end=False):
     """Filter testDataset's reads by the committed name lists into <run_dir>/gap_reads and write a
-    conf using them: merlin_* as the assembly reads, merlinVar_* as the fill reads (as usual)."""
+    conf using them: merlin_* as the assembly reads, merlinVar_* as the fill reads (as usual).
+    With `missing_end` (#116), the assembly reads also lose window C's pairs."""
     run_dir = Path(run_dir)
     gap_reads = run_dir / "gap_reads"
     gap_reads.mkdir(parents=True, exist_ok=True)
     for stem in ("merlin", "merlinVar"):
         remove = set(Path(lists_dir, stem + "_remove.txt").read_text().split())
+        if missing_end and stem == "merlin":
+            remove |= set(Path(lists_dir, MISSING_END_LIST).read_text().split())
         for mate in ("1", "2"):
             name = "%s_%s.fastq" % (stem, mate)
             kept, dropped = filter_fastq(Path(reads_dir, name), gap_reads / name, remove)
@@ -421,7 +428,52 @@ def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE
     return problems, notes
 
 
-def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False):
+# --- Missing-end mode (#116) -------------------------------------------------------------------
+# Glossary: a *missing end* is reference sequence beyond the genome's first or last base. The
+# coverage-gap reads with window C (Merlin 1,501-2,500) also removed from the assembly reads give
+# one at the 5' end: stage 6 must report it in logFile.log, about 2.5 kb, and the sample completes.
+# Every other run must report none.
+MISSING_END_LIST = "merlin_missing_end_remove.txt"
+from genomeends import HEADER as MISSING_END_HEADER  # noqa: E402
+MISSING_END_SIZE = (2000, 3000)     # bp: window C ends at Merlin 2,500
+
+
+def _end_report(run_dir):
+    """logFile.log's missing-end lines (stage 6, #116), or [] if it has none."""
+    log = Path(run_dir) / PROJECT_NAME / "logFile.log"
+    text = log.read_text() if log.is_file() else ""
+    if MISSING_END_HEADER not in text:
+        return []
+    block = text.split(MISSING_END_HEADER, 1)[1].splitlines()
+    return [l for l in block if l.startswith(("5' end:", "3' end:"))]
+
+
+def check_no_missing_end(run_dir):
+    """For every run but --missing-end: its genome has both ends, so nothing may be reported."""
+    return ["logFile.log reports %s (this run has no missing end, #116)" % l for l in _end_report(run_dir)]
+
+
+def check_missing_end(run_dir):
+    """The --missing-end checks. Returns (problems, notes)."""
+    problems, notes = [], []
+    if (Path(run_dir) / PROJECT_NAME / "FAILED").exists():
+        problems.append("the sample has a FAILED marker: it must complete with a report, not fail")
+    lines = _end_report(run_dir)
+    five = [l for l in lines if l.startswith("5' end: missing end, about ")]
+    if not five:
+        problems.append("logFile.log has no 5' missing end under '%s' (window C removes Merlin "
+                        "1,501-2,500 from the assembly reads)" % MISSING_END_HEADER.strip())
+    else:
+        size = int(five[0].split("about ", 1)[1].split(" bp", 1)[0].replace(",", ""))
+        if not MISSING_END_SIZE[0] <= size <= MISSING_END_SIZE[1]:
+            problems.append("5' missing end of about {:,} bp, expected {:,}-{:,}".format(size, *MISSING_END_SIZE))
+        notes.append("reported: %s" % five[0])
+    problems.extend("logFile.log reports %s (only the 5' end is missing)" % l
+                    for l in lines if l.startswith("3' end:"))
+    return problems, notes
+
+
+def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, coverage_gap=False, missing_end=False):
     """Drive the real assembly pipeline headless and return the produced genome's sequence.
 
     Returns the concatenated genome sequence (str). Raises RuntimeError if the pipeline did
@@ -439,8 +491,8 @@ def run_pipeline(run_dir, with_failing_sample=False, variant_reads=False, covera
         return 0
     mod.QMessageBox.exec_ = _accept
 
-    if coverage_gap:
-        conf_path = render_gap_conf(run_dir)
+    if coverage_gap or missing_end:
+        conf_path = render_gap_conf(run_dir, missing_end=missing_end)
     else:
         conf_path = render_conf(run_dir, variant_reads=variant_reads)
     confs = [str(conf_path)]
@@ -515,6 +567,9 @@ def main(argv=None):
     mode.add_argument("--coverage-gap", action="store_true",
                       help="assemble reads with two deliberate gaps (A closable, B not) and check stage 5 "
                            "closes A and leaves B open and reported (#58, #99); ~8 min, ~9 GB, run it alone")
+    mode.add_argument("--missing-end", action="store_true",
+                      help="the coverage-gap reads with Merlin 1,501-2,500 also removed from the assembly "
+                           "reads; check stage 6 reports a 5' missing end of ~2.5 kb (#116); ~8 min, ~9 GB, alone")
     parser.add_argument("--keep", action="store_true",
                         help="keep the run directory (default: kept anyway; reserved for future cleanup)")
     args = parser.parse_args(argv)
@@ -533,7 +588,8 @@ def main(argv=None):
 
     try:
         seq = run_pipeline(run_dir, with_failing_sample=args.with_failing_genome,
-                           variant_reads=args.variant_reads, coverage_gap=args.coverage_gap)
+                           variant_reads=args.variant_reads, coverage_gap=args.coverage_gap,
+                           missing_end=args.missing_end)
     except Exception as exc:   # noqa: BLE001 — top-level harness boundary; report and fail
         print("FATAL: pipeline did not complete: %s" % exc, file=sys.stderr)
         return 1
@@ -572,6 +628,26 @@ def main(argv=None):
             return 1
         print("coverage gap: ok (A closed, B left open and reported, flanks once each, no near-end gap reported)")
 
+    if args.missing_end:
+        problems, notes = check_missing_end(run_dir)
+        print("\nmissing end:")
+        for n in notes:
+            print("  - %s" % n)
+        if problems:
+            print("\nMISSING-END check FAILED:", file=sys.stderr)
+            for p in problems:
+                print("  - %s" % p, file=sys.stderr)
+            return 1
+        print("missing end: ok (5' missing end reported, about 2.5 kb; 3' end not reported; sample completed)")
+    else:
+        problems = check_no_missing_end(run_dir)
+        if problems:
+            print("\nMISSING END reported, but this run has none:", file=sys.stderr)
+            for p in problems:
+                print("  - %s" % p, file=sys.stderr)
+            return 1
+        print("genome ends: ok (no missing end reported)")
+
     if args.golden:
         ok, msg = compare_to_golden(seq, args.golden)
         print("\n%s" % msg)
@@ -579,7 +655,8 @@ def main(argv=None):
 
     print("\nNo golden supplied. If this genome is correct, bless it as the regression baseline:")
     golden = "tests/expected/smoke_assembly%s.fingerprint" % (
-        "_var" if args.variant_reads else "_gap" if args.coverage_gap else "")
+        "_var" if args.variant_reads else "_gap" if args.coverage_gap
+        else "_missing_end" if args.missing_end else "")
     print("  echo '%s' > %s" % (format_fingerprint(fp), golden))
     print("then re-run with --golden %s to lock it in." % golden)
     return 0

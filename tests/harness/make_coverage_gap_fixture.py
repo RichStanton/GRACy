@@ -8,6 +8,10 @@ gaps (glossary: *gap*). It gets them by leaving read pairs out of testDataset's 
   fill reads (merlinVar_*) still cover it and stage 5 should close it;
 - window B (Merlin 120,001-121,000): pairs removed from both, so it must be left open.
 
+The missing-end mode (#116) uses those lists plus a third: window C (Merlin 1,501-2,500), removed
+from the assembly reads only and listed on its own, so the coverage-gap lists (and golden) don't
+change. No assembled sequence reaches past C, so the genome gets a 5' missing end.
+
 A pair is removed when its fragment (leftmost mate start to rightmost mate end) overlaps a
 window, or, if the mates don't sit as one fragment, when either mate's alignment overlaps it.
 Pairs bowtie2 can't place at all are kept. This script aligns each read set to Merlin once and
@@ -32,10 +36,12 @@ BOWTIE2 = REPO / "src" / "conda" / "bin" / "bowtie2"
 # 1-based, inclusive, Merlin coordinates (decisions on #58)
 WINDOW_A = (60001, 61000)
 WINDOW_B = (120001, 121000)
+WINDOW_C = (1501, 2500)      # the missing-end mode's extra window (#116)
 # read set -> (file prefix, windows removed from it)
 REMOVALS = {
     "merlin": ("merlin", (WINDOW_A, WINDOW_B)),        # assembly reads
     "merlinVar": ("merlinVar", (WINDOW_B,)),            # fill reads
+    "merlin_missing_end": ("merlin", (WINDOW_C,)),      # assembly reads, --missing-end only
 }
 MAX_FRAGMENT = 2000      # mates further apart than this aren't treated as one fragment
 

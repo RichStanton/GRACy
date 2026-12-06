@@ -30,6 +30,7 @@ import uiscale
 # Each conf is read by key and checked before any sample runs (#15).
 import assemblyconf
 import qualityfilter
+import genomeends
 import gapreport
 from alignment import bowtie2_index, align_pe
 import batch
@@ -953,6 +954,11 @@ class Ui_Form(object):
 				
 				
 				shutil.copy(projectName+"_genome.fasta_con.fasta", workingDirectory+"/"+projectName+"_genome.fasta")
+				# Is either end of the delivered genome shorter than the reference's (a missing end)?
+				# Best effort: reported here, never fails the sample (#116).
+				endLines = genomeends.warning_lines(genomeends.check_ends(workingDirectory+"/"+projectName+"_genome.fasta", runner))
+				if endLines:
+					logFile.write("".join(endLines)+"\n")
 				now = datetime.datetime.now()
 				logFile.write("Second consensus calling ended at "+now.strftime("%H:%M")+"\n\n")
 				os.chdir("../")

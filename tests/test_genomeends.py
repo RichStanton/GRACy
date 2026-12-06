@@ -1,0 +1,178 @@
+"""Missing genome ends are reported (#116): src/scripts/utils/genomeends.py.
+
+When no assembly reads cover a stretch at a genome end, the assembly simply starts (or ends) later:
+the genome is shorter than the reference and nothing said so. Stage 6 now checks the delivered
+genome against Merlin. Several unique Merlin stretches (anchors) per end, reaching ~10 kb inwards
+from the terminal repeat, are matched with tolerance; the outermost one found gives how much
+shorter that end is than Merlin's (the shortfall). Per end: complete (shortfall up to 1,000 bp),
+missing end (more), or could not check (no anchor matches, or the check itself failed).
+
+The real-sequence tests run blastn from the bundled conda env, so they skip where it isn't installed
+(as in CI); the tool-failure test uses a fake tool and runs everywhere.
+"""
+
+import os
+import random
+import shutil
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_toolrunner import RunnerTestCase, toolrunner, REPO  # noqa: E402
+
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+import genomeends  # noqa: E402
+
+BLASTN = os.path.join(REPO, "src", "conda", "bin", "blastn")
+MERLIN_FASTA = os.path.join(REPO, "data", "merlinReference", "hcmv_genome.fasta")
+
+
+def merlin():
+    with open(MERLIN_FASTA) as fh:
+        return "".join(l.strip() for l in fh if not l.startswith(">"))
+
+
+class QuietLog:
+    def record(self, *args, **kwargs):
+        pass
+
+
+@unittest.skipUnless(os.path.isfile(BLASTN), "bundled conda env not installed")
+class RealSequence(unittest.TestCase):
+    """The check on genomes built from Merlin, with the real blastn."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.merlin = merlin()
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="genomeends_")
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.runner = toolrunner.ToolRunner(REPO + "/", log=QuietLog())
+
+    def check(self, seq):
+        path = os.path.join(self.dir, "s1_genome.fasta")
+        with open(path, "w") as fh:
+            fh.write(">s1\n%s\n" % seq)
+        five, three = genomeends.check_ends(path, self.runner)
+        self.assertEqual((five.end, three.end), ("5'", "3'"))
+        return five, three
+
+    def test_merlin_itself_has_both_ends_complete(self):
+        five, three = self.check(self.merlin)
+        self.assertEqual(five.outcome, genomeends.COMPLETE)
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+        self.assertEqual(genomeends.warning_lines((five, three)), [])
+
+    def test_an_extra_a_sequence_copy_is_natural_variation_not_a_missing_end(self):
+        # Like merlinVar: the genome starts with ~578 bp of the *a* sequence Merlin has at its end.
+        five, three = self.check(self.merlin[-578:] + self.merlin)
+        self.assertEqual(five.outcome, genomeends.COMPLETE)
+        self.assertEqual(five.shortfall, -578)
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+
+    def test_a_missing_5_prime_end_is_measured_past_the_first_anchor(self):
+        # The #116 case: the genome starts at Merlin 2,501, beyond the first two anchors.
+        five, three = self.check(self.merlin[2500:])
+        self.assertEqual(five.outcome, genomeends.MISSING)
+        self.assertEqual(five.shortfall, 2500)
+        self.assertEqual(five.reference_position, 2501)
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+
+    def test_a_missing_3_prime_end_over_the_threshold(self):
+        five, three = self.check(self.merlin[:-1500])
+        self.assertEqual(three.outcome, genomeends.MISSING)
+        self.assertEqual(three.shortfall, 1500)
+        self.assertEqual(three.reference_position, len(self.merlin) - 1500)
+        self.assertEqual(five.outcome, genomeends.COMPLETE)
+
+    def test_a_shortfall_under_the_threshold_is_complete(self):
+        five, three = self.check(self.merlin[:-800])
+        self.assertEqual(three.shortfall, 800)
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+
+    def test_no_anchor_matching_is_could_not_check_not_a_missing_end(self):
+        # A divergent end (e.g. Towne's 3' end): every 5' anchor (Merlin 1,325-11,324) is replaced.
+        rng = random.Random(116)
+        scrambled = "".join(rng.choice("ACGT") for _ in range(12000))
+        five, three = self.check(scrambled + self.merlin[12000:])
+        self.assertEqual(five.outcome, genomeends.UNCHECKED)
+        self.assertIsNone(five.shortfall)
+        self.assertIn("no reference anchor", five.reason)
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+
+
+class WarningBlock(unittest.TestCase):
+    """What logFile.log gets: its own WARNING block, apart from stage 5's gap warning (#116)."""
+
+    def test_both_ends_complete_writes_nothing(self):
+        checks = (genomeends.EndCheck("5'", genomeends.COMPLETE, 0, 1, None),
+                  genomeends.EndCheck("3'", genomeends.COMPLETE, -40, 235686, None))
+        self.assertEqual(genomeends.warning_lines(checks), [])
+
+    def test_a_missing_end_and_an_unchecked_end(self):
+        checks = (genomeends.EndCheck("5'", genomeends.MISSING, 2509, 2510, None),
+                  genomeends.EndCheck("3'", genomeends.UNCHECKED, None, None,
+                                      "no reference anchor found within 10 kb of the end"))
+        self.assertEqual(genomeends.warning_lines(checks), [
+            "WARNING! Genome ends shorter than the reference (Merlin):\n",
+            "5' end: missing end, about 2,500 bp (genome starts at Merlin ~2,510)\n",
+            "3' end: could not check (no reference anchor found within 10 kb of the end)\n"])
+
+    def test_a_missing_3_prime_end_says_where_the_genome_ends(self):
+        checks = (genomeends.EndCheck("5'", genomeends.COMPLETE, 12, 13, None),
+                  genomeends.EndCheck("3'", genomeends.MISSING, 1500, 234146, None))
+        self.assertEqual(genomeends.warning_lines(checks)[1:], [
+            "3' end: missing end, about 1,500 bp (genome ends at Merlin ~234,150)\n"])
+
+
+class StageSixWiring(unittest.TestCase):
+    """Stage 6 checks the genome it has just delivered and writes the block to logFile.log.
+
+    Source-level, like test_assemblyconf_wiring.py (assemblyQt.py needs PyQt5 to import). The
+    end-to-end check is the --missing-end assembly smoke run."""
+
+    DELIVER = 'shutil.copy(projectName+"_genome.fasta_con.fasta", workingDirectory+"/"+projectName+"_genome.fasta")'
+    CHECK = 'genomeends.check_ends(workingDirectory+"/"+projectName+"_genome.fasta", runner)'
+
+    def setUp(self):
+        with open(os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")) as fh:
+            self.src = fh.read()
+
+    def test_the_delivered_genome_is_checked_right_after_delivery(self):
+        self.assertIn("import genomeends", self.src)
+        self.assertEqual(self.src.count(self.CHECK), 1)
+        deliver = self.src.index(self.DELIVER)
+        check = self.src.index(self.CHECK)
+        self.assertLess(deliver, check)
+        self.assertLess(check, self.src.index("Second consensus calling ended at", deliver))
+
+    def test_the_warning_block_goes_to_the_sample_log(self):
+        check = self.src.index(self.CHECK)
+        after = self.src[check:self.src.index("Second consensus calling ended at", check)]
+        self.assertIn("genomeends.warning_lines(", self.src[check - 200:check + 200])
+        self.assertIn("logFile.write(", after)
+
+
+class CheckFailureIsBestEffort(RunnerTestCase):
+    """The genome is already delivered: a check that can't run reports both ends as could not
+    check, and the sample still completes (#116 decision 6)."""
+
+    def test_a_failing_tool_gives_could_not_check_for_both_ends_without_raising(self):
+        os.symlink(os.path.join(REPO, "data"), os.path.join(self.inst.root, "data"))
+        self.inst.tool("conda", "blastn", 'echo "BLAST engine error: out of memory" >&2; exit 3')
+        genome = os.path.join(self.work, "s1_genome.fasta")
+        with open(genome, "w") as fh:
+            fh.write(">s1\nACGT\n")
+        runner = toolrunner.ToolRunner(self.inst.dir, tools={"blastn": ("conda", "blastn")}, log=QuietLog())
+        five, three = genomeends.check_ends(genome, runner)
+        for check in (five, three):
+            self.assertEqual(check.outcome, genomeends.UNCHECKED)
+            self.assertIsNone(check.shortfall)
+            self.assertIn("the end check failed", check.reason)
+            self.assertIn("blastn", check.reason)
+
+
+if __name__ == "__main__":
+    unittest.main()

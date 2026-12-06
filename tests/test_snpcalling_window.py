@@ -157,8 +157,12 @@ class TheWindowDelegates(WindowTestCase):
         self.patch(window.snpcallingpipeline, "call_snps_batch", fake)
         self.select("a")
         self.fill()
-        self.ui.runTool()
+        import contextlib, io
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.ui.runTool()
         self.assertIn("*  Calling SNPs with lofreq", self.ui.logArea.toPlainText())
+        self.assertIn("*  Calling SNPs with lofreq", printed.getvalue())   # and on the terminal (#135 decision 5, #170)
 
 
 class TheWindowRunsNoPipelineItself(unittest.TestCase):

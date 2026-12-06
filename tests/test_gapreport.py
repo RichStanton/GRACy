@@ -6,8 +6,12 @@ said the joiner "was successful". Decided on #102: keep the 1,600 bp cut-off, do
 the other joiner (#111), and report the gap, naming the joiner that made the piece. #99's line for
 a gap both joiners failed on is built by the same helper and must not change.
 
-No current dataset produces a short joined piece, so the reporting is tested here and a guard
-checks that stage 5 uses the helper; the coverage-gap smoke test (#58) covers the rest.
+#103 added the near-end rules. #112 added `splice`: a piece is used only if its ends lie in their
+flanks. Before, each end was looked for anywhere in the genome and the result wasn't checked, so an
+end not found scrambled the genome, and one found in a repeat copy deleted or duplicated sequence.
+
+No current dataset produces a short or misplaced joined piece, so the reporting is tested here and a
+guard checks that stage 5 uses the helpers; the coverage-gap smoke test (#58) covers the rest.
 """
 
 import os
@@ -108,6 +112,95 @@ class NearEnd(unittest.TestCase):
                          "1501-2500 (within 3 kb of a genome end, not tried)\n")
 
 
+def random_seq(n, seed):
+    import random
+    rng = random.Random(seed)
+    return "".join(rng.choice("ACGT") for _ in range(n))
+
+
+def old_splice(reference, newBit):
+    """Stage 5's splice before #112, verbatim."""
+    return reference[:reference.find(newBit[:100])]+newBit+reference[reference.find(newBit[-100:])+100:]
+
+
+class Splice(unittest.TestCase):
+    """#112: a joined piece is used only if its first 100 bp begin inside the left flank and its
+    last 100 bp end inside the right flank. Stage 5's flanks are genome positions start-1500 to
+    start-501 and end+500 to end+1499 (1-based), as extractSeqByRange.py cuts them."""
+
+    START, END = 10001, 11000
+    JOINER = "joinScaffolds_careful.py"
+
+    def setUp(self):
+        self.genome = random_seq(20000, 112)
+        self.new = random_seq(1000, 1120)            # the sample's sequence across the gap
+        # a correct piece: left flank to right flank, with new sequence where the gap was
+        self.piece = (self.genome[self.START - 1501:self.START - 1] + self.new
+                      + self.genome[self.END:self.END + 1499])
+
+    def splice(self, genome=None, piece=None):
+        return gapreport.splice(genome or self.genome, piece or self.piece, self.START, self.END, self.JOINER)
+
+    def test_a_correct_piece_is_spliced_in_as_before(self):
+        spliced, reason = self.splice()
+        self.assertIsNone(reason)
+        self.assertEqual(spliced, old_splice(self.genome, self.piece))
+        self.assertEqual(spliced, self.genome[:self.START - 1] + self.new + self.genome[self.END:])
+
+    def test_a_piece_starting_later_in_the_left_flank_is_used(self):
+        # the joiner's sequence may not start at the flank's first base
+        piece = self.piece[600:]
+        spliced, reason = self.splice(piece=piece)
+        self.assertIsNone(reason)
+        self.assertEqual(spliced, old_splice(self.genome, piece))
+
+    def test_a_piece_whose_start_is_not_in_the_left_flank_is_refused(self):
+        piece = random_seq(100, 1) + self.piece[100:]
+        self.assertEqual(self.splice(piece=piece),
+                         (None, "joinScaffolds_careful.py's joined piece doesn't start in the left flank, not used"))
+
+    def test_a_piece_starting_before_the_left_flank_is_refused(self):
+        piece = self.genome[self.START - 1700:self.START - 1501] + self.piece
+        self.assertEqual(self.splice(piece=piece)[1],
+                         "joinScaffolds_careful.py's joined piece doesn't start in the left flank, not used")
+
+    def test_a_piece_whose_end_is_not_in_the_right_flank_is_refused(self):
+        piece = self.piece[:-100] + random_seq(100, 2)
+        self.assertEqual(self.splice(piece=piece),
+                         (None, "joinScaffolds_careful.py's joined piece doesn't end in the right flank, not used"))
+
+    def test_a_piece_running_past_the_right_flank_is_refused(self):
+        piece = self.piece + self.genome[self.END + 1499:self.END + 1700]
+        self.assertEqual(self.splice(piece=piece)[1],
+                         "joinScaffolds_careful.py's joined piece doesn't end in the right flank, not used")
+
+    def test_a_piece_fitting_neither_flank_is_refused(self):
+        piece = random_seq(3000, 3)
+        self.assertEqual(self.splice(piece=piece)[1],
+                         "joinScaffolds_careful.py's joined piece neither starts nor ends in its flanks, not used")
+
+    def test_names_the_joiner(self):
+        piece = random_seq(3000, 3)
+        reason = gapreport.splice(self.genome, piece, self.START, self.END, "joinScaffolds.py")[1]
+        self.assertTrue(reason.startswith("joinScaffolds.py's joined piece"), reason)
+
+    def test_an_end_also_found_in_a_repeat_copy_is_spliced_at_its_flank(self):
+        # the piece's first 100 bp also occur at 2,001-2,100, as in a repeat. The old splice used
+        # that earlier copy and deleted everything from there to the gap.
+        genome = self.genome[:2000] + self.piece[:100] + self.genome[2100:]
+        piece = genome[self.START - 1501:self.START - 1] + self.new + genome[self.END:self.END + 1499]
+        old = old_splice(genome, piece)
+        self.assertEqual(old, genome[:2000] + piece + genome[self.END + 1499:])   # 2,001-8,500 lost
+        spliced, reason = gapreport.splice(genome, piece, self.START, self.END, self.JOINER)
+        self.assertIsNone(reason)
+        self.assertEqual(spliced, genome[:self.START - 1] + self.new + genome[self.END:])
+
+    def test_accepts_coordinates_as_text(self):
+        # stage 5 has the gap's coordinates as fields of Nranges_smooth.txt
+        spliced, reason = gapreport.splice(self.genome, self.piece, str(self.START), str(self.END), self.JOINER)
+        self.assertIsNone(reason)
+
+
 class Stage5UsesTheHelper(unittest.TestCase):
 
     def setUp(self):
@@ -150,6 +243,16 @@ class Stage5UsesTheHelper(unittest.TestCase):
     def test_the_end_margin_is_not_hard_coded(self):
         self.assertNotIn(">3000", self.text.replace(" ", ""))
         self.assertNotIn("-3000)", self.text.replace(" ", ""))
+
+    def test_the_splice_checks_the_piece_s_ends(self):
+        # #112: the splice used to take the first match of each end anywhere in the genome
+        self.assertNotIn("reference.find(newBit", self.text)
+        self.assertIn("gapreport.splice(reference, newBit, fields[0], fields[1], joiner)", self.text)
+        self.assertIn('print("Joined piece doesn\'t fit its flanks, not used on range"', self.text)
+
+    def test_length_is_checked_before_the_ends(self):
+        self.assertLess(self.text.find("gapreport.too_short_reason(len(newBit)"),
+                        self.text.find("gapreport.splice("))
 
     def test_every_not_closed_line_comes_from_the_helper(self):
         writes = [l.strip() for l in self.text.split("\n") if "notRefined.write(" in l]

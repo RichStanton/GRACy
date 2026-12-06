@@ -90,6 +90,13 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#58](https://github.com/RichStanton/GRACy/issues/58) | Smoke test with deliberate gaps, to exercise stage 5 gap-closing end to end (decided in a grill session: window A closable, B left open; name lists + generator; `--coverage-gap`; known-bug note for #99) — `ready-for-agent` | #44 | ✅ closed (PR #100) |
 | [#60](https://github.com/RichStanton/GRACy/issues/60) | Refactor: one per-portion consensus function (stages 4 & 6); delete dead `completeGenome.py` / `joinScaffolds_trivial.py` (done: `consensusPortion()`, -440 lines; both goldens + 4_/6_ file-by-file unchanged) — `ready-for-agent` | — | ✅ closed (PR #89) |
 
+## Documentation
+
+| # | Title | Blocked by | State |
+|---|---|---|---|
+| [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc (tracking; decisions, chapter plan and the 2020 PDF's known drift recorded on the issue; split with `to-issues` when unblocked) — `ready-for-human` | #14, #61, and all other open issues (maintainer's choice) | open |
+| [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | in PR #120 |
+
 ## Status
 
 - **2026-07-09** — backlog filed (#2–#17); toolchain installed.
@@ -234,3 +241,5 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   #65, #73/#82, #75, #76, #86 (ADR-0006), #91, #96, #99, #102, #104 and #108 (high-DPI scaling,
   PR #114) and #110 (duplicate `Project_name`, PR #115). #63 was closed as not reproducible. #103 (gaps near a genome end reported, PR #117) merged. Triage needed: #111, #112, #116.
   Detail in the [journal](../journal/2026-12-06.md).
+  - **Manual:** decided the 2020 PDF is replaced by a Markdown manual for this fork (#118, tracking,
+    held until the open issues are done); tool name fixed in the docs (#119, PR #120).

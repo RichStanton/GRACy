@@ -253,7 +253,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   - **#106** (remove `qualityFiltering.conf`): merged (PR #121); both assembly goldens unchanged.
   - **#116** grilled: `ready-for-agent`, decisions on the issue; new glossary term **missing end**. Follow-ups filed: #122 (stage 6 end rebuild with the fill reads), #123 (warnings in the batch summary).
   - **#116** (missing genome end reported): merged (PR #124); all three assembly goldens unchanged, new `--missing-end` golden (two identical runs).
-  - **#126** grilled: `ready-for-agent` (still blocked by #14), decisions on the issue.
+  - **#126** grilled: `ready-for-agent`, decisions on the issue; unblocked now #14 is merged.
   - **#129** grilled: `ready-for-agent` (still blocked by #14), decisions on the issue.
   - **#14** grilled: `ready-for-agent`, decisions on the issue and in ADR-0007; glossary gains **Batch folder** and **Run settings**. Follow-ups filed: #126 (QThread), #127 (dead code), #128 (`logFile.log` text), #129 (keep intermediate files).
   - **#14** (headless assembly pipeline, `utils/assemblypipeline.py`): merged (PR #131); all five assembly smoke runs match their goldens, the pipeline is tested in CI without Qt. Found and filed #132 (stage 1 with filtering off can end in the wrong folder).

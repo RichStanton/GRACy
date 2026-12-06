@@ -19,26 +19,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from toolpath import ensure_tool_path
 # The window scales as a whole on high-DPI displays (#108).
 import uiscale
-# Tools run through the command runner (#48, ADR-0004): a failure raises and fails that sample.
-from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
-# Each sample's reads are checked before any tool reads them (#86, ADR-0006).
-from fastqcheck import check_pair
-from alignment import bowtie2_index, align_pe
+# The pipeline runs headless in utils/snpcallingpipeline.py (#135, ADR-0007); this window is a thin layer over it.
+import snpcallingpipeline
+from readpairs import get_prefix
 import batch
-import glob
-import shutil
-import traceback
-
-
-def listFiles(pattern, dest):
-	"""Was `ls PATTERN > DEST`: the matching paths, one per line, sorted."""
-	with open(dest, "w") as fh:
-		fh.write("".join(path+"\n" for path in sorted(glob.glob(pattern))))
 
 
 class Ui_Form(object):
 	def setupUi(self, Form,installationDirectory):
 		ensure_tool_path(installationDirectory)
+		self.installationDirectory = installationDirectory
 		Form.setObjectName("Form")
 		Form.resize(1222, 580)
 		self.label = QtWidgets.QLabel(Form)
@@ -257,17 +247,6 @@ class Ui_Form(object):
 		
 
 
-	def getPrefix(self,a):
-		if "_1.fastq" in a:
-			return ((a.replace("_1.fastq","").split("/")[-1]))
-		if "R1_001.fastq" in a:
-			return ((a.replace("_R1_001.fastq","").split("/"))[-1])
-		if "_1.fq" in a:
-			return ((a.replace("_1.fq","").split("/"))[-1])
-		if "R1_001.fq" in a:
-			return ((a.replace("_R1_001.fq","").split("/"))[-1])
-
-	
 	def selectCDSfile(self):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select CDS file","./","*.fasta *.fas *.fa")
 		self.cdsFileEntry.setText(filename) 
@@ -285,270 +264,36 @@ class Ui_Form(object):
 		self.outputFolderEntry.setText(foldername)
 
 	def runTool(self):
-		outputFolder = self.outputFolderEntry.text()
-		if outputFolder == "No folder selected":
+		settings = snpcallingpipeline.RunSettings(
+			threads=int(self.numThreadsCombo.currentText()),
+			base_quality=int(self.baseQualityCombo.currentText()),
+			deduplication=self.deduplicationCombo.currentText()=="Yes",
+			reference_fasta=self.genomeFileEntry.text(),
+			annotation_gff=self.annotationFileEntry.text(),
+			cds_fasta=self.cdsFileEntry.text(),
+			batch_dir=self.outputFolderEntry.text(),
+			installation_directory=self.installationDirectory,
+			scratch_dir=os.getcwd())
+		problems = snpcallingpipeline.check_inputs(self.onlyfiles, settings)
+		if problems:
 			msg = QMessageBox()
 			msg.setIcon(QMessageBox.Warning)
-			msg.setText("An output folder should be selected.")
+			msg.setText(problems[0].text)
 			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the folder where all the produced output files will be saved")
+			msg.setDetailedText(problems[0].detail)
 			msg.setStandardButtons(QMessageBox.Ok)
 			msg.exec_()
 			return
 
-		if str(self.selectedFilesArea.toPlainText()) == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("No fastq files has been selected.")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should select at least one paired end reads dataset.\n ")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		referenceFile = self.genomeFileEntry.text()
-		if referenceFile == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A reference genome should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the fasta formatted sequence file of the genome you are working on")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		gffFile = self.annotationFileEntry.text()
-		if gffFile == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("An annotation file should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the gff formatted annotation file of the genome you are working on")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		cdsFile = self.cdsFileEntry.text()
-		if cdsFile == "":
-			msg = QMessageBox()
-			msg.setIcon(QMessageBox.Warning)
-			msg.setText("A CDS file should be provided")
-			msg.setWindowTitle("Warning")
-			msg.setDetailedText("You should open the fasta formatted coding sequence file of the genome you are working on")
-			msg.setStandardButtons(QMessageBox.Ok)
-			msg.exec_()
-			return
-
-		outputFolder = os.path.abspath(outputFolder)
-		os.makedirs(outputFolder, exist_ok=True)
-		workingDirectory = os.getcwd()
-			
-		
-
-				
-
-		def processSample(dataset, ctx):
-			read1 = dataset[0]
-			read2 = dataset[1]
-			sampleName = self.getPrefix((dataset[0].split("/"))[-1])
-			self.refreshTextArea(sampleName)
-			# All samples share the output folder, so the FAILED marker is named per sample. The logs are
-			# written there directly (they survive a failure); results are moved there as before.
-			ctx.name = sampleName
-			ctx.sample_dir = outputFolder
-			ctx.marker_name = sampleName+"_FAILED"
-			remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
-			logFile = open(os.path.join(outputFolder, sampleName+"_logFile.txt"), "w")
-			ctx.files.append(logFile)
-			ctx.logFile = logFile
-			toolsLog = os.path.join(outputFolder, sampleName+"_tools.log")
-			open(toolsLog, "w").close()
-			runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
-			ctx.stage = "input check"
-			check_pair(read1, read2)
-			
-
-			sampleTempFolder = sampleName+"_4864985345_tempFolder"
-			os.makedirs(sampleTempFolder, exist_ok=True)
-			ctx.stage = "reference index"
-			bowtie2_index(runner, installationDirectory, referenceFile, "./"+sampleTempFolder+"/reference", quiet=True)
-
-			print("Analising sample",sampleName)
-			
-			self.logArea.append("Analising sample"+sampleName+"....")
+		def log(line):
+			self.logArea.append(line)
 			self.logArea.repaint()
-			
-			
-			
 
+		def on_sample(pair):
+			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))
 
-			
-			self.logArea.append("*  Reads quality filtering before alignment")
-			self.logArea.repaint()
-			
-			
-			
-
-			
-			self.logArea.append("*  *  Running Trimgalore....")
-			self.logArea.repaint()
-			
-			
-			
-
-
-
-			print("Reads quality filtering before alignment")
-			print("Running Trimgalore")
-			if ".fastq" in read1:
-				prefix1 = ((read1.split("/"))[-1]).replace(".fastq","")
-				prefix2 = ((read2.split("/"))[-1]).replace(".fastq","")
-			if ".fq" in read1:
-				prefix1 = ((read1.split("/"))[-1]).replace(".fq","")
-				prefix2 = ((read2.split("/"))[-1]).replace(".fq","")
-
-			ctx.stage = "quality filtering"
-			runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
-
-			
-			self.logArea.append("*  *  Performing deduplication....")
-			self.logArea.repaint()
-			
-			
-			
-
-
-			print("Performing deduplication")
-			ctx.stage = "deduplication"
-			with open(sampleTempFolder+"/inputFastUniq", "w") as fh:
-				fh.write(sampleTempFolder+"/"+prefix1+"_val_1.fq\n"+sampleTempFolder+"/"+prefix2+"_val_2.fq\n")
-			runner.run("fastuniq", "-i", sampleTempFolder+"/inputFastUniq", "-t", "q", "-o", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-p", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq")
-
-			print("Performing prinseq quality filtering")
-
-			
-			self.logArea.append("*  Running Prinseq....")
-			self.logArea.repaint()
-			
-			
-			
-			ctx.stage = "quality filtering (prinseq)"
-			runner.run("prinseq-lite.pl", "-fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-fastq2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", sampleName+"_trimmed_dedup_pr")
-			for path in sorted(glob.glob(sampleName+"_trimmed_dedup_pr*")):   # was `mv <sample>_trimmed_dedup_pr* ./<temp>`
-				shutil.move(path, os.path.join(sampleTempFolder, os.path.basename(path)))
-			runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq")
-
-			
-			self.logArea.append("*  Reads alignment on reference")
-			self.logArea.repaint()
-			
-			
-			
-
-			
-			self.logArea.append("*  *  Performing alignment....")
-			self.logArea.repaint()
-			
-			
-			
-
-			print("Aigning reads to reference")
-			ctx.stage = "alignment"
-			def alignmentProgress(step):
-				if step == "view":
-					self.logArea.append("*  *  Converting sam to bam....")
-					self.logArea.repaint()
-					print("Converting sam to bam")
-				elif step == "sort":
-					self.logArea.append("*  *  Sorting bam....")
-					self.logArea.repaint()
-					print("Sorting bam")
-			# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam, as before.
-			align_pe(runner, sampleTempFolder+"/reference", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", sampleTempFolder+"/"+sampleName+"_alignment", threads=self.numThreadsCombo.currentText(), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
-
-			if self.deduplicationCombo.currentText()=="Yes":
-				
-				self.logArea.append("*  *  Marking duplicates....")
-				self.logArea.repaint()
-				
-				
-				
-
-				print("Marking duplicates ")
-				ctx.stage = "marking duplicates"
-				runner.run("picard", "AddOrReplaceReadGroups", "I="+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-				runner.run("picard", "MarkDuplicates", "I="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M="+sampleTempFolder+"/output.metrics")
-
-			else:
-				os.replace(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
-			# lofreq call-parallel needs an index. Only picard made one (CREATE_INDEX), so with deduplication off
-			# lofreq failed ("fail to load the index") and, behind os.system, no SNPs were ever called (#82).
-			runner.run("samtools", "index", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
-			print("Calling snps with lofreq")
-			#Analyze snps with lowfreq
-			ctx.stage = "SNP calling"
-			runner.run("samtools", "faidx", referenceFile)
-			
-			self.logArea.append("*  Calling SNPs with lofreq")
-			self.logArea.repaint()
-			
-			
-			
-
-			runner.run("lofreq", "call-parallel", "--pp-threads", self.numThreadsCombo.currentText(), "-q", str(self.baseQualityCombo.currentText()), "-Q", str(self.baseQualityCombo.currentText()), "-f", referenceFile, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
-			print("Lofreq terminated")
-			#sys.stdin.read(1)
-
-			#Analyze indes using the GATK pipeline
-
-			
-
-
-			runner.run("samtools", "faidx", referenceFile)
-
-
-
-
-			# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be
-			# the pre-marking alignment with deduplication on, and nothing at all with it off (renamed above).
-			shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
-			shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))
-			remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
-			#os.system("rm -f inputFastUniq "+prefix1+"_val_1.fq "+prefix2+"_val_2.fq  "+sampleName+"_trimmed_dedup_* "+sampleName+"_markedDuplicates.ba* "+sampleName+"_rg_added_sorted.bam "+sampleName+"*vcf.idx*")
-			ctx.stage = "SNP annotation"
-			listFiles(sampleTempFolder+"/*SNPs.vcf", sampleTempFolder+"/vcfFilesToExamine")
-			runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", self.cdsFileEntry.text(), self.annotationFileEntry.text())
-			#os.system("rm vcfFilesToExamine *.dict *.fai *trimming_report.txt")
-			listFiles(sampleTempFolder+"/*_snpEffect.txt", sampleTempFolder+"/file2Plot")
-			runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", sampleTempFolder+"/file2Plot")
-			ctx.stage = "outputs"
-			for pattern in ("/*_snpEffect.txt", "/*_snpFreq.txt", "/*.vcf"):
-				for path in sorted(glob.glob(sampleTempFolder+pattern)):
-					shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
-			# The SNP table, named per sample (buildTable.py names every sample's file2Plot_snpTable.txt) (#73).
-			# Was `mv <temp>/* ./<outputFolder>/`, which never matched the absolute folder, so the table was
-			# deleted with the temp folder. The other temp files are intermediates and go with it.
-			shutil.move(sampleTempFolder+"/file2Plot_snpTable.txt", os.path.join(outputFolder, sampleName+"_snpTable.txt"))
-			remove_all(sampleTempFolder)
-
-		results = []
-		for dataset in self.onlyfiles:
-			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
-			os.chdir(workingDirectory)
-			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
-			try:
-				processSample(dataset, ctx)
-				results.append(batch.SampleResult(ctx.name, ok=True))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-				self.logArea.repaint()
-			finally:
-				ctx.close()
-		os.chdir(workingDirectory)
+		results = snpcallingpipeline.call_snps_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
 		summary = batch.format_summary(results)
-		batch.write_summary(outputFolder, results)
-		print(summary)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("SNP calling finished")
@@ -556,8 +301,6 @@ class Ui_Form(object):
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
 
-		
-		
 		#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/polyAn.py "+self.inputFileEntry.text()+" "+self.cdsFileEntry.text()+" "+self.annotationFileEntry.text())
 		#os.system("rm vcfFilesToExamine *.dict  mapped.bam  rg_added_sorted.bam *trimming_report.txt")
 		#os.system("ls *_snpEffect.txt > file2Plot")

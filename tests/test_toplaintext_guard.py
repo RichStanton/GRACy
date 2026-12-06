@@ -17,10 +17,9 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 # The six live PyQt5 modules whose "no files selected" guard was fixed.
-# (Reads filtering's and genotyping's checks moved to their pipelines' check_inputs in #133 and
-# #134: they check the read pairs, not the text area; their pipeline tests cover them.)
+# (Reads filtering's, genotyping's and SNP calling's checks moved to their pipelines' check_inputs in
+# #133, #134 and #135: they check the read pairs, not the text area; their pipeline tests cover them.)
 GUARD_FILES = [
-    "src/scripts/snpCalling/snpCallingQt.py",
     "src/scripts/dbsubmission/dbsubmissionQt.py",
     "src/scripts/annotation/annotationQt.py",
     "src/scripts/assembly/assemblyQt.py",

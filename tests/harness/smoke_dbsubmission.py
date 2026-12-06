@@ -9,7 +9,8 @@ NEVER CONTACTS ENA. Three layers keep it that way:
     to start if a DNS lookup or a TCP connection succeeds.
 stdin is empty: the module's receipt loop calls sys.stdin.read(1) (#90).
 
-Drives the real dbsubmissionQt.py headless (shared driver: module_smoke.py) on two samples, with the
+Calls the real pipeline, dbsubmissionpipeline.submit_batch (#137; before, it drove dbsubmissionQt.py
+through module_smoke.py), with no window, on two samples, with the
 tables in tests/fixtures/dbsubmission/ and 250 read pairs per sample taken from testDataset/reads
 (gzipped deterministically):
   sampleA  merlin_{1,2}.fastq      sampleB  merlinVar_{1,2}.fastq
@@ -19,7 +20,7 @@ in three modes, each in its own folder with a freshly loaded module:
   existing  test submission Yes, new project No,  new samples No   (accessions from the reads table)
 
 Fingerprinted per mode: every file the module writes in its working folder and the stubs' call log.
-Sanity (fixed before the first real run): no module dialog; the expected files; the XMLs parse and
+Sanity (fixed before the first real run): every sample completes (no stop); the expected files; the XMLs parse and
 carry the table values; each manifest names its study, sample and FASTQ files (symlinks to the
 inputs); accessionNumbersTable.txt holds the expected accessions; the calls are exactly the expected
 ones (URL, -test flag, user, masked password); the sentinel is in no file.
@@ -29,7 +30,7 @@ accession in accessionNumbersTable.txt; the table must now hold each sample's ow
 Since the command-runner migration (#50) the module runs curl and java from the install tree (both
 stubbed there). It writes per-sample logs, `<sample>_FAILED` markers and batch_summary.txt (plus
 project_logFile.txt / project_tools.log): these are listed but not fingerprinted (the golden predates
-them), the summary is checked instead, and the one dialog must be the summary. --with-failing-sample
+them), the summary is checked instead, with the batch's results (the window's one dialog). --with-failing-sample
 puts `broken` first (rows in run-time copies of the tables; FASTQs that don't exist): webin-cli rejects
 it, so it must fail alone in stage "reads submission" with webin's ERROR lines in its marker, keep its
 sample accession in the table, and leave the others matching the golden.
@@ -464,34 +465,30 @@ def run_mode(mode_dir, mode, failing=False):
     calls = mode_dir / "calls.log"
     calls.write_text("")
 
-    mod = ms.load_module("dbsubmission/dbsubmissionQt.py")
-    app, ui, shown = ms.make_widget(mod)            # setupUi puts the conda bins first on PATH ...
-    mod.installationDirectory = str(install) + "/"
+    # The pipeline, headless (#137): what the window passes, with no window.
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import dbsubmissionpipeline
+    m = MODES[mode]
+    settings = dbsubmissionpipeline.RunSettings(
+        test_submission=m["testSubmissionCombo"] == "Yes", new_project=m["newProjectCombo"] == "Yes",
+        new_samples=m["newSampleCombo"] == "Yes", project_table=str(FIXTURES / "project.tsv"),
+        sample_table=str(samples_table), reads_table=str(reads_table), username=USERNAME, password=SENTINEL,
+        batch_dir=str(work), input_dir=str(mode_dir / "inputs"), installation_directory=str(install) + "/")
     saved = {k: os.environ.get(k) for k in ("PATH", CALLS_ENV)}
-    os.environ["PATH"] = str(mode_dir / "stubs") + os.pathsep + os.environ["PATH"]   # ... so the stub goes first after
+    os.environ["PATH"] = str(mode_dir / "stubs") + os.pathsep + os.environ["PATH"]   # a bare curl is the stub too
     os.environ[CALLS_ENV] = str(calls)
     assert shutil.which("curl") == str(mode_dir / "stubs" / "curl"), shutil.which("curl")
 
-    ui.onlyfiles = pairs
-    ui.ifolder = str(mode_dir / "inputs")
-    ui.selectedFilesArea.setPlainText("\n".join(([BROKEN] if failing else []) + list(SAMPLES)))
-    ui.projectInfoEntry.setText(str(FIXTURES / "project.tsv"))
-    ui.sampleInfoEntry.setText(str(samples_table))
-    ui.readsInfoEntry.setText(str(reads_table))
-    ui.usernameEntry.setText(USERNAME)
-    ui.passwordEntry.setText(SENTINEL)
-    for combo, value in MODES[mode].items():
-        getattr(ui, combo).setCurrentText(value)
-        assert getattr(ui, combo).currentText() == value, combo
-
-    stdin, sys.stdin = sys.stdin, io.StringIO("")   # the receipt loop reads stdin (#90)
+    stdin, sys.stdin = sys.stdin, io.StringIO("")   # the receipt loop read stdin before #90
     started = time.time()
     exited = None
+    results = []
     try:
-        with ms.chdir(work):
-            ui.submitSamples()
+        results = dbsubmissionpipeline.submit_batch(pairs, settings)
     except SystemExit as e:
         exited = "the module called exit(%s)" % (e.code,)
+    except dbsubmissionpipeline.SubmissionStopped as e:
+        exited = "the submission stopped: %s" % e.text
     finally:
         sys.stdin = stdin
         for k, v in saved.items():
@@ -499,13 +496,13 @@ def run_mode(mode_dir, mode, failing=False):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-    app.processEvents()
     print("%-8s : submission ran in %.0f s" % (mode, time.time() - started), flush=True)
-    # Since #50 the one dialog is the end-of-batch summary.
-    want = "%d of %d samples completed." % (len(SAMPLES), len(SAMPLES) + (1 if failing else 0))
-    problems = ["module dialog: %s" % t for t in shown if not t.startswith(want + "\n")]
-    if len([t for t in shown if t.startswith(want + "\n")]) != 1:
-        problems.append("expected one summary dialog starting %r, got %r" % (want, shown))
+    # The batch's results, which the window shows as its end-of-batch dialog.
+    problems = []
+    want = (len(SAMPLES), len(SAMPLES) + (1 if failing else 0))
+    got = (sum(r.ok for r in results), len(results))
+    if got != want:
+        problems.append("expected %d of %d samples completed, got %d of %d" % (want + got))
     return mode_dir, problems + ([exited] if exited else [])
 
 

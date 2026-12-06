@@ -259,7 +259,9 @@ move planned in #134)
 - For each of 13 hypervariable genes (RL5A … UL146), queries the k-mers of each known genotype from
   the k-mer database (`kmerDB/mainDB_seqs_filtered.txt` by default; `mainDB_seqs.txt`,
   `mainDB_stats.txt` and `ambiguousKmers.txt` are also there, but the code reads only the chosen
-  database). A genotype counts when its k-mers seen more than "minimum number of reads" times are
+  database). `mainDB_seqs_filtered.txt` is `mainDB_seqs.txt` with the ambiguous k-mers
+  (`ambiguousKmers.txt`) and about 4,100 others removed; how the others were chosen isn't recorded.
+  A genotype counts when its k-mers seen more than "minimum number of reads" times are
   carried by at least the detection threshold of reads.
 
 **Inputs:** paired-end FASTQ files, a k-mer database name, minimum reads, minimum frequency.

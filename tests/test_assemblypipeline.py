@@ -315,5 +315,145 @@ class LogFileText(BatchFolder):
                     self.assertNotIn("ERROR!", words, where)
 
 
+
+CASAVA_1 = "@r1 1:N:0:1\nACGT\n+\nIIII\n"
+CASAVA_2 = "@r1 2:N:0:1\nACGT\n+\nIIII\n"
+PLAIN_2 = "@r1/2\nACGT\n+\nIIII\n"
+# Stages 2-6 switched off with their outputs in the sample folder: the sample completes only if stage 1
+# leaves it there.
+LATER_STAGES = ["2_spadesAssembly/scaffolds.fasta", "3_scaffoldsOrientation/finalScaffold.fasta",
+                "4_createConsensus/s_genome.fasta", "5_refineAssembly/finalScaffold.fasta",
+                "6_createConsensus/s_genome.fasta"]
+
+
+class StageOneWithFilteringOff(BatchFolder):
+    """#132: with Reads_quality_filter no, stage 1 fills (first run) or reuses (re-run) 1_cleanReads/ and
+    ends in the sample folder. The Casava rows run the real changeHeaderFormat.py through a fake
+    installation whose python is this one."""
+
+    def setUp(self):
+        super().setUp()
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        self.inst.tool("conda", "python", 'exec "%s" "$@"' % sys.executable)
+        os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst.root, "src", "scripts"))
+        self.sample = os.path.join(self.batch_dir, "s")
+        for name in LATER_STAGES:
+            self.put(name, ">x\nACGT\n")
+
+    def put(self, name, text):
+        path = os.path.join(self.sample, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write(text)
+
+    def run_sample(self, casava):
+        conf = self.conf("s", read1_text=CASAVA_1 if casava else GOOD_RECORD, **ALL_STAGES_OFF)
+        self.reads = os.path.join(self.dir, "s_reads")
+        with open(os.path.join(self.reads, "merlin_2.fastq"), "w") as fh:
+            fh.write(CASAVA_2 if casava else PLAIN_2)
+        settings = self.settings(installation_directory=self.inst.dir, keep_intermediate=True)
+        return assemblypipeline.assemble_batch(assemblyconf.load_all([conf]), settings,
+                                               log=self.lines.append)[0]
+
+    def clean(self, n):
+        return os.path.join(self.sample, "1_cleanReads", "qualityFiltered_%d.fq" % n)
+
+    def read(self, path):
+        with open(path) as fh:
+            return fh.read()
+
+    def assertCompleted(self, result):
+        self.assertTrue(result.ok, "%s: %s" % (result.stage, result.reason))
+
+    def assertNoStrayCopies(self):
+        self.assertEqual([n for n in os.listdir(self.sample) if n.startswith("qualityFiltered")], [])
+
+    def test_first_run_plain_links_the_reads(self):
+        self.assertCompleted(self.run_sample(casava=False))
+        for n in (1, 2):
+            self.assertEqual(os.readlink(self.clean(n)), os.path.join(self.reads, "merlin_%d.fastq" % n))
+        self.assertNoStrayCopies()
+
+    def test_first_run_casava_copies_and_converts(self):
+        self.assertCompleted(self.run_sample(casava=True))
+        self.assertFalse(os.path.islink(self.clean(1)))
+        self.assertEqual(self.read(self.clean(1)), "@r1/1\nACGT\n+\nIIII\n")
+        self.assertEqual(self.read(self.clean(2)), "@r1/2\nACGT\n+\nIIII\n")
+        self.assertEqual(self.read(os.path.join(self.reads, "merlin_1.fastq")), CASAVA_1)   # the user's reads
+        self.assertNoStrayCopies()
+
+    def earlier_run(self):
+        self.put("1_cleanReads/qualityFiltered_1.fq", "@earlier/1\nAAAA\n+\nIIII\n")
+        self.put("1_cleanReads/qualityFiltered_2.fq", "@earlier/2\nAAAA\n+\nIIII\n")
+
+    def assertReused(self):
+        self.assertEqual(self.read(self.clean(1)), "@earlier/1\nAAAA\n+\nIIII\n")
+        self.assertEqual(self.read(self.clean(2)), "@earlier/2\nAAAA\n+\nIIII\n")
+        self.assertFalse(os.path.islink(self.clean(1)))
+        self.assertNoStrayCopies()
+        line = "Quality filtering off: using the reads already in 1_cleanReads/ from an earlier run"
+        self.assertIn(line, "\n".join(self.lines))
+        self.assertIn(line, self.read(os.path.join(self.sample, "logFile.log")))
+
+    def test_re_run_plain_reuses_1_cleanReads(self):
+        self.earlier_run()
+        self.assertCompleted(self.run_sample(casava=False))
+        self.assertReused()
+
+    def test_re_run_casava_reuses_1_cleanReads(self):
+        self.earlier_run()
+        self.assertCompleted(self.run_sample(casava=True))
+        self.assertReused()
+
+    def test_re_run_with_a_file_missing_fails_in_stage_1(self):
+        self.put("1_cleanReads/qualityFiltered_1.fq", "@earlier/1\nAAAA\n+\nIIII\n")
+        result = self.run_sample(casava=False)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.stage, "1 (clean reads)")
+        self.assertIn("./1_cleanReads/qualityFiltered_2.fq", result.reason)
+
+
+class FixCasavaNames(unittest.TestCase):
+    """#132: one helper converts Casava 1.8 read names (`@r1 1:N:0:1`) to `/1` `/2`, in place."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        os.chdir(self.dir)
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        self.inst.tool("conda", "python", 'exec "%s" "$@"' % sys.executable)
+        os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst.root, "src", "scripts"))
+
+    def pair(self, one, two):
+        paths = []
+        for n, text in ((1, one), (2, two)):
+            paths.append(os.path.join(self.dir, "r_%d.fq" % n))
+            with open(paths[-1], "w") as fh:
+                fh.write(text)
+        return paths
+
+    def fix(self, r1, r2):
+        from toolrunner import ToolRunner
+        return assemblypipeline._fix_casava_names(r1, r2, ToolRunner(self.inst.dir), self.inst.dir)
+
+    def test_a_casava_pair_is_converted(self):
+        r1, r2 = self.pair(CASAVA_1, CASAVA_2)
+        self.assertIs(self.fix(r1, r2), True)
+        with open(r1) as fh:
+            self.assertEqual(fh.read(), "@r1/1\nACGT\n+\nIIII\n")
+        with open(r2) as fh:
+            self.assertEqual(fh.read(), "@r1/2\nACGT\n+\nIIII\n")
+
+    def test_a_plain_pair_is_left_alone(self):
+        r1, r2 = self.pair(GOOD_RECORD, PLAIN_2)
+        self.assertIs(self.fix(r1, r2), False)
+        with open(r1) as fh:
+            self.assertEqual(fh.read(), GOOD_RECORD)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -195,7 +195,12 @@ from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers
 
 ### Module 1 — Reads Filtering (`readsFiltering/`)
 
-**Entry:** `readsFilteringQt.py` (its non-Qt twin `readsQualityCheck.py` was dead and was deleted in #46)
+**Entry:** `readsFilteringQt.py` (the window) → `utils/readsfilteringpipeline.py`'s `filter_batch()`,
+which runs without a window (#133, ADR-0007's shape). The window pairs the selected FASTQs and builds
+the run settings; `check_inputs()` holds the checks made before a run. The coverage plots are drawn by
+`utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
+`utils/readpairs.py`. The smoke harness calls `filter_batch()` directly. (The module's non-Qt twin
+`readsQualityCheck.py` was dead and was deleted in #46.)
 
 **What it does:**
 - Trims low-quality bases from raw FASTQ reads (Trim-galore / Cutadapt)

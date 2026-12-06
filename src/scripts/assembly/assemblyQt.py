@@ -27,6 +27,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 from fastqcheck import check_pair
 # Each conf is read by key and checked before any sample runs (#15).
 import assemblyconf
+import gapreport
 from alignment import bowtie2_index, align_pe
 import batch
 import shutil
@@ -716,18 +717,20 @@ class Ui_Form(object):
 
 					
 						print("Performing joinScaffold_careful algorithm on range",line,"....")
+						joiner = "joinScaffolds_careful.py"   # whichever joiner made the joined piece (#102)
 						# Joining is best-effort per range: a crash is logged and the existing fallback
 						# below handles the missing joined_* file, as before (#44).
 						runner.run_best_effort(logFile, "joinScaffolds_careful.py on range "+line, "python3", "joinScaffolds_careful.py", "join", read1_toFill, read2_toFill, "finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt", "f", "finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt", "f", installationDirectory, self.numThreadsCombo.currentText())
 						if os.path.isfile("joined_finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==False:
 							print("Refining range",fields[0],fields[1],"with joinScaffold_careful failed. Now trying joinScaffold on range",line,"....")
+							joiner = "joinScaffolds.py"
 							# Joining is best-effort per range: a crash is logged and the existing fallback
 							# below handles the missing joined_* file, as before (#44).
 							runner.run_best_effort(logFile, "joinScaffolds.py on range "+line, "python3", "joinScaffolds.py", "join", read1_toFill, read2_toFill, "finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt", "f", "finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt", "f", installationDirectory, self.numThreadsCombo.currentText())
 							if os.path.isfile("joined_finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==False:
 								print("Both algorithms failed on range,",line)
 								# The gap is left open: record it for logFile.log's warning below (#99).
-								notRefined.write(fields[0]+"-"+fields[1]+" (joinScaffolds_careful.py and joinScaffolds.py both failed)\n")
+								notRefined.write(gapreport.not_closed_line(fields[0], fields[1], gapreport.BOTH_FAILED))
 
 							else:
 								print("The algorithm joinScaffold was successful on range",line)
@@ -740,11 +743,16 @@ class Ui_Form(object):
 						if os.path.isfile("joined_"+"finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt")==True:
 							for seq_record in SeqIO.parse("joined_"+"finalScaffold_"+str(int(fields[0])-1500)+"_"+str(int(fields[0])-500)+"_f.txt_finalScaffold_"+str(int(fields[1])+500)+"_"+str(int(fields[1])+1500)+"_f.txt","fasta"):
 								newBit = str(seq_record.seq)
-							if len(newBit) > 1600:
+							tooShort = gapreport.too_short_reason(len(newBit), joiner)
+							if tooShort is None:
 								newReference = reference[:reference.find(newBit[:100])]+newBit+reference[reference.find(newBit[-100:])+100:]
 								newRef = open("newReference.fasta","w")
 								newRef.write(">finalScaffold\n"+newReference)
 								newRef.close()
+							else:
+								# The piece isn't used, so the gap is left open: report it (#102).
+								print("Joined piece too short ("+str(len(newBit))+" bp), not used on range",line)
+								notRefined.write(gapreport.not_closed_line(fields[0], fields[1], tooShort))
 
 
 				notRefined.close()

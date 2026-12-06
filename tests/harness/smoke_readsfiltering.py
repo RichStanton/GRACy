@@ -1,7 +1,7 @@
 """smoke_readsfiltering.py — end-to-end smoke test of the reads-filtering module (#69), before #46.
 
-Drives the real readsFilteringQt.py headless (shared driver: module_smoke.py) with ALL FIVE steps
-on, on a two-sample batch (testDataset/reads/merlin_* and merlinVar_*):
+Calls the headless pipeline, readsfilteringpipeline.filter_batch (#133, ADR-0007), with no window
+and no Qt (before #133 it drove readsFilteringQt.py offscreen), with ALL FIVE steps on, on a two-sample batch (testDataset/reads/merlin_* and merlinVar_*):
   host-read removal  - against a bowtie2 index of a 10 kb Merlin window (100,001-110,000), built at
                        run time, so the step really removes reads
   renaming           - a recoding table built at run time: merlin -> sampleA, merlinVar -> sampleB
@@ -123,8 +123,6 @@ READS = REPO / "testDataset" / "reads"
 REFERENCE = REPO / "data" / "merlinReference" / "hcmv_genome.fasta"
 HOST_START, HOST_END = 100001, 110000            # 1-based, inclusive: a 10 kb Merlin window
 RENAMES = (("merlin", "sampleA"), ("merlinVar", "sampleB"))
-STEPS = ("humanReadsRemovalCheckbox", "sampleNameRecodingCheckbox", "adaptersTrimmingCheckbox",
-         "readsDeduplicationCheckbox", "merlinReferenceAlignmentCheckbox")
 THREADS = "4"
 
 
@@ -212,28 +210,21 @@ def run_once(run_dir, failing=False):
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
-    mod = ms.load_module("readsFiltering/readsFilteringQt.py")
-    app, ui, shown = ms.make_widget(mod)
-    ui.onlyfiles = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s, _ in RENAMES]
-    names = [s for s, _ in RENAMES]
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import readsfilteringpipeline
+    pairs = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s, _ in RENAMES]
     if failing:   # first, so the run also shows a failed sample doesn't leak into the next one
-        ui.onlyfiles.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
-        names.insert(0, BROKEN)
-    ui.selectedFilesArea.setPlainText("\n".join(names))
-    ui.outputFolderEntry.setText(str(out))
-    ui.bowtieIndexEntry.setText(str(index))
-    ui.recodingFileEntry.setText(str(table))
-    for step in STEPS:
-        getattr(ui, step).setChecked(True)
-    ui.numThreadsCombo.setCurrentText(THREADS)
-    assert ui.numThreadsCombo.currentText() == THREADS
+        pairs.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
+    # All five steps on, adapters left empty (auto-detect), as the window's run had them.
+    settings = readsfilteringpipeline.RunSettings(
+        threads=int(THREADS), batch_dir=str(out), host_removal=True, name_recoding=True, trimming=True,
+        deduplication=True, merlin_alignment=True, installation_directory=str(REPO) + "/",
+        scratch_dir=str(work), bowtie_index=str(index), recoding_file=str(table))
     started = time.time()
-    with ms.chdir(work):
-        ui.runTool(mod.installationDirectory)
-    app.processEvents()
+    results = readsfilteringpipeline.filter_batch(pairs, settings)
     print("reads filtering ran in %.0f s" % (time.time() - started), flush=True)
-    for text in shown:
-        print("module dialog: %s" % text)
+    for r in results:
+        print("sample %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
     return out
 
 

@@ -68,7 +68,8 @@ pressed. On top of the checks above, it checks the window's end-of-batch dialog 
 whenever the window or `utils/qtbatch.py` changes.
 
 **Module smoke tests** (#66–#70) guard the other modules before their migration to the command runner
-(#46–#50). They share `tests/harness/module_smoke.py`: drive the real Qt module headless, fingerprint
+(#46–#50). They share `tests/harness/module_smoke.py`: run the module (since #133–#137 by calling its
+headless pipeline directly; before, they drove the real Qt window offscreen), fingerprint
 **every** output file (optionally in a canonical, order-independent form) and compare with a golden
 manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.py`.
 

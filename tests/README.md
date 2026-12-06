@@ -229,6 +229,11 @@ the 3' end isn't reported. Golden: `tests/expected/smoke_assembly_missing_end.fi
 `bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.
 Every other assembly smoke run fails if `logFile.log` reports a missing end: their genomes have both ends.
 
+**Batch summary** (#123). Every assembly smoke run also checks merlin's line under "Completed with
+warnings:" in `batch_summary.txt`: `1 gap left open` for `--coverage-gap` (window B),
+`1 gap left open; 5' missing end, about N bp` for `--missing-end`, and no warnings at all for the
+plain, variant and `--with-failing-genome` runs, whose summary must read as before #123.
+
 **GUI windows** (#108). `tests/harness/probe_window.py` opens a module window through its real
 `__main__`, exactly as the launcher starts it. It replaces `QApplication.exec_()` to print one JSON
 line and exit, reporting:

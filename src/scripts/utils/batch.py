@@ -4,6 +4,10 @@ Issue #12; design in ADR-0004 (decisions 2-4). A batch runs its samples one afte
 sample fails, the module writes a FAILED marker into that sample's folder, records the result,
 and carries on with the next sample. At the end, one summary is shown in a dialog and written to
 batch_summary.txt in the batch's working folder.
+
+A sample that completes may still have warnings (#123): things a person should check, such as a gap
+left open or a missing genome end. The module adds them to the sample's context as it writes them to
+the sample's log, and the summary lists the sample under "Completed with warnings:".
 """
 
 import os
@@ -16,12 +20,14 @@ SUMMARY_NAME = "batch_summary.txt"
 
 
 class SampleResult:
-    def __init__(self, name, ok, stage=None, reason=None, marker=None):
+    def __init__(self, name, ok, stage=None, reason=None, marker=None, warnings=None, log=None):
         self.name = name
         self.ok = ok
         self.stage = stage
         self.reason = reason
         self.marker = marker   # path of the FAILED marker, or None if none could be written
+        self.warnings = list(warnings or [])   # a completed sample's warnings, one phrase each (#123)
+        self.log = log         # path of the sample's log file, where its warnings are detailed
 
 
 class SampleContext:
@@ -34,6 +40,7 @@ class SampleContext:
         self.marker_name = MARKER_NAME   # <sample>_FAILED where samples share one folder (#47)
         self.logFile = None        # the sample's open logFile.log
         self.files = []            # files to close when the sample ends, however it ends
+        self.warnings = []         # phrases for the batch summary, added as the log records them (#123)
 
     def close(self):
         for fh in self.files:
@@ -41,6 +48,14 @@ class SampleContext:
                 fh.close()
             except Exception:
                 pass
+
+
+def record_success(ctx):
+    """The result of a sample that completed: its warnings, and the full path of its log (#123)."""
+    log = None
+    if ctx.sample_dir is not None and ctx.logFile is not None:
+        log = os.path.join(ctx.sample_dir, os.path.basename(ctx.logFile.name))
+    return SampleResult(ctx.name, ok=True, warnings=ctx.warnings, log=log)
 
 
 def record_failure(ctx, exc, traceback_text):
@@ -90,15 +105,26 @@ def write_marker(sample_dir, stage, exc, name=MARKER_NAME):
     return path
 
 
+def all_clean(results):
+    """Whether every sample completed without warnings (the dialog's icon, #123)."""
+    return all(r.ok and not r.warnings for r in results)
+
+
 def format_summary(results):
     done = sum(1 for r in results if r.ok)
-    lines = ["%d of %d samples completed." % (done, len(results))]
+    warned = [r for r in results if r.ok and r.warnings]
+    first = "%d of %d samples completed" % (done, len(results))
+    lines = [first + (", %d with warnings." % len(warned) if warned else ".")]
     failed = [r for r in results if not r.ok]
     if failed:
         lines.append("Failed:")
         for r in failed:
             where = ("see %s" % r.marker) if r.marker else "no FAILED marker: see the terminal"
             lines.append("  %s: %s in stage %s (%s)" % (r.name, r.reason, r.stage, where))
+    if warned:
+        lines.append("Completed with warnings:")
+        for r in warned:
+            lines.append("  %s: %s (see %s)" % (r.name, "; ".join(r.warnings), r.log))
     return "\n".join(lines) + "\n"
 
 

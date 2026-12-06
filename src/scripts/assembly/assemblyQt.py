@@ -774,6 +774,7 @@ class Ui_Form(object):
 					noRef.append(line)
 				infile2.close()
 				if len(noRef) >0:
+					ctx.warnings.append(gapreport.gaps_warning(len(noRef)))   # for the batch summary (#123)
 					logFile.write("WARNING! The following ranges were not closed during the assembly refining step:\n")
 					for line in noRef:
 						logFile.write(line)
@@ -962,7 +963,9 @@ class Ui_Form(object):
 				shutil.copy(projectName+"_genome.fasta_con.fasta", workingDirectory+"/"+projectName+"_genome.fasta")
 				# Is either end of the delivered genome shorter than the reference's (a missing end)?
 				# Best effort: reported here, never fails the sample (#116).
-				endLines = genomeends.warning_lines(genomeends.check_ends(workingDirectory+"/"+projectName+"_genome.fasta", runner))
+				endChecks = genomeends.check_ends(workingDirectory+"/"+projectName+"_genome.fasta", runner)
+				endLines = genomeends.warning_lines(endChecks)
+				ctx.warnings += genomeends.summary_warnings(endChecks)   # for the batch summary (#123)
 				if endLines:
 					logFile.write("".join(endLines)+"\n")
 				now = datetime.datetime.now()
@@ -986,7 +989,7 @@ class Ui_Form(object):
 			ctx = batch.SampleContext(os.path.basename(cFile))
 			try:
 				assembleSample(cFile, config, ctx)
-				results.append(batch.SampleResult(ctx.name, ok=True))
+				results.append(batch.record_success(ctx))   # with its warnings, if any (#123)
 			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
 				self.logArea.append("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
@@ -998,7 +1001,7 @@ class Ui_Form(object):
 		batch.write_summary(workingDirectory, results)
 		print(summary)
 		msg = QMessageBox()
-		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setIcon(QMessageBox.Information if batch.all_clean(results) else QMessageBox.Warning)
 		msg.setWindowTitle("Assembly finished")
 		msg.setText(summary)
 		msg.setStandardButtons(QMessageBox.Ok)

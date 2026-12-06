@@ -47,6 +47,17 @@ class TooShortReason(unittest.TestCase):
         self.assertEqual(gapreport.MIN_JOINED_PIECE, 1601)
 
 
+class GapsWarning(unittest.TestCase):
+    """The batch summary's phrase for a sample's gaps left open (#123)."""
+
+    def test_one_gap(self):
+        self.assertEqual(gapreport.gaps_warning(1), "1 gap left open")
+
+    def test_several_gaps(self):
+        self.assertEqual(gapreport.gaps_warning(2), "2 gaps left open")
+        self.assertEqual(gapreport.gaps_warning(12), "12 gaps left open")
+
+
 class NotClosedLine(unittest.TestCase):
 
     def test_too_short_line(self):
@@ -253,6 +264,12 @@ class Stage5UsesTheHelper(unittest.TestCase):
     def test_length_is_checked_before_the_ends(self):
         self.assertLess(self.text.find("gapreport.too_short_reason(len(newBit)"),
                         self.text.find("gapreport.splice("))
+
+    def test_gaps_left_open_go_to_the_batch_summary(self):
+        # #123: counted as logFile.log's "not closed" warning is written
+        warning = self.text.index("WARNING! The following ranges were not closed")
+        self.assertIn("ctx.warnings.append(gapreport.gaps_warning(len(noRef)))",
+                      self.text[warning - 300:warning + 300])
 
     def test_every_not_closed_line_comes_from_the_helper(self):
         writes = [l.strip() for l in self.text.split("\n") if "notRefined.write(" in l]

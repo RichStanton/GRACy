@@ -660,7 +660,10 @@ class Ui_Form(object):
 
 				newBits = []
 				previousEnd = []
-				previousEnd.append(0)
+				# Ranges up to 50 bp past the last one picked are skipped (its coordinates shift a
+				# little once a gap is closed). Start below -50 so the first pass skips nothing: with
+				# 0, a gap starting at 1-50 (e.g. an uncovered start, #103) was never picked.
+				previousEnd.append(-51)
 				eof = 0
 				while True and eof == 0:
 					for seq_record in SeqIO.parse("newReference.fasta","fasta"):
@@ -713,7 +716,16 @@ class Ui_Form(object):
 					
 					
 					
-					if len(line)>2 and int(fields[0])>3000 and int(fields[0])< (len(reference) - 3000) and  int(fields[1])>3000 and int(fields[1])< (len(reference) - 3000):
+					edgeTaper = len(line)>2 and gapreport.edge_taper(int(fields[0]), int(fields[1]), len(reference))
+					nearEnd = len(line)>2 and gapreport.near_end(int(fields[0]), int(fields[1]), len(reference))
+					if edgeTaper:
+						# Reads just run out over the genome's first or last few bases: not a gap (#103).
+						print("Edge of the genome, not a gap: range",line)
+					elif nearEnd:
+						# The joiners need a flank on both sides, so this gap is left open, and reported (#103).
+						print("Within 3 kb of a genome end, not tried: range",line)
+						notRefined.write(gapreport.not_closed_line(fields[0], fields[1], gapreport.NEAR_END))
+					elif len(line)>2:
 						runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newReference.fasta", "finalScaffold", str(int(fields[0])-1500), str(int(fields[0])-500), "f")
 						runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newReference.fasta", "finalScaffold", str(int(fields[1])+500), str(int(fields[1])+1500), "f")
 

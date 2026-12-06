@@ -269,6 +269,14 @@ class Checks(unittest.TestCase):
         self.assertTrue(any("B" in p and "notRefined.txt" in p for p in problems), problems)
         self.assertTrue(any("B" in p and "logFile.log" in p for p in problems), problems)
 
+    def test_a_near_end_report_fails(self):
+        """#103: this run's genome thins out over its first and last few bases; stage 5 must skip
+        those edge tapers, not report them as near-end gaps (which every sample would then get)."""
+        with open(str(self.refine / "notRefined.txt"), "a") as fh:
+            fh.write("1-3 (within 3 kb of a genome end, not tried)\n")
+        problems, _ = self.lay_out()
+        self.assertTrue(any("1-3" in p and "edge" in p for p in problems), problems)
+
     def test_a_reported_as_not_closed_fails_check_3(self):
         line = "9721-10690 (joinScaffolds_careful.py and joinScaffolds.py both failed)\n"
         with open(str(self.refine / "notRefined.txt"), "a") as fh:

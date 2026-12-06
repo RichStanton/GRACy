@@ -29,8 +29,11 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Fill reads**: a sample's reads used only to close gaps (`Read*_toFill` in its conf), which may
   differ from the assembly reads. (Not "original reads" or "toFill reads".)
 - **Gap**: a stretch of a sample's genome that too few assembly reads cover; stage 5 (refine
-  assembly) tries to close each one. A gap is either **closed** (new sequence joined across it) or
-  **left open**. (Not "low-coverage range", "N range" or "region"; not "refined" or "filled".)
+  assembly) tries to close each one, except a gap within 3 kb of a genome end, which it reports
+  without trying (the joiners need sequence on both sides). A gap is either **closed** (new sequence
+  joined across it) or **left open**, and every gap left open is reported in `logFile.log`. A
+  genome's first and last few bases, where reads always run out (under 100 bp), aren't gaps. (Not
+  "low-coverage range", "N range" or "region"; not "refined" or "filled".)
 - **Joined piece**: the sequence a joiner builds across a gap from the fill reads, running from just
   before the gap to just after it; stage 5 splices it into the genome to close the gap, unless it is
   too short to use. (Not "new bit" or "filled region".)
@@ -109,7 +112,7 @@ GRACy/
 |------|---------|
 | `scaffold_builder.py` | Needleman-Wunsch reference-guided scaffolding |
 | `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6); the old `completeGenome.py` was dead code, deleted in #60 |
-| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99, or the joined piece is 1,600 bp or less, #102) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
+| `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99; the joined piece is 1,600 bp or less, #102; or it lies within 3 kb of a genome end and isn't tried, #103) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
 | `cleanSoftAndUnmapped.py` | SAM/BAM filtering (remove soft-clipped + unmapped) |
 | `getBestAssembly.py` | Rank assemblies by N50 metric |
 | `varscanFilter.py` | VCF variant filtering |

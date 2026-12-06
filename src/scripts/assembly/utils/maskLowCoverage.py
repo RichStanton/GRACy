@@ -29,12 +29,14 @@ while True:
                 break
             fields = line.split()
         rangeEnd = int(fields[1])
-        if rangeStart > 3000 and rangeEnd<(len(reference)-3000):
-            outfile.write(str(rangeStart)+"\t"+str(rangeEnd)+"\n")
+        # Every gap is listed, however near a genome end: stage 5 decides which it can try and
+        # reports the rest (gapreport.near_end, #103). This one is *thin* (depth 1-2, or N bases);
+        # *uncovered* gaps (no pileup rows at all) are found below.
+        outfile.write(str(rangeStart)+"\t"+str(rangeEnd)+"\n")
 
-            if rangeStart>500 and rangeEnd < (len(reference)-500):
-                for a in range(rangeStart-500, rangeEnd+500):
-                    referenceList[a] = 'N'
+        if rangeStart>500 and rangeEnd < (len(reference)-500):
+            for a in range(rangeStart-500, rangeEnd+500):
+                referenceList[a] = 'N'
     
 
 newReference = "".join(referenceList)
@@ -48,6 +50,10 @@ infile = open(sys.argv[2])
 line = infile.readline().rstrip()
 fields = line.split("\t")
 position = int(fields[1])
+# An uncovered stretch at the very start or end has no row on one side, so it is not a jump
+# between rows: list it here (#103).
+if position > 1:
+    outfile.write("1\t"+str(position)+"\n")
 
 while True:
     line = infile.readline().rstrip()
@@ -59,7 +65,9 @@ while True:
         position = int(fields[1])
     else:
         position += 1
-        
+
+if position < len(reference):
+    outfile.write(str(position)+"\t"+str(len(reference))+"\n")
 
 
 

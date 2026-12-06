@@ -243,6 +243,8 @@ ANCHOR_BEFORE = 3000        # a window is placed in the stage-5 input via Merlin
 CLOSED_BETWEEN = (1900, 2100)   # window (1,000) + 2 x FLANK_OFFSET, +-100
 JOINERS = ("joinScaffolds_careful.py", "joinScaffolds.py")
 NOT_CLOSED_WARNING = "WARNING! The following ranges were not closed"
+sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+from gapreport import NEAR_END  # noqa: E402  (stage 5's near-end reason, #103)
 
 
 def fastq_pair_name(header):
@@ -315,7 +317,7 @@ def window_in(seq, ref, window):
 
 
 def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE_LEN):
-    """The five coverage-gap checks (decisions on #58). Returns (problems, notes): problems fail
+    """The coverage-gap checks: the five decided on #58, and #103's (no near-end gap reported). Returns (problems, notes): problems fail
     the run; notes are reported (which joiner closed A, what B holds, how B is reported)."""
     windows = windows or GAP_WINDOWS
     run_dir = Path(run_dir)
@@ -409,6 +411,13 @@ def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE
             if in_list and in_log:
                 notes.append("window %s reported as not closed: %s"
                              % (label, next(l for l in listed if l.startswith(prefix))))
+
+    # #103: the genome's first and last few bases always thin out; stage 5 skips those edge tapers.
+    # A Merlin-length genome with every end covered has no near-end gap, so none may be reported.
+    for line in listed:
+        if NEAR_END in line:
+            problems.append("near-end gap reported: %s (this run has none; an edge taper must be "
+                            "skipped, not reported, #103)" % line)
     return problems, notes
 
 
@@ -561,7 +570,7 @@ def main(argv=None):
             for p in problems:
                 print("  - %s" % p, file=sys.stderr)
             return 1
-        print("coverage gap: ok (A closed, B left open and reported, flanks once each)")
+        print("coverage gap: ok (A closed, B left open and reported, flanks once each, no near-end gap reported)")
 
     if args.golden:
         ok, msg = compare_to_golden(seq, args.golden)

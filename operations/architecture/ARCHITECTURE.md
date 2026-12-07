@@ -324,8 +324,9 @@ the BAM lofreq called from (duplicate-marked when deduplication is on, #82).
 **Entry:** `annotationQt.py` (the window) → `utils/annotationpipeline.py`'s `annotate_batch()`, which
 runs without a window (#136, ADR-0007's shape), then `lncRNA_annotation.py`. The window passes the
 selected genome FASTAs and the run settings (the output folder); `check_inputs()` holds today's two
-checks. Genomes run in selection order, in the scratch folder. The smoke harness calls
-`annotate_batch()` directly. *(Corrected 2026-12-06: there is no `annotation.py`.)*
+checks. Genomes run in selection order, in the scratch folder. Since #141 the window runs the batch on
+a worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. The smoke
+harness calls `annotate_batch()` directly, or through the window with `--via-window`. *(Corrected 2026-12-06: there is no `annotation.py`.)*
 
 **What it does,** per genome, in stages (`ctx.stage`):
 - **gene models** (`_gene_models`): for each of the 170 loci in `proteinDB/` (`<locus>_models.fasta`,
@@ -417,8 +418,8 @@ class Ui_Form(object):
         # Then calls the headless pipeline (utils/<module>pipeline.py, ADR-0007), e.g.
         # assemblypipeline.assemble_batch(), whose samples each run through the command runner
         # (toolrunner.py) with one try/except per sample (batch.py), and shows the summary dialog.
-        # Assembly (#126), reads filtering (#138), genotyping (#139) and SNP calling (#140) run
-        # that call on a qtbatch.Batch worker thread.
+        # Every window but ENA submission's (#142) runs that call on a qtbatch.Batch worker
+        # thread (#126, #138-#141).
         ...
 
 if __name__ == "__main__":
@@ -432,11 +433,11 @@ in #14 ([ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)), and re
 genotyping, SNP calling, annotation and ENA submission followed in #133–#137, each to its own
 `utils/<module>pipeline.py` in ADR-0007's shape. Each window is a thin layer: it builds the run
 settings, shows the first input problem, and shows what the pipeline logs and reports.
-**Responsiveness:** assembly's window (#126), reads filtering's (#138), genotyping's (#139) and SNP
-calling's (#140) run the batch on a worker thread (`utils/qtbatch.py`), so they repaint and answer while
-it runs (genotyping's still stalls during its k-mer loading, #175); closing is refused mid-batch and
-Ctrl-C in the terminal ends it. Annotation's and ENA submission's windows still block until the batch
-ends; they move to `qtbatch` in #141–#142. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
+**Responsiveness:** assembly's window (#126), reads filtering's (#138), genotyping's (#139), SNP
+calling's (#140) and annotation's (#141) run the batch on a worker thread (`utils/qtbatch.py`), so they
+repaint and answer while it runs (genotyping's still stalls during its k-mer loading, #175); closing is
+refused mid-batch and Ctrl-C in the terminal ends it. ENA submission's window still blocks until the
+batch ends; it moves to `qtbatch` in #142. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
 
 ### External Tool Invocation
 
@@ -579,7 +580,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135), annotation (#136) and ENA submission (#137): every module's pipeline now runs without its window |
-| Module windows freeze while a batch runs (no repaint, no answer to the window manager) | All `*Qt.py` | Medium | **Fixed for assembly** (#126), reads filtering (#138), genotyping (#139; still stalls during k-mer loading, #175) and SNP calling (#140): the batch runs on a `qtbatch` worker thread. Annotation and ENA submission: #141–#142 |
+| Module windows freeze while a batch runs (no repaint, no answer to the window manager) | All `*Qt.py` | Medium | **Fixed for assembly** (#126), reads filtering (#138), genotyping (#139; still stalls during k-mer loading, #175) SNP calling (#140) and annotation (#141): the batch runs on a `qtbatch` worker thread. ENA submission: #142 |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |

@@ -19,6 +19,7 @@ Usage (bundled interpreter; ~11 minutes per genome, so ~22 per run):
   bash tests/harness/smoke_annotation.sh --record tests/expected/smoke_annotation.manifest
   ... --export-snp-fixture tests/fixtures/snpcalling   # Merlin GFF + CDS for #68 (gzipped)
   bash tests/harness/smoke_annotation.sh --with-failing-sample --golden tests/expected/smoke_annotation.manifest
+  bash tests/harness/smoke_annotation.sh --with-failing-sample --via-window --golden tests/expected/smoke_annotation.manifest
 
 Since the command-runner migration (#49) the module also writes <genome>_logFile.txt,
 <genome>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the
@@ -26,6 +27,12 @@ batch summary is checked instead. --with-failing-sample puts a genome makeblastd
 (broken.fasta, not FASTA) first in the batch: it must fail alone in stage "gene models"
 (broken.fasta_FAILED, no annotation files), the summary must say 2 of 3, and the two real genomes
 must still match the golden.
+
+--via-window (with --with-failing-sample) runs that batch through the real annotation window instead,
+offscreen, on its worker thread (#141): the genomes picked, the output folder entered, Run pressed, and
+Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on
+the GUI thread never went more than 2 s without a tick. It reports the longest gap, the evidence that
+annotation's in-process work (pairwise2, GFF refinement) doesn't starve the GUI thread of the GIL.
 """
 
 import argparse
@@ -161,8 +168,10 @@ def export_snp_fixture(out_dir, dest):
 
 
 # --- The run ------------------------------------------------------------------------------------
-def run_once(run_dir, failing=False):
-    """Run the real pipeline on both genomes (after broken.fasta if `failing`); return the output folder."""
+def run_once(run_dir, failing=False, window=None):
+    """Run the real pipeline on both genomes (after broken.fasta if `failing`); return the output folder.
+    With `window`, a dict, the batch runs through the real window instead (#141), which fills it in
+    (see _batch_through_window)."""
     run_dir = Path(run_dir).resolve()
     inputs = prepare_inputs(run_dir / "inputs")
     if failing:
@@ -176,11 +185,85 @@ def run_once(run_dir, failing=False):
     settings = annotationpipeline.RunSettings(batch_dir=str(out), installation_directory=str(REPO) + "/",
                                               scratch_dir=str(work))
     started = time.time()
+    if window is not None:
+        _batch_through_window([str(p) for p in inputs], settings, window)
+        print("annotation ran in %.0f s (through the window)" % (time.time() - started), flush=True)
+        return out
     results = annotationpipeline.annotate_batch([str(p) for p in inputs], settings)
     print("annotation ran in %.0f s" % (time.time() - started), flush=True)
     for r in results:
         print("genome %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
     return out
+
+
+# --- Through the window (#141): the batch on the window's worker thread --------------------------
+WINDOW = REPO / "src" / "scripts" / "annotation" / "annotationQt.py"
+TICK_MS = 50          # a timer on the window's (GUI) thread ticks this often while the batch runs
+MAX_FROZEN_S = 2.0    # the longest the window may go without a tick: it repaints and answers (decision 2)
+
+
+def check_window(window):
+    """What the window reported for a --with-failing-sample --via-window run: its end-of-batch dialog
+    says 2 of 3 completed, as a warning, and its timer kept ticking (#141). Returns problems."""
+    problems = []
+    dialog = window.get("dialog")
+    if dialog is None:
+        problems.append("the window showed no end-of-batch dialog")
+    elif dialog[:2] != ["Warning", "Annotation finished"] or "2 of 3 samples completed" not in dialog[2]:
+        problems.append("the window's dialog is %r, expected a Warning 'Annotation finished' saying "
+                        "'2 of 3 samples completed'" % (dialog,))
+    if window.get("max_gap", float("inf")) > MAX_FROZEN_S:
+        problems.append("the window froze: its timer went %.1f s without a tick (at most %.1f s allowed; "
+                        "%d ticks in all)" % (window.get("max_gap", float("inf")), MAX_FROZEN_S,
+                                              window.get("ticks", 0)))
+    return problems
+
+
+def _batch_through_window(genomes, settings, window):
+    """Run the batch as a user would: the genomes picked in the real window, the output folder
+    entered, Run pressed from the scratch folder (the window's scratch folder is the one GRACy was
+    started from), and Qt's event loop running until the end-of-batch dialog. Fills `window` with that
+    dialog (icon name, title, text) and how steadily the GUI thread ticked."""
+    import importlib.util
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    spec = importlib.util.spec_from_file_location("annotationQt", str(WINDOW))
+    qt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qt)
+    box = qt.QMessageBox
+    app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    icons = {box.Information: "Information", box.Warning: "Warning", box.Critical: "Critical"}
+    window["dialog"] = None
+
+    def record(msg):   # the first dialog ends the run, as clicking OK on it would end the user's wait
+        window["dialog"] = [icons.get(msg.icon(), str(msg.icon())), msg.windowTitle(), msg.text()]
+        app.quit()
+        return 0
+    box.exec_ = record
+
+    form = qt.QtWidgets.QWidget()
+    ui = qt.Ui_Form()
+    ui.setupUi(form, settings.installation_directory)
+    ui.outputFolderEntry.setText(settings.batch_dir)
+    ui.confFiles = list(genomes)        # what its file dialog does when the genomes are picked
+    for g in genomes:
+        ui.selectedFilesArea.append(os.path.basename(g))
+    form.show()
+
+    ticks = []
+    timer = qt.QtCore.QTimer()
+    timer.timeout.connect(lambda: ticks.append(time.monotonic()))
+    timer.start(TICK_MS)
+    qt.QtCore.QTimer.singleShot(0, ui.runButton.click)
+    here = os.getcwd()
+    os.chdir(settings.scratch_dir)
+    try:
+        app.exec_()
+    finally:
+        os.chdir(here)   # the harness's own paths (--golden) are relative to where it was started
+    timer.stop()
+    window["ticks"] = len(ticks)
+    window["max_gap"] = max((b - a for a, b in zip(ticks, ticks[1:])), default=float("inf"))
 
 
 RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt")   # added by the runner (#49)
@@ -247,8 +330,16 @@ def main(argv=None):
                    help="copy Merlin's GFF + CDS (gzipped) here, as SNP-calling test input (#68)")
     p.add_argument("--with-failing-sample", action="store_true",
                    help="put a genome makeblastdb rejects first: it must fail alone, the others still match (#49)")
+    p.add_argument("--via-window", action="store_true",
+                   help="with --with-failing-sample: run the batch through the real annotation window, "
+                        "offscreen, and check its dialog and that it stayed responsive (#141)")
     args = p.parse_args(argv)
+    if args.via_window and not args.with_failing_sample:
+        p.error("--via-window checks the --with-failing-sample batch's dialog; give both")
+    if args.via_window and args.outputs:
+        p.error("--via-window runs the batch; it can't check --outputs from an earlier run")
     failing = args.with_failing_sample
+    window = {} if args.via_window else None
     failed = [BROKEN] if failing else []
 
     if args.outputs:
@@ -260,9 +351,17 @@ def main(argv=None):
                                       dir=str(DEFAULT_RESULTS))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing, window) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
+    if window is not None:
+        problems = check_window(window)
+        print("window    : %s; GUI timer ticked %d times, longest gap %.2f s" % (
+            "ok (dialog '%s', 2 of 3)" % window["dialog"][1] if not problems else "FAILED",
+            window["ticks"], window["max_gap"]))
+        for line in problems:
+            print("  - " + line)
+        status |= bool(problems)
     for genome in GENOMES:
         problems = check_annotation(outs[0], genome)
         if genome not in EXPECTED_INTERNAL_STOPS:

@@ -22,6 +22,8 @@ from toolpath import ensure_tool_path
 import uiscale
 # The pipeline runs headless in utils/annotationpipeline.py (#136, ADR-0007); this window is a thin layer over it.
 import annotationpipeline
+# The batch runs off the GUI thread (#141, as #126 does for assembly).
+import qtbatch
 import batch
 
 
@@ -72,6 +74,8 @@ class Ui_Form(object):
 		self.inputFileButton.clicked.connect(self.selectFiles)
 		self.runButton.clicked.connect(self.runAnnotation)
 		self.outputFolderButton.clicked.connect(self.selectOutputFolder)
+		self.batch = None
+		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
 
 	confFiles = []
@@ -112,22 +116,39 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
-		def log(line):
-			print(line)
-			self.logArea.append(line)
-			self.logArea.repaint()   # the window is blocked while the batch runs (#141)
+		def job(log, on_sample):
+			return annotationpipeline.annotate_batch(self.confFiles, settings, log=log, on_sample=on_sample)
 
-		def on_sample(genome):
-			self.refreshTextArea((genome.split("/"))[-1])
+		self.batch = qtbatch.Batch(job)
+		self.batch.line.connect(self.showLine)
+		self.batch.sample.connect(lambda genome: self.refreshTextArea((genome.split("/"))[-1]))
+		self.batch.finished.connect(self.batchFinished)
+		self.batch.crashed.connect(self.batchCrashed)
+		self.setRunning(True)
+		self.batch.start()
 
-		results = annotationpipeline.annotate_batch(self.confFiles, settings, log=log, on_sample=on_sample)
-		summary = batch.format_summary(results)
+	def setRunning(self, running):
+		"""While a batch runs, nothing that would change it can be touched (#141)."""
+		for widget in (self.runButton, self.inputFileButton, self.outputFolderEntry, self.outputFolderButton):
+			widget.setEnabled(not running)
+		self.runButton.setText("Running\u2026" if running else "Run")
+
+	def showLine(self, line):
+		print(line)
+		self.logArea.append(line)
+
+	def batchFinished(self, results):
+		self.setRunning(False)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("Annotation finished")
-		msg.setText(summary)
+		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
+
+	def batchCrashed(self, error, trace):
+		self.setRunning(False)
+		qtbatch.report_crash(self.showLine, "Annotation", error, trace)
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate
@@ -142,6 +163,9 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	import signal
+	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#141).
+	signal.signal(signal.SIGINT, signal.SIG_DFL)
 	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()

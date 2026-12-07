@@ -17,6 +17,8 @@ UTILS = os.path.join(REPO, "src", "scripts", "utils")
 sys.path.insert(0, UTILS)
 
 import batch  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_toolrunner import FakeInstall  # noqa: E402
 import snpcallingpipeline as scp  # noqa: E402
 
 GOOD_1 = "@r1/1\nACGT\n+\nIIII\n"
@@ -177,6 +179,79 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertFalse(os.path.exists(self.batch_dir))
         self.assertEqual(os.listdir(self.scratch), [])
         self.assertEqual(self.lines, [])
+
+
+class TheReferenceIsIndexedAsACopy(Batch):
+    """#155: samtools faidx writes <reference>.fai beside the FASTA it's given, and lofreq reads it
+    from there; so both get a copy in the sample's temp folder, never the user's reference (whose
+    folder may be read-only). With a fake installation whose tools record their arguments."""
+
+    TOOLS = ("python", "trim_galore", "fastuniq", "prinseq-lite.pl", "bowtie2", "samtools", "picard", "lofreq")
+
+    def setUp(self):
+        super().setUp()
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        self.calls = os.path.join(self.dir, "calls.txt")
+        for env in ("conda", "condaLegacy", "condaSpades"):
+            for tool in self.TOOLS:
+                self.inst.tool(env, tool, 'echo "$(basename "$0") $*" >> %s' % self.calls)
+        self.inst.tool("conda", "bowtie2-build", "")   # a script run by the env's python
+        for script in ("trimPolyN.py", "polyAn.py", "buildTable.py"):
+            path = os.path.join(self.inst.root, "src", "scripts", "snpCalling", "utils", script)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            open(path, "w").close()
+        self.reference = os.path.join(self.dir, "refs", "merlin.fasta")
+        os.mkdir(os.path.dirname(self.reference))
+        with open(self.reference, "w") as fh:
+            fh.write(">merlin\nACGT\n")
+
+    def test_faidx_and_lofreq_get_the_copy(self):
+        self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
+                       reference_fasta=self.reference)
+        with open(self.calls) as fh:
+            calls = [line.split() for line in fh]
+        faidx = [c for c in calls if c[:2] == ["samtools", "faidx"]]
+        lofreq = [c for c in calls if c[0] == "lofreq"]
+        self.assertEqual(len(faidx), 1)   # the second, after lofreq, is gone
+        self.assertEqual(len(lofreq), 1)
+        copy = faidx[0][2]
+        self.assertEqual(copy, "a_4864985345_tempFolder/merlin.fasta")
+        self.assertEqual(lofreq[0][lofreq[0].index("-f") + 1], copy)
+        for c in faidx + lofreq:
+            self.assertNotIn(self.reference, c)
+
+
+class RestoreReference(unittest.TestCase):
+    """#155: lofreq's VCF header names the reference it was given (the copy, deleted with the temp
+    folder); the user's path is put back, so the VCF is as it was before."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.vcf = os.path.join(self.dir, "a_SNPs.vcf")
+
+    def restored(self, text):
+        with open(self.vcf, "w") as fh:
+            fh.write(text)
+        scp.restore_reference(self.vcf, "a_tmp/merlin.fasta", "/refs/merlin.fasta")
+        with open(self.vcf) as fh:
+            return fh.read()
+
+    def test_the_two_header_lines_get_the_users_path(self):
+        text = ("##fileformat=VCFv4.0\n"
+                "##source=lofreq call -q 30 -Q 30 -f a_tmp/merlin.fasta --no-default-filter -r m:1-9 -o x.vcf.gz a.bam \n"
+                "##reference=a_tmp/merlin.fasta\n"
+                "##INFO=<ID=DP,Number=1,Type=Integer,Description=\"Raw Depth\">\n"
+                "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                "merlin\t5\t.\tA\tG\t60\tPASS\tDP=10;note=a_tmp/merlin.fasta\n")
+        self.assertEqual(self.restored(text), text
+                         .replace("-f a_tmp/merlin.fasta", "-f /refs/merlin.fasta")
+                         .replace("##reference=a_tmp/merlin.fasta", "##reference=/refs/merlin.fasta"))
+
+    def test_only_those_lines_change(self):
+        text = "##fileformat=VCFv4.0\n##contig=a_tmp/merlin.fasta\n#CHROM\tPOS\n"
+        self.assertEqual(self.restored(text), text)
 
 
 class ListFiles(Batch):

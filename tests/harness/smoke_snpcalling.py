@@ -26,6 +26,9 @@ summary is checked instead. --with-failing-sample puts a sample the input check 
 fail alone in stage "input check" (broken_FAILED, no VCF/BAM/tables), the summary must say 2 of 3, and merlin and merlinVar must still
 match the golden.
 
+In every mode the run's inputs/ folder (the reference, its GFF/CDS, the broken sample) is read-only
+while the batch runs, and no .fai may appear in it: the reference is indexed as a copy (#155).
+
 --via-window (with --with-failing-sample, deduplication on) runs that batch through the real SNP calling
 window instead, offscreen, on its worker thread (#140): the same settings chosen in its widgets, Run
 pressed, and Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning,
@@ -151,7 +154,8 @@ GENOME = "merlin_reference.fasta"
 
 
 def prepare_inputs(folder):
-    """Genome + its GFF/CDS copied into `folder` (samtools faidx writes an index next to the genome)."""
+    """Genome + its GFF/CDS copied into `folder`, which run_once makes read-only for the run, as a
+    shared reference folder can be: the pipeline indexes a copy, never the genome given (#155)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(str(REFERENCE), str(folder / GENOME))
@@ -181,11 +185,18 @@ def run_once(run_dir, failing=False, dedup=True, window=None):
         annotation_gff=str(gff), cds_fasta=str(cds), batch_dir=str(out),
         installation_directory=str(REPO) + "/", scratch_dir=str(work))
     started = time.time()
+    inputs = run_dir / "inputs"
+    inputs.chmod(0o555)   # #155: nothing may be written beside the user's reference
+    try:
+        if window is not None:
+            _batch_through_window(pairs, chosen, run_settings, window)
+        else:
+            results = snpcallingpipeline.call_snps_batch(pairs, run_settings)
+    finally:
+        inputs.chmod(0o755)
     if window is not None:
-        _batch_through_window(pairs, chosen, run_settings, window)
         print("snp calling ran in %.0f s (through the window)" % (time.time() - started), flush=True)
         return out
-    results = snpcallingpipeline.call_snps_batch(pairs, run_settings)
     print("snp calling ran in %.0f s" % (time.time() - started), flush=True)
     for r in results:
         print("sample %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
@@ -316,6 +327,14 @@ FAILED_ERROR = ("error: FastqError: broken_1.fastq: record 501 has a quality lin
                 "but a sequence of length 150")
 
 
+def check_inputs_untouched(run_dir):
+    """Problems if the run wrote into its inputs folder (#155: samtools faidx put <genome>.fai beside
+    the user's reference). [] if it wrote nothing there."""
+    inputs = Path(run_dir) / "inputs"
+    written = sorted(q.name for q in inputs.iterdir() if q.name.endswith(".fai")) if inputs.is_dir() else []
+    return ["%s: written into the inputs folder (#155)" % name for name in written]
+
+
 def write_broken_sample(folder):
     """broken_{1,2}.fastq: the first 1,000 merlin pairs with one quality line 10 characters short of
     its read. The input check rejects it before any tool reads it, so the sample fails in stage
@@ -412,6 +431,8 @@ def main(argv=None):
         status |= bool(problems)
     expected = expected_outputs(SAMPLES, failed)
     problems = check_batch(outs[0], list(SAMPLES), failed)
+    for o in outs:
+        problems += check_inputs_untouched(o.parent)
     summary = outs[0] / "batch_summary.txt"
     print("batch     : %s" % (summary.read_text().strip().replace("\n", " | ") if summary.is_file() else "no summary"))
     for line in problems:

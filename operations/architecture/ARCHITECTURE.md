@@ -322,7 +322,9 @@ object API, no pyplot or Qt, #134); the window keeps the folder check and the tw
 runs without a window (#135, ADR-0007's shape). The window pairs the selected FASTQs and builds the run
 settings (threads, base quality, deduplication, the reference, its GFF and CDS, the output folder);
 `check_inputs()` holds today's five checks, in today's order. Samples run in selection order, each in a
-`<sample>_4864985345_tempFolder` in the scratch folder. Since #140 the window runs the batch on a
+`<sample>_4864985345_tempFolder` in the scratch folder. The reference is copied into that folder and
+indexed there (`samtools faidx`, lofreq `-f`), so nothing is written beside the user's FASTA, whose folder
+may be read-only; `restore_reference()` puts the user's path back in the VCF header (#155). Since #140 the window runs the batch on a
 worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. The smoke
 harness calls `call_snps_batch()` directly, or through the window with `--via-window`.
 
@@ -620,6 +622,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | ~~`>null` redirects write a literal file `null`~~ | Throughout | — | Done (#10) |
 | prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break is caught by the input FASTQ check (#86, ADR-0006) |
 | ~~A genome missing sequence at an end is shorter, with no report~~ | assembly stages 2–3, 6 | — | **Fixed** (#116): stage 6 reports a **missing end** over 1,000 bp in `logFile.log` (`utils/genomeends.py`). Rebuilding it from the fill reads → #122; showing it in the batch summary → #123 |
+| ~~SNP calling writes `<reference>.fai` beside the user's reference; every sample fails if that folder is read-only~~ | `utils/snpcallingpipeline.py` | — | **Fixed** (#155): a copy in the sample's temp folder is indexed; the smoke harness runs with its inputs read-only |
 | ~~SNP calling: lofreq `call-parallel` threshold depends on thread count~~ | `snpCallingQt.py` | — | Closed, not reproducible (#63; ADR-0005 addendum) |
 | ~~GUI doesn't scale on high-DPI displays (tiny, or text cut off)~~ | all windows | — | **Fixed** (#108): one scale factor for every window (`uiscale.py`; override `GRACY_SCALE`) |
 | Linux-only despite partial `sys.platform == "win32"` checks | Throughout | Low | Open (by design: Linux/HPC only) |

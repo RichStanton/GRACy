@@ -176,12 +176,6 @@ class Ui_Form(object):
 		self.batch = None
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
-
-
-
-
-
-
 	onlyfiles = []
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
@@ -232,16 +226,11 @@ class Ui_Form(object):
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq","").split("/"))[-1]+"  <---")
 				else:
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq","").split("/"))[-1])
-			
-		
-		
-
 
 	def selectRecodingFile(self):
 		filename, __ = QFileDialog.getOpenFileName(None,"Select recoding file","./")
 		if len(filename)>2:
 			self.recodingFileEntry.setText(filename)
-
 
 	def selectBowtieIndex(self):
 		filename, __ = QFileDialog.getOpenFileName(None,"Select human bowtie2 index","./","*.rev.1.bt2")

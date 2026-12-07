@@ -292,8 +292,6 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 
 		log("Starting filtering for reads in dataset "+get_prefix(codes[(dataset[0].split("/"))[-1]]))
 
-
-
 		shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")
 		shutil.copyfile(dataset[1], "tempReads_140875_2.fastq")
 		#Check the format of the input fastq file header
@@ -302,20 +300,15 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 		if " 1" in header:
 			runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
-
 		log( "Calculating the number of reads")
 
 		lineCount = count_lines(dataset[0])   # was `wc -l`
-
-
 
 		numberOfReads = lineCount/2
 		originalReadsNumber = numberOfReads
 		datasetStatistics[dataset].append(numberOfReads)
 
 		log( "Done!\nNumber of reads: "+str(numberOfReads)+"")
-
-
 
 		# The original reads' Merlin statistics come from the reads as given, before host removal and
 		# trimming replace tempReads_140875_* (#76); they are reported after the filtering rows.
@@ -332,45 +325,27 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 
 			log( "Mapping reads to the host reference genome....")
 
-
 			runner.run("bowtie2", "--local", "-x", bowtie2Ref.replace(".rev.1.bt2",""), "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-p", str(settings.threads), "-S", "hostAlignment_140875.sam")
-			#subprocess.call(installationDirectory+"src/conda/bin/bowtie2 --local -x "+bowtie2Ref.replace(".1.bt2","")+" -1 tempReads_140875_1.fastq -2 tempReads_140875_2.fastq -p "+self.numThreadsCombo.currentText()+" -S hostAlignment_140875.sam",shell=True)
-
-
 
 			log( "Converting alignment format for reads")
-
 
 			runner.run("samtools", "view", "-bS", "-h", "hostAlignment_140875.sam", stdout="hostAlignment_140875.bam")
 
 			log( "Done!")
 
-
-
-
-
 			log( "Extracting unmapped reads")
-
-
 
 			runner.run("bam2fastq", "--no-aligned", "--force", "--strict", "-o", "unmapped_140875#.fq", "hostAlignment_140875.bam")
 
-
-
 			log( "Done!")
-
-
 
 			os.replace("unmapped_140875_1.fq", "tempReads_140875_1.fastq")
 			os.replace("unmapped_140875_2.fq", "tempReads_140875_2.fastq")
 			remove_files("hostAlignment_140875.bam")
 
-
 			log( "Calculating the number of host free reads")
 
-
 			lineCount = count_lines("tempReads_140875_1.fastq")
-
 
 			numberOfReads = lineCount/2
 			datasetStatistics[dataset].append(str(numberOfReads))
@@ -378,22 +353,10 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 
 			log( "Done!...... Number of reads: "+str(numberOfReads)+"")
 
-
-
-
-
-
-			#step += 1
-			#self.progressbar['value']=int( (step/numStep)*100)
-
-
 		if settings.trimming == True:
 			suffixCode += "_tr"
 
-
 			log( "Trimming reads for dataset "+get_prefix(codes[(dataset[0].split("/"))[-1]]))
-
-
 
 			ctx.stage = "trimming"
 			print("Performing trim_galore")
@@ -405,24 +368,15 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 			else:
 				runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
-
-
-
 			log( "Done!")
-
-
-
 
 			os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
 			os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
 			remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
 
-
 			log( "Calculating the number reads after trimming")
 
-
 			lineCount = count_lines("tempReads_140875_1.fastq")
-
 
 			numberOfReads = lineCount/2
 			datasetStatistics[dataset].append(str(numberOfReads))
@@ -430,19 +384,11 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 
 			log( "Done!...... Number of reads: "+str(numberOfReads)+"")
 
-
-
-
-
-
 		filteredReadsNumber = numberOfReads   # after host removal and trimming, whichever ran (#76)
 
 		if settings.deduplication == True:
 
-
 			log( "Performing deduplication on dataset "+get_prefix(codes[(dataset[0].split("/"))[-1]]))
-
-
 
 			ctx.stage = "deduplication"
 			with open("dedupTemplate.txt", "w") as fh:
@@ -454,17 +400,9 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 
 			log( "Done!")
 
-
-
-
-
-
 			log( "Calculating the number reads after deduplicating for dataset "+get_prefix(codes[(dataset[0].split("/"))[-1]]))
 
-
-
 			lineCount = count_lines(dedupFileName1)
-
 
 			numberOfReads = lineCount/2
 			dedupReadsNumber = numberOfReads
@@ -472,10 +410,6 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 			datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
 
 			log( "Done!...... Number of reads: "+str(numberOfReads)+"")
-
-
-
-
 
 		if settings.merlin_alignment == True:
 			datasetStatistics[dataset].extend(originalMerlinStatistics)
@@ -486,7 +420,6 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 				# The plot is named after the reads it shows (was always "_nh_tr_dd", whatever ran).
 				ctx.stage = "Merlin alignment (deduplicated)"
 				datasetStatistics[dataset].extend(merlinStatistics(dedupFileName1, dedupFileName2, prefix+suffixCode+"_dd", dedupReadsNumber, "deduplicated reads"))
-
 
 		ctx.stage = "outputs"
 		shutil.move("tempReads_140875_1.fastq", outputFolder+"/"+get_prefix(codes[(dataset[0].split("/"))[-1]])  +suffixCode+"_1.fastq")
@@ -501,8 +434,6 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 			print(statisticsToReport[a],datasetStatistics[dataset][a])
 
 		remove_files("*.sam", "*.bam", "readsMapping", "avCoverage.txt", "breadth.txt")
-
-
 
 		for item in datasetStatistics:
 			print(item)
@@ -584,7 +515,6 @@ def filter_batch(pairs, settings, log=print, on_sample=None):
 		outfile = open("summaryTable.txt","w")
 		outfile.write("Statistics\t")
 
-
 		for item in datasetStatistics:
 			outfile.write(get_prefix(codes[(item[0].split("/"))[-1]])  +"\t")
 		outfile.write("\n")
@@ -593,7 +523,6 @@ def filter_batch(pairs, settings, log=print, on_sample=None):
 			for item in datasetStatistics:
 				outfile.write(str(datasetStatistics[item][a])+"\t")
 			outfile.write("\n")
-
 
 		outfile.close()
 		shutil.move("summaryTable.txt", os.path.join(outputFolder, "summaryTable.txt"))

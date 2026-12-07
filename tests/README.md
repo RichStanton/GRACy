@@ -203,6 +203,13 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   dropped from the fingerprint). The stubs number accessions by sample name, not call order.
   Since #137 the harness calls `dbsubmissionpipeline.submit_batch` directly, with no window: the
   batch's results stand in for the end-of-batch dialog, and a `SubmissionStopped` is a failure.
+  `--with-failing-sample --via-window` (#142) runs each mode's batch through the real ENA submission
+  window offscreen (its three dropdowns set per mode, the tables and credentials entered, Submit pressed
+  from the batch folder). It checks each mode's end-of-batch dialog (a Warning saying 2 of 3), that the
+  GUI thread never went more than 2 s without a tick, measured from Submit to the dialog because
+  `existing` finishes within a tick, and that the sentinel password is in nothing the window showed:
+  terminal output or dialog text. Still no network. Run it whenever the window or `utils/qtbatch.py`
+  changes.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
@@ -288,7 +295,11 @@ the password is in no `repr`, file or log line after a failed project creation; 
 `SubmissionStopped` cases (no summary, no table); per-sample failover; fresh accessions on a second
 run; selection order and `on_sample`; the batch folder; and `check_inputs()`'s six checks.
 `test_readpairs.py` covers `get_prefix(gz=True)`. `test_dbsubmission_window.py` drives the window
-offscreen with `submit_batch` replaced by a recorder, including the "ENA submission stopped" dialog.
+offscreen with `submit_batch` replaced by fakes, which run on the window's worker thread (#142). It checks
+the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 13 inputs
+are disabled while the batch runs, and that closing is refused with ENA's longer message. It also checks
+that the password shows as `<hidden>` in a stop or crash, in the log, on the terminal and in the dialog.
+`test_qtbatch.py` covers `guard_close`'s optional message (#142) and its default, `CLOSE_REFUSED`.
 
 **The headless annotation pipeline** (#136). `test_annotationpipeline.py` runs `annotate_batch()` with
 no Qt or toolchain (Biopython only), so it runs in CI: genomes whose FASTA isn't there fail in stage

@@ -85,9 +85,10 @@ CLOSE_REFUSED = ("A batch is running. The window can be closed when it finishes.
 
 
 class _CloseGuard(QtCore.QObject):
-    def __init__(self, widget, running):
+    def __init__(self, widget, running, message):
         super().__init__(widget)
         self._running = running
+        self._message = message
 
     def eventFilter(self, obj, event):
         if event.type() == QtCore.QEvent.Close and self._running():
@@ -95,17 +96,18 @@ class _CloseGuard(QtCore.QObject):
             msg = QMessageBox()
             msg.setIcon(QMessageBox.Information)
             msg.setWindowTitle("Batch running")
-            msg.setText(CLOSE_REFUSED)
+            msg.setText(self._message)
             msg.setStandardButtons(QMessageBox.Ok)
             msg.exec_()
             return True
         return False
 
 
-def guard_close(widget, running):
+def guard_close(widget, running, message=CLOSE_REFUSED):
     """Refuse to close `widget` while `running()` is true, and say how to stop the batch instead (#126).
-    Closing mid-batch would leave its thread running with no window; the guard is owned by `widget`."""
-    guard = _CloseGuard(widget, running)
+    Closing mid-batch would leave its thread running with no window; the guard is owned by `widget`.
+    `message` is what the refusal says: a module can add to CLOSE_REFUSED what stopping means for it (#142)."""
+    guard = _CloseGuard(widget, running, message)
     widget.installEventFilter(guard)
     return guard
 

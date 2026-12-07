@@ -34,6 +34,12 @@ them), the summary is checked instead, with the batch's results (the window's on
 puts `broken` first (rows in run-time copies of the tables; FASTQs that don't exist): webin-cli rejects
 it, so it must fail alone in stage "reads submission" with webin's ERROR lines in its marker, keep its
 sample accession in the table, and leave the others matching the golden.
+
+--via-window (with --with-failing-sample) runs each mode's batch through the real ENA submission window
+instead, offscreen, on its worker thread (#142): the mode's three dropdowns set, the tables, username
+and password entered, Submit pressed from the batch folder, and Qt's event loop run until the
+end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on the GUI thread kept ticking.
+The sentinel password must also be in nothing the window showed: no terminal output, no dialog text.
 """
 
 import json
@@ -450,7 +456,9 @@ def make_install_tree(root):
     return root
 
 
-def run_mode(mode_dir, mode, failing=False):
+def run_mode(mode_dir, mode, failing=False, window=None):
+    """Run one mode's batch with the stubs, in its own folder. With `window`, a dict, the batch runs
+    through the real window instead (#142), which fills it in (see _batch_through_window)."""
     mode_dir = Path(mode_dir).resolve()
     mode_dir.mkdir(parents=True, exist_ok=True)
     pairs = prepare_inputs(mode_dir / "inputs")
@@ -484,7 +492,10 @@ def run_mode(mode_dir, mode, failing=False):
     exited = None
     results = []
     try:
-        results = dbsubmissionpipeline.submit_batch(pairs, settings)
+        if window is not None:
+            _batch_through_window(pairs, m, settings, window)
+        else:
+            results = dbsubmissionpipeline.submit_batch(pairs, settings)
     except SystemExit as e:
         exited = "the module called exit(%s)" % (e.code,)
     except dbsubmissionpipeline.SubmissionStopped as e:
@@ -496,7 +507,10 @@ def run_mode(mode_dir, mode, failing=False):
                 os.environ.pop(k, None)
             else:
                 os.environ[k] = v
-    print("%-8s : submission ran in %.0f s" % (mode, time.time() - started), flush=True)
+    print("%-8s : submission ran in %.0f s%s" % (mode, time.time() - started,
+                                                 " (through the window)" if window is not None else ""), flush=True)
+    if window is not None:   # the window's dialog is checked instead (check_window)
+        return mode_dir, ([exited] if exited else [])
     # The batch's results, which the window shows as its end-of-batch dialog.
     problems = []
     want = (len(SAMPLES), len(SAMPLES) + (1 if failing else 0))
@@ -504,6 +518,116 @@ def run_mode(mode_dir, mode, failing=False):
     if got != want:
         problems.append("expected %d of %d samples completed, got %d of %d" % (want + got))
     return mode_dir, problems + ([exited] if exited else [])
+
+
+# --- Through the window (#142): the batch on the window's worker thread --------------------------
+WINDOW = REPO / "src" / "scripts" / "dbsubmission" / "dbsubmissionQt.py"
+TICK_MS = 50          # a timer on the window's (GUI) thread ticks this often while the batch runs
+MAX_FROZEN_S = 2.0    # the longest the window may go without a tick: it repaints and answers
+
+
+def check_window(window):
+    """What the window reported for a --with-failing-sample --via-window mode: its end-of-batch dialog
+    says 2 of 3 completed, as a warning; its timer kept ticking; and nothing it showed (terminal output,
+    dialog text) holds the password (#142). Returns problems."""
+    problems = []
+    dialog = window.get("dialog")
+    if dialog is None:
+        problems.append("the window showed no end-of-batch dialog")
+    elif dialog[:2] != ["Warning", "ENA submission finished"] or "2 of 3 samples completed" not in dialog[2]:
+        problems.append("the window's dialog is %r, expected a Warning 'ENA submission finished' saying "
+                        "'2 of 3 samples completed'" % ([d.replace(SENTINEL, MASK) for d in dialog],))
+    if window.get("max_gap", float("inf")) > MAX_FROZEN_S:
+        problems.append("the window froze: its timer went %.1f s without a tick (at most %.1f s allowed; "
+                        "%d ticks in all)" % (window.get("max_gap", float("inf")), MAX_FROZEN_S,
+                                              window.get("ticks", 0)))
+    if SENTINEL in window.get("shown", ""):
+        problems.append("the window showed the password (in its terminal output or a dialog)")
+    return problems
+
+
+class _Tee(io.TextIOBase):
+    """Writes through to `stream` and keeps a copy: what the window printed to the terminal."""
+
+    def __init__(self, stream, copy):
+        self._stream, self._copy = stream, copy
+
+    def write(self, text):
+        self._copy.append(text)
+        return self._stream.write(text)
+
+    def flush(self):
+        self._stream.flush()
+
+
+def _batch_through_window(pairs, combos, settings, window):
+    """Run the batch as a user would: the pairs picked in the real window, its dropdowns set to
+    `combos`, the tables, username and password entered, Submit pressed from the batch folder (the
+    window submits from the folder GRACy was started from), and Qt's event loop running until the
+    end-of-batch dialog. Fills `window` with that dialog (icon name, title, text), how steadily the GUI
+    thread ticked, and everything it showed (terminal output, every dialog's text and detail)."""
+    import importlib.util
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    spec = importlib.util.spec_from_file_location("dbsubmissionQt", str(WINDOW))
+    qt = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qt)
+    box = qt.QMessageBox
+    app = qt.QtWidgets.QApplication.instance() or qt.QtWidgets.QApplication([])
+    icons = {box.Information: "Information", box.Warning: "Warning", box.Critical: "Critical"}
+    window["dialog"] = None
+    shown = []
+
+    marks = []   # Submit pressed, the timer's ticks, the dialog: the gaps between them
+
+    def record(msg):   # the first dialog ends the run, as clicking OK on it would end the user's wait
+        window["dialog"] = [icons.get(msg.icon(), str(msg.icon())), msg.windowTitle(), msg.text()]
+        shown.extend([msg.text(), msg.detailedText()])
+        marks.append(time.monotonic())
+        app.quit()
+        return 0
+    box.exec_ = record
+
+    form = qt.QtWidgets.QWidget()
+    ui = qt.Ui_Form()
+    ui.setupUi(form, settings.installation_directory)
+    for name, text in sorted(combos.items()):
+        combo = getattr(ui, name)
+        combo.setCurrentText(text)
+        if combo.currentText() != text:
+            raise RuntimeError("the window's %s has no %r" % (name, text))
+    for entry, text in ((ui.projectInfoEntry, settings.project_table), (ui.sampleInfoEntry, settings.sample_table),
+                        (ui.readsInfoEntry, settings.reads_table), (ui.usernameEntry, settings.username),
+                        (ui.passwordEntry, settings.password)):
+        entry.setText(text)
+    ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked
+    ui.ifolder = settings.input_dir
+    for a, _ in pairs:
+        ui.selectedFilesArea.append(qt.get_prefix(os.path.basename(a), gz=True))
+    form.show()
+
+    timer = qt.QtCore.QTimer()
+    timer.timeout.connect(lambda: marks.append(time.monotonic()))
+    timer.start(TICK_MS)
+
+    def submit():
+        marks.append(time.monotonic())
+        ui.pushButton_6.click()
+    qt.QtCore.QTimer.singleShot(0, submit)
+    here = os.getcwd()
+    os.chdir(settings.batch_dir)
+    out, err = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = _Tee(out, shown), _Tee(err, shown)
+    try:
+        app.exec_()
+    finally:
+        sys.stdout, sys.stderr = out, err
+        os.chdir(here)   # the harness's own paths (--golden) are relative to where it was started
+    timer.stop()
+    # Gaps from Submit to the dialog, not only between ticks: `existing` finishes within a tick or two,
+    # which is no freeze (#142).
+    window["ticks"] = max(len(marks) - 2, 0)
+    window["max_gap"] = max((b - a for a, b in zip(marks, marks[1:])), default=float("inf"))
+    window["shown"] = "".join(shown)
 
 
 def check_mode(mode_dir, mode, failing=False):
@@ -562,10 +686,15 @@ def fingerprints(mode_dirs, failing=False):
     return fp
 
 
-def run_all(base, failing=False):
+def run_all(base, failing=False, windows=None):
+    """Run every mode. With `windows`, a dict, each mode runs through the window; windows[mode] gets
+    what it reported."""
     dirs, problems = {}, {}
     for mode in MODES:
-        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing)
+        window = None
+        if windows is not None:
+            window = windows[mode] = {}
+        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing, window)
     return dirs, problems
 
 
@@ -581,8 +710,17 @@ def main(argv=None):
                    help="check an earlier run's folder (holding test/ live/ existing/) instead of running again")
     p.add_argument("--with-failing-sample", action="store_true",
                    help="put a sample webin-cli rejects first: it must fail alone, the others still match (#50)")
+    p.add_argument("--via-window", action="store_true",
+                   help="with --with-failing-sample: run each mode's batch through the real ENA submission "
+                        "window, offscreen, and check its dialog, that it stayed responsive and that it showed "
+                        "no password (#142)")
     args = p.parse_args(argv)
+    if args.via_window and not args.with_failing_sample:
+        p.error("--via-window checks the --with-failing-sample batch's dialog; give both")
+    if args.via_window and args.outputs:
+        p.error("--via-window runs the batch; it can't check --outputs from an earlier run")
     failing = args.with_failing_sample
+    windows = {} if args.via_window else None
 
     if args.outputs:
         base = args.outputs.resolve()
@@ -600,13 +738,19 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        runs = [run_all(base / ("run%d" % i), failing) for i in range(1, 3 if args.twice else 2)]
+        runs = [run_all(base / ("run%d" % i), failing, windows) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     dirs, run_problems = runs[0]
     for mode in MODES:
         found, notes = check_mode(dirs[mode], mode, failing)
         problems = run_problems[mode] + found
+        if windows is not None:
+            found = check_window(windows[mode])
+            print("%-8s : window %s; GUI timer ticked %d times, longest gap %.2f s" % (
+                mode, "ok (dialog '%s', 2 of 3, no password shown)" % windows[mode]["dialog"][1] if not found
+                else "FAILED", windows[mode].get("ticks", 0), windows[mode].get("max_gap", float("inf"))))
+            problems += found
         print("%-8s : %s" % (mode, "plausible" if not problems else "IMPLAUSIBLE"))
         for line in problems:
             print("  - " + line)

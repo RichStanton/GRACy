@@ -1,7 +1,7 @@
 # GRACy — Combined Improvement Plan
 
 **Date:** 2026-07-09 · **Status:** backlog filed as GitHub issues #2–#17 (see `../delivery/backlog.md`); item 6 done for every
-module (#14, #133–#137), the windows moving off the GUI thread in #126, #138–#142 ·
+module (#14, #133–#137), and every window runs its batch off the GUI thread (#126, #138–#142) ·
 **Basis:** merged from two reviews —
 the correctness/hygiene pass (impact × risk) and the depth pass (seams, deletion test,
 `operations/archive/initial_review.md`). All figures verified against source.

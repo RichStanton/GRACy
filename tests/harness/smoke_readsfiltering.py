@@ -27,7 +27,9 @@ and sampleB must still match the golden.
 --via-window (with --with-failing-sample) runs that batch through the real reads filtering window
 instead, offscreen, on its worker thread (#138): the same settings set in its widgets, Run pressed, and
 Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on
-the GUI thread kept ticking.
+the GUI thread kept ticking. It starts from a folder holding decoys of the kinds the pipeline used to
+delete or move there (#144: `keep.bam`, `keep.sam`, `sampleA_notes.txt`, `coverage.txt`): every one must
+still be there afterwards, byte-identical, and no `.scratch_readsfiltering_*` may be left in the output.
 """
 
 import sys
@@ -229,8 +231,10 @@ def run_once(run_dir, failing=False, window=None):
         scratch_dir=str(work), bowtie_index=str(index), recoding_file=str(table))
     started = time.time()
     if window is not None:
+        write_decoys(work)   # Run is pressed from here: the folder GRACy was started from (#144)
         _batch_through_window(pairs, settings, window)
         print("reads filtering ran in %.0f s (through the window)" % (time.time() - started), flush=True)
+        window["start_folder"] = check_start_folder(work, out)
         return out
     results = readsfilteringpipeline.filter_batch(pairs, settings)
     print("reads filtering ran in %.0f s" % (time.time() - started), flush=True)
@@ -259,13 +263,50 @@ def check_window(window):
         problems.append("the window froze: its timer went %.1f s without a tick (at most %.1f s allowed; "
                         "%d ticks in all)" % (window.get("max_gap", float("inf")), MAX_FROZEN_S,
                                               window.get("ticks", 0)))
+    problems += window.get("start_folder", [])
+    return problems
+
+
+# #144: what a user might keep in the folder GRACy is started from, of the kinds the pipeline used to
+# delete (*.bam, *.sam, coverage.txt) or move into the output folder (<sample>*) when it worked there.
+DECOYS = {
+    "keep.bam": b"not really a BAM: the user's own file\n",
+    "keep.sam": b"@HD\tVN:1.6\n",
+    "sampleA_notes.txt": b"the user's notes on sampleA\n",
+    "coverage.txt": b"the user's coverage table\n",
+}
+SCRATCH_PREFIX = ".scratch_readsfiltering_"
+
+
+def write_decoys(folder):
+    for name, data in DECOYS.items():
+        (Path(folder) / name).write_bytes(data)
+
+
+def check_start_folder(start, out):
+    """Problems if a decoy in `start` was deleted, moved into `out` or changed, or if a scratch folder
+    was left in `out` (#144)."""
+    start, out = Path(start), Path(out)
+    problems = []
+    for name, data in sorted(DECOYS.items()):
+        here = start / name
+        if (out / name).exists() and not here.exists():
+            problems.append("%s was moved into the output folder from the start folder" % name)
+        elif not here.exists():
+            problems.append("%s was deleted from the start folder" % name)
+        elif here.read_bytes() != data:
+            problems.append("%s in the start folder was changed" % name)
+    left = sorted(p.name for p in out.glob(SCRATCH_PREFIX + "*"))
+    if left:
+        problems.append("scratch folder(s) left in the output folder: %s" % ", ".join(left))
     return problems
 
 
 def _batch_through_window(pairs, settings, window):
     """Run the batch as a user would: the pairs picked in the real window, `settings` set in its
-    widgets, Run pressed from the scratch folder (the window's scratch folder is the one GRACy was
-    started from), and Qt's event loop running until the end-of-batch dialog. Fills `window` with that
+    widgets, Run pressed from `settings.scratch_dir` (the headless run's scratch folder; here, the
+    folder GRACy was started from: the window makes its own scratch folder, #144), and Qt's event
+    loop running until the end-of-batch dialog. Fills `window` with that
     dialog (icon name, title, text) and how steadily the GUI thread ticked."""
     import importlib.util
     import os

@@ -185,6 +185,148 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertEqual(self.lines, [])
 
 
+class TheRecodingTableIsCheckedFirst(Batch):
+    """#146: with recoding on, a table that would crash the batch or fail samples late is a problem
+    before anything runs. Only the rows for the selected files are checked for faults 3-6."""
+
+    TEXTS = {1: "The recoding table can't be read",
+             2: "Some lines of the recoding table have no tab",
+             3: "Some selected files aren't in the recoding table",
+             4: "Some new names in the recoding table aren't read 1 names",
+             5: "Two selected samples get the same new name",
+             6: "A selected file is listed twice in the recoding table with different new names"}
+
+    def table(self, text):
+        path = os.path.join(self.dir, "codes.txt")
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+    def check(self, pairs, table):
+        """The table's problem from check_inputs (the only one), and filter_batch raising before
+        anything runs or is written."""
+        problems = rfp.check_inputs(pairs, self.settings(name_recoding=True, recoding_file=table))
+        self.assertEqual(len(problems), 1, problems)
+        with self.assertRaises(ValueError) as caught:
+            self.run_batch(pairs, name_recoding=True, recoding_file=table)
+        self.assertIn(problems[0].text, str(caught.exception))
+        self.assertFalse(os.path.exists(self.batch_dir))
+        self.assertEqual(os.listdir(self.scratch), [])
+        self.assertEqual(self.lines, [])
+        return problems[0]
+
+    def test_1_a_table_that_cant_be_read(self):
+        # Today: FileNotFoundError from the batch, which the window shows as a crash.
+        missing = os.path.join(self.dir, "nope.txt")
+        problem = self.check([self.pair("a")], missing)
+        self.assertEqual(problem.text, self.TEXTS[1])
+        self.assertIn(missing, problem.detail)
+        self.assertIn("No such file", problem.detail)
+
+    def test_2_lines_without_a_tab(self):
+        # Today: IndexError from the batch.
+        table = self.table("a_1.fastq\tp1_1.fastq\nb_1.fastq p2_1.fastq\n\njunk\n")
+        problem = self.check([self.pair("a")], table)
+        self.assertEqual(problem.text, self.TEXTS[2])
+        self.assertIn("line 2", problem.detail)
+        self.assertIn("line 4", problem.detail)
+        self.assertNotIn("line 1:", problem.detail)
+
+    def test_3_a_selected_file_not_in_the_table(self):
+        # Today: KeyError in the sample, which fails in stage setup with no FAILED marker.
+        table = self.table("a_1.fastq\tp1_1.fastq\n")
+        problem = self.check([self.pair("a"), self.pair("b"), self.pair("c")], table)
+        self.assertEqual(problem.text, self.TEXTS[3])
+        self.assertIn("b_1.fastq", problem.detail)
+        self.assertIn("c_1.fastq", problem.detail)
+        self.assertNotIn("a_1.fastq", problem.detail)
+
+    def test_4_a_new_name_that_isnt_a_read_1_name(self):
+        # Today: get_prefix gives None and the sample fails with a TypeError, no FAILED marker.
+        table = self.table("a_1.fastq\tpatient1.fastq\nb_1.fastq\tp2_1.fastq\n")
+        problem = self.check([self.pair("a"), self.pair("b")], table)
+        self.assertEqual(problem.text, self.TEXTS[4])
+        self.assertIn("patient1.fastq", problem.detail)
+        self.assertIn("_R1_001.fastq", problem.detail)   # the accepted endings
+
+    def test_5_two_selected_samples_get_the_same_new_name(self):
+        # Today: the second sample's outputs overwrite the first's.
+        table = self.table("a_1.fastq\tp1_1.fastq\nb_1.fastq\tp1_R1_001.fastq\n")
+        problem = self.check([self.pair("a"), self.pair("b")], table)
+        self.assertEqual(problem.text, self.TEXTS[5])
+        self.assertIn("a_1.fastq", problem.detail)
+        self.assertIn("b_1.fastq", problem.detail)
+        self.assertIn("p1", problem.detail)
+
+    def test_6_a_selected_file_listed_twice_with_different_names(self):
+        # Today: the first row wins, silently.
+        table = self.table("a_1.fastq\tp1_1.fastq\na_1.fastq\tp9_1.fastq\n")
+        problem = self.check([self.pair("a")], table)
+        self.assertEqual(problem.text, self.TEXTS[6])
+        self.assertIn("p1_1.fastq", problem.detail)
+        self.assertIn("p9_1.fastq", problem.detail)
+
+    def test_a_blank_line_doesnt_end_the_table(self):
+        # Today the rows after a blank line are ignored, so b fails with a KeyError.
+        table = self.table("a_1.fastq\tp1_1.fastq\n\nb_1.fastq\tp2_1.fastq\n")
+        pairs = [self.pair("a"), self.pair("b")]
+        self.assertEqual(rfp.check_inputs(pairs, self.settings(name_recoding=True, recoding_file=table)), [])
+        results = self.run_batch(pairs, name_recoding=True, recoding_file=table)
+        self.assertEqual([(r.name, r.ok) for r in results], [("p1", True), ("p2", True)])
+
+    def test_identical_repeats_and_other_rows_are_fine(self):
+        table = self.table("a_1.fastq\tp1_1.fastq\n/x/a_1.fastq\tp1_1.fastq\n"
+                           "a_2.fastq\tp1_2.fastq\nz_1.fastq\tnot a read name\ny_1.fastq\tp1_1.fastq\n")
+        self.assertEqual(rfp.check_inputs([self.pair("a")], self.settings(name_recoding=True, recoding_file=table)), [])
+
+    def test_several_faults_give_one_problem_listing_them_all(self):
+        table = self.table("a_1.fastq\tpatient1.fastq\nb_1.fastq\tp1_1.fastq\nb_1.fastq\tp2_1.fastq\n")
+        problems = rfp.check_inputs([self.pair("a"), self.pair("b"), self.pair("c")],
+                                    self.settings(name_recoding=True, recoding_file=table))
+        self.assertEqual(len(problems), 1)
+        self.assertEqual(problems[0].text, self.TEXTS[3])   # the first kind of fault names it
+        for name in ("c_1.fastq", "patient1.fastq", "p2_1.fastq"):
+            self.assertIn(name, problems[0].detail)
+
+    def test_with_recoding_off_the_table_isnt_read(self):
+        self.assertEqual(rfp.check_inputs([self.pair("a")], self.settings(recoding_file="/nope")), [])
+
+
+class ReadRecodingTable(unittest.TestCase):
+    """#146: the one parser, for check_inputs and the batch."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def table(self, text):
+        path = os.path.join(self.dir, "codes.txt")
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+    def test_keys_are_the_first_columns_basename_values_every_new_name_in_order(self):
+        codes, problems = rfp.read_recoding_table(self.table(
+            "/reads/a_1.fastq\tp1_1.fastq\n\nb_1.fastq\tp2_1.fastq\textra\na_1.fastq\tp9_1.fastq\n"))
+        self.assertEqual(problems, [])
+        self.assertEqual(codes, {"a_1.fastq": ["p1_1.fastq", "p9_1.fastq"], "b_1.fastq": ["p2_1.fastq"]})
+
+    def test_trailing_whitespace_and_windows_line_ends_are_dropped(self):
+        codes, _ = rfp.read_recoding_table(self.table("a_1.fastq\tp1_1.fastq  \r\n"))
+        self.assertEqual(codes, {"a_1.fastq": ["p1_1.fastq"]})
+
+    def test_lines_without_a_tab_are_problems_by_line_number(self):
+        codes, problems = rfp.read_recoding_table(self.table("a_1.fastq\tp1_1.fastq\nnope\n"))
+        self.assertEqual(codes, {"a_1.fastq": ["p1_1.fastq"]})
+        self.assertEqual(problems, ["line 2 has no tab: nope"])
+
+    def test_a_table_that_cant_be_read(self):
+        codes, problems = rfp.read_recoding_table(os.path.join(self.dir, "nope.txt"))
+        self.assertIsNone(codes)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("No such file", problems[0])
+
+
 class SharedPrefix(unittest.TestCase):
     """get_prefix moved out of the window into utils/readpairs.py (#133; genotyping's copy is #134)."""
 

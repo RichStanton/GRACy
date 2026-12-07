@@ -362,7 +362,15 @@ class ThroughTheWindow(unittest.TestCase):
                 .replace("seen = {}", "seen = {}; window = {}")
                 .replace("failing=%(failing)r)", "failing=%(failing)r, window=window)")
                 .replace("print(json.dumps(seen))",
-                         "seen['window'] = window; seen['cwd_kept'] = os.getcwd() == here; print(json.dumps(seen))"))
+                         "seen['window'] = window; seen['cwd_kept'] = os.getcwd() == here; print(json.dumps(seen))")
+                # The window checks the recoding table before the batch (#146), so it must be real:
+                # the harness's own.
+                .replace('h.prepare_inputs = lambda folder, failing=False: (Path(folder) / "host.rev.1.bt2", '
+                         'Path(folder) / "codes.txt")',
+                         'def _inputs(folder, failing=False):\n'
+                         '    Path(folder).mkdir(parents=True, exist_ok=True)\n'
+                         '    return Path(folder) / "host.rev.1.bt2", h.write_recoding_table(folder, failing)\n'
+                         'h.prepare_inputs = _inputs'))
         code = code % {"utils": str(REPO / "src" / "scripts" / "utils"), "harness": str(HARNESS),
                        "run_dir": run_dir, "failing": True}
         out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -379,7 +387,7 @@ class ThroughTheWindow(unittest.TestCase):
             "trimming": True, "deduplication": True, "merlin_alignment": True,
             "installation_directory": str(REPO) + "/",
             "adapter1": "", "adapter2": "", "bowtie_index": run_dir + "/inputs/host.rev.1.bt2",
-            "recoding_file": run_dir + "/inputs/codes.txt"})
+            "recoding_file": run_dir + "/inputs/recoding.tsv"})
         # The files are chosen through the window's own file dialog, given in reverse order, and the
         # window pairs them by name (#145), in read-1 path order: the reads folder before this
         # run's temp folder, and merlinVar_1 before merlin_1.

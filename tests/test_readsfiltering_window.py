@@ -131,7 +131,10 @@ class TheWindowDelegates(WindowTestCase):
         ui.adapter1Entry.setText("AGATCGGAAGAGC")
         ui.adapter2Entry.setText("")
         ui.bowtieIndexEntry.setText("/idx/human.rev.1.bt2")
-        ui.recodingFileEntry.setText("/t/codes.txt")
+        codes = os.path.join(self.dir, "codes.txt")   # a real table: it's checked before the run (#146)
+        with open(codes, "w") as fh:
+            fh.write("a_1.fastq\tpatientA_1.fastq\nb_1.fastq\tpatientB_1.fastq\n")
+        ui.recodingFileEntry.setText(codes)
         self.press_run()
 
         self.assertEqual(len(self.calls), 1)
@@ -142,7 +145,7 @@ class TheWindowDelegates(WindowTestCase):
             threads=6, batch_dir="results", host_removal=True, name_recoding=True, trimming=True,
             deduplication=False, merlin_alignment=True, installation_directory=REPO + "/",
             scratch_dir="-", adapter1="AGATCGGAAGAGC", adapter2="",
-            bowtie_index="/idx/human.rev.1.bt2", recoding_file="/t/codes.txt"))
+            bowtie_index="/idx/human.rev.1.bt2", recoding_file=codes))
 
     def test_a_bad_input_shows_the_first_problem_and_starts_no_batch(self):
         self.select("a")
@@ -153,6 +156,23 @@ class TheWindowDelegates(WindowTestCase):
         self.assertEqual(self.inputs(), [True] * len(INPUTS))
         self.assertEqual(self.dialogs, [(window.QMessageBox.Warning, "Warning", "An output folder should be selected.",
                                          "You should open the folder where all the produced output files will be saved")])
+
+    def test_a_bad_recoding_table_is_a_warning_and_starts_no_batch(self):
+        # #146: before, the batch read the table on its worker thread and crashed (Critical dialog).
+        with open("codes.txt", "w") as fh:
+            fh.write("other_1.fastq\tp1_1.fastq\n")
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.ui.sampleNameRecodingCheckbox.setChecked(True)
+        self.ui.recodingFileEntry.setText(os.path.join(self.dir, "codes.txt"))
+        self.press_run()
+        self.assertEqual(self.calls, [])
+        self.assertIsNone(self.ui.batch)
+        self.assertEqual(len(self.dialogs), 1)
+        icon, title, text, detail = self.dialogs[0]
+        self.assertEqual((icon, title, text),
+                         (window.QMessageBox.Warning, "Warning", "Some selected files aren't in the recoding table"))
+        self.assertIn("a_1.fastq: not in the table", detail)
 
     def test_no_files_selected(self):
         self.ui.outputFolderEntry.setText("results")

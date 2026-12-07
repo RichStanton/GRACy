@@ -205,7 +205,12 @@ from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers
 
 **Entry:** `readsFilteringQt.py` (the window) → `utils/readsfilteringpipeline.py`'s `filter_batch()`,
 which runs without a window (#133, ADR-0007's shape). The window pairs the selected FASTQs and builds
-the run settings; `check_inputs()` holds the checks made before a run. The coverage plots are drawn by
+the run settings; `check_inputs()` holds the checks made before a run. Since #146 that includes the
+recoding table (`read_recoding_table()`, the one parser; blank lines skipped): with recoding on, a table
+that can't be read, lines without a tab, or, for the selected read-1 files only, a file missing from it,
+a new name that isn't a read-1 name, two samples given one name, or a file listed twice with different
+names is one Warning naming every fault, and nothing runs (before, these crashed the batch or failed
+samples late, with no marker). The coverage plots are drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
 `utils/readpairs.py`. **Read pairs:** since #145 all four read windows (reads filtering, genotyping, SNP
 calling, ENA submission) pair the chosen files with `readpairs.pair_reads()`, by name: a file counts

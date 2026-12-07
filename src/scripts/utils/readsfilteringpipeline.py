@@ -80,6 +80,10 @@ def check_inputs(pairs, settings):
 	if settings.recoding_file == "" and settings.name_recoding:
 		problems.append(Problem("A valid recoding table should be provided",
 		                        "It seems like you chose to recode the your sequencing data filenames but you did not provide any recoding table file.\n You should select a file reporting two tab separated columns (see manual) "))
+	if settings.recoding_file != "" and settings.name_recoding:
+		problem = _recoding_table_problem(pairs, settings.recoding_file)
+		if problem:
+			problems.append(problem)
 	dnaBases = "agctAGCT"
 	adapter1Chars = settings.adapter1
 	adapter2Chars = settings.adapter2
@@ -95,22 +99,85 @@ def check_inputs(pairs, settings):
 	return problems
 
 
+def read_recoding_table(path):
+	"""The recoding table (#146): two tab-separated columns per line, a file name and the new file name
+	its outputs take. Returns (codes, problems): codes maps each first column's basename to its new
+	names, in table order, each once; problems are lines without a tab ("line N has no tab: ..."). Blank
+	lines are skipped (they used to end the table), as are columns after the second. A table that
+	can't be read gives (None, [its error])."""
+	try:
+		with open(path) as table:
+			lines = table.read().split("\n")
+	except (OSError, UnicodeDecodeError) as error:
+		return None, ["%s: %s" % (path, error)]
+	codes, problems = {}, []
+	for number, line in enumerate(lines, 1):
+		line = line.rstrip()
+		if not line:
+			continue
+		if "\t" not in line:
+			problems.append("line %d has no tab: %s" % (number, line))
+			continue
+		fields = line.split("\t")
+		names = codes.setdefault(fields[0].split("/")[-1], [])
+		if fields[1] not in names:
+			names.append(fields[1])
+	return codes, problems
+
+
+# The recoding table's faults, in the order check_inputs names the first one found (#146).
+_TABLE_FAULTS = (
+	"The recoding table can't be read",
+	"Some lines of the recoding table have no tab",
+	"Some selected files aren't in the recoding table",
+	"Some new names in the recoding table aren't read 1 names",
+	"Two selected samples get the same new name",
+	"A selected file is listed twice in the recoding table with different new names",
+)
+
+
+def _recoding_table_problem(pairs, path):
+	"""One Problem for everything wrong with the recoding table, or None. Only the rows for the
+	selected read-1 files are checked for names, so one table can serve many batches."""
+	codes, lines = read_recoding_table(path)
+	faults = {0: lines} if codes is None else {1: lines}
+	if codes is not None:
+		missing, not_read1, twice, samples = [], [], [], {}
+		for one, _ in pairs:
+			name = one.split("/")[-1]
+			new = codes.get(name)
+			if not new:
+				missing.append("%s: not in the table" % name)
+			elif len(new) > 1:
+				twice.append("%s: listed as %s" % (name, ", ".join(new)))
+			elif get_prefix(new[0]) is None:
+				not_read1.append("%s: %s isn't a read 1 name" % (name, new[0]))
+			else:
+				samples.setdefault(get_prefix(new[0]), []).append(name)
+		faults[2] = missing
+		faults[3] = not_read1
+		faults[4] = ["%s: all become sample %s" % (", ".join(names), sample)
+		             for sample, names in sorted(samples.items()) if len(names) > 1]
+		faults[5] = twice
+	found = [kind for kind in sorted(faults) if faults[kind]]
+	if not found:
+		return None
+	detail = []
+	for kind in found:
+		detail.append(_TABLE_FAULTS[kind] + ":")
+		detail.extend("  " + line for line in faults[kind])
+		if kind == 3:
+			detail.append("  A new name must end with _1.fastq, _R1_001.fastq, _1.fq or _R1_001.fq.")
+	return Problem(_TABLE_FAULTS[found[0]], "%s\n\n%s" % (path, "\n".join(detail)))
+
+
 def _read_codes(pairs, settings):
-	"""File name -> the name its outputs take: from the recoding table, or each file's own name."""
-	#Check recoding file
+	"""File name -> the name its outputs take: from the recoding table (check_inputs has checked
+	it), or each file's own name."""
 	codes = {}
 	if settings.name_recoding == True:
-		rcodefile = open(settings.recoding_file)
-
-
-		while True:
-			line = rcodefile.readline().rstrip()
-			if not line:
-				break
-			fields = line.split("\t")
-			oldName = (fields[0].split("/"))[-1]
-			if not oldName in codes:
-				codes[oldName]=fields[1]
+		table, _ = read_recoding_table(settings.recoding_file)
+		codes = {name: new[0] for name, new in table.items()}
 	else:
 		for item in pairs:
 			justFile = item[0].split("/")[-1]

@@ -170,7 +170,8 @@ class Ui_Form(object):
 
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
-		self.outputFolderEntry.setText(folderName)
+		if folderName:   # a cancelled dialog leaves the entry as it was (#150)
+			self.outputFolderEntry.setText(folderName)
 
 	def runGenotyping(self):
 		# The pipeline runs headless (#134, ADR-0007); this window passes it the read pairs it paired
@@ -250,7 +251,7 @@ class Ui_Form(object):
 
 	def plotGenotypes(self):
 		outputFolder = self.outputFolderEntry.text()
-		if outputFolder == "":
+		if outputFolder.strip() == "":   # a blank entry: no folder chosen (#150)
 			msg = QMessageBox()
 			msg.setIcon(QMessageBox.Warning)
 			msg.setText("An output folder should be selected.")
@@ -285,7 +286,7 @@ class Ui_Form(object):
 		self.label_4.setText(_translate("Form", "Minimum genotype frequency"))
 		self.label_5.setText(_translate("Form", "Number of threads"))
 		self.label_6.setText(_translate("Form", "Log window"))
-		self.outputFolderEntry.setText(_translate("Form", "No folder selected"))
+		self.outputFolderEntry.setPlaceholderText(_translate("Form", "No folder selected"))   # a hint, not text (#150)
 		self.inputFileButton.setText(_translate("Form", "Select files"))
 		self.outputFolderButton.setText(_translate("Form", "Open folder"))
 		self.dbEntry.setText(_translate("Form", "mainDB_seqs_filtered.txt"))

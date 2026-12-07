@@ -179,7 +179,7 @@ class Ui_Form(object):
 	onlyfiles = []
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
-		if len(folderName)>2:
+		if folderName:   # a cancelled dialog leaves the entry as it was (#150)
 			self.outputFolderEntry.setText(folderName)
 
 	def selectFiles(self):

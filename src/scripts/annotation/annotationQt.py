@@ -42,6 +42,7 @@ class Ui_Form(object):
 		self.outputFolderEntry = QtWidgets.QLineEdit(Form)
 		self.outputFolderEntry.setGeometry(QtCore.QRect(20, 220, 671, 32))
 		self.outputFolderEntry.setObjectName("outputFolderEntry")
+		self.outputFolderEntry.setPlaceholderText("No folder selected")   # a hint, not text (#150)
 		self.inputFileButton = QtWidgets.QPushButton(Form)
 		self.inputFileButton.setGeometry(QtCore.QRect(700, 30, 112, 32))
 		self.inputFileButton.setObjectName("inputFileButton")
@@ -98,7 +99,8 @@ class Ui_Form(object):
 
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
-		self.outputFolderEntry.setText(folderName)
+		if folderName:   # a cancelled dialog leaves the entry as it was (#150)
+			self.outputFolderEntry.setText(folderName)
 
 	def runAnnotation(self):
 		settings = annotationpipeline.RunSettings(

@@ -19,6 +19,8 @@ WINDOW = os.path.join(REPO, "src", "scripts", "annotation", "annotationQt.py")
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outputfolder import ChoosingTheOutputFolder  # noqa: E402
 
 
 def _load():
@@ -102,6 +104,17 @@ class WindowTestCase(unittest.TestCase):
             self.ui.selectedFilesArea.append(n)
 
 
+class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
+    """#150: no folder chosen is caught before the run; a cancelled dialog keeps the folder."""
+    window = window
+
+    def pick_inputs(self):
+        self.select("g.fasta")
+
+    def press_run_button(self):
+        self.press_run()
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields(self):
@@ -112,7 +125,7 @@ class TheWindowDelegates(WindowTestCase):
             batch_dir="results", installation_directory=REPO + "/", scratch_dir=self.dir))])
 
     def test_no_genomes_shows_todays_dialog_and_runs_nothing(self):
-        self.ui.outputFolderEntry.setText("No folder selected")   # both problems: the first is shown
+        self.ui.outputFolderEntry.setText("")   # both problems: the first is shown
         self.press_run()
         self.assertEqual(self.calls, [])
         self.assertEqual(self.dialogs, [(window.QMessageBox.Warning, "Warning", "No genome files has been selected.",
@@ -121,7 +134,7 @@ class TheWindowDelegates(WindowTestCase):
 
     def test_no_output_folder_shows_todays_dialog(self):
         self.select("a.fasta")
-        self.ui.outputFolderEntry.setText("No folder selected")
+        self.ui.outputFolderEntry.setText("")
         self.press_run()
         self.assertEqual(self.calls, [])
         self.assertEqual(self.dialogs[0][2], "An output folder should be selected.")

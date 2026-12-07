@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outputfolder import ChoosingTheOutputFolder  # noqa: E402
 from selectingfiles import SelectingFiles  # noqa: E402
 
 
@@ -117,6 +118,21 @@ class ChoosingTheReads(SelectingFiles, WindowTestCase):
     window = window
 
 
+class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
+    """#150: no folder chosen is caught before the run; a cancelled dialog keeps the folder."""
+    window = window
+    FOLDER_METHOD = "selectOuputFolder"
+
+    def pick_inputs(self):
+        self.select("a")
+        self.ui.genomeFileEntry.setText("/ref/genome.fasta")
+        self.ui.annotationFileEntry.setText("/ref/genome.gff")
+        self.ui.cdsFileEntry.setText("/ref/cds.fasta")
+
+    def press_run_button(self):
+        self.press_run()
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields(self):
@@ -151,7 +167,7 @@ class TheWindowDelegates(WindowTestCase):
     def test_the_output_folder_is_checked_first(self):
         # The entry starts empty, which isn't caught (#150); its check is for this text. With nothing
         # else filled in either, the output folder's problem is the one shown.
-        self.ui.outputFolderEntry.setText("No folder selected")
+        self.ui.outputFolderEntry.setText("")
         self.press_run()
         self.assertEqual(self.calls, [])
         self.assertEqual(self.dialogs[0][2], "An output folder should be selected.")

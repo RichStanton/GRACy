@@ -52,7 +52,7 @@ def check_inputs(genomes, settings):
 	if not genomes:
 		problems.append(Problem("No genome files has been selected.",
 		                        "You should select at least one genome sequence to annotate in fasta format.\n "))
-	if settings.batch_dir == "No folder selected":   # the entry's default text ("" isn't caught: #150)
+	if settings.batch_dir.strip() == "":   # a blank entry: no folder chosen (#150)
 		problems.append(Problem("An output folder should be selected.",
 		                        "You should open the folder where all the produced output files will be saved"))
 	return problems

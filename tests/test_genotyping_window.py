@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outputfolder import ChoosingTheOutputFolder  # noqa: E402
 from selectingfiles import SelectingFiles  # noqa: E402
 
 
@@ -109,6 +110,27 @@ class WindowTestCase(unittest.TestCase):
 class ChoosingTheReads(SelectingFiles, WindowTestCase):
     """#145: the chosen files are paired by name; any file that can't be paired refuses the selection."""
     window = window
+
+
+class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
+    """#150: no folder chosen is caught before the run; a cancelled dialog keeps the folder."""
+    window = window
+
+    def pick_inputs(self):
+        self.select("a")
+
+    def press_run_button(self):
+        self.press_genotype()
+
+    def test_plot_without_a_folder_warns_and_draws_nothing(self):
+        self.ui.outputFolderEntry.setText("  ")
+        # Before the fix the blank entry passes, so the card and name dialogs are answered (not shown).
+        self.patch(window.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: (["/o/a_1_IDCard.txt"], "")))
+        self.patch(window.QInputDialog, "getText", staticmethod(lambda *a, **k: ("rings", True)))
+        self.ui.plotGenotypes()
+        self.assertEqual([d[2] for d in self.dialogs], ["An output folder should be selected."])
+        self.assertEqual(self.plots, [])
+        self.assertEqual(os.listdir("."), [])
 
 
 class TheWindowDelegates(WindowTestCase):

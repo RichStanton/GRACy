@@ -158,6 +158,13 @@ class TheInputsAreCheckedFirst(Batch):
     def test_good_inputs(self):
         self.assertEqual(self.problems(), [])
 
+    def test_a_blank_output_folder_is_no_folder(self):
+        # #150: the entry's placeholder isn't text, so "" (or spaces) is the only "no folder".
+        for blank in ("", "   "):
+            with self.subTest(batch_dir=blank):
+                self.assertEqual([t for t, _ in self.problems(batch_dir=blank)], ["An output folder should be selected."])
+        self.assertEqual(self.problems(batch_dir="results"), [])
+
     def test_no_files(self):
         self.assertEqual(self.problems(pairs=[]), [(
             "No fastq files has been selected.",

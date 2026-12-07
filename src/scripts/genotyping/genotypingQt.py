@@ -197,7 +197,7 @@ class Ui_Form(object):
 		# before anything runs (#134): a typo used to crash the window or fail every sample mid-run.
 		numbers = {}
 		for name, entry, kind, label in (
-				("threads", self.numThreadsEntry, int, "Number of threads"),   # not used yet (#149)
+				("threads", self.numThreadsEntry, int, "Number of threads"),   # the k-mer counting and the alignment (#149)
 				("min_reads", self.minimumReadsEntry, int, "Minimum number of reads"),
 				("detection_threshold", self.detectionThresholdEntry, float, "Minimum genotype frequency")):
 			try:
@@ -217,6 +217,7 @@ class Ui_Form(object):
 			db_file=self.databasePath(),
 			min_reads=numbers["min_reads"],
 			detection_threshold=numbers["detection_threshold"],
+			threads=numbers["threads"],
 			installation_directory=self.installationDirectory,
 			scratch_dir=None)   # each batch gets its own, below (#152)
 

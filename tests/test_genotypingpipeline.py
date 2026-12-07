@@ -17,6 +17,8 @@ sys.path.insert(0, UTILS)
 
 import batch  # noqa: E402
 import genotypingpipeline as gp  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_toolrunner import FakeInstall  # noqa: E402
 
 GOOD_1 = "@r1/1\nACGT\n+\nIIII\n"
 GOOD_2 = "@r1/2\nACGT\n+\nIIII\n"
@@ -51,7 +53,7 @@ class Batch(unittest.TestCase):
         return tuple(paths)
 
     def settings(self, **overrides):
-        values = dict(batch_dir=self.batch_dir, db_file=DB, min_reads=10, detection_threshold=0.02,
+        values = dict(batch_dir=self.batch_dir, db_file=DB, min_reads=10, detection_threshold=0.02, threads=8,
                       installation_directory=REPO + "/", scratch_dir=self.scratch)
         values.update(overrides)
         return gp.RunSettings(**values)
@@ -177,6 +179,15 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertFalse(os.path.exists(self.batch_dir))
         self.assertEqual(self.lines, [])
 
+    def test_fewer_than_one_thread(self):
+        # #149: the threads setting now reaches jellyfish -t and bowtie2 -p, which need at least one.
+        for threads in (0, -2):
+            with self.subTest(threads=threads):
+                self.assertEqual(self.problems(threads=threads), [(
+                    "The number of threads should be at least 1.",
+                    "Number of threads is %d. Nothing was run." % threads)])
+        self.assertEqual(self.problems(threads=1), [])
+
     def test_genotype_batch_raises_before_anything_runs_or_is_written(self):
         with self.assertRaises(ValueError) as caught:
             self.run_batch([], batch_dir="")
@@ -184,6 +195,45 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertIn("output folder", str(caught.exception))
         self.assertEqual(os.listdir(self.scratch), [])
         self.assertEqual(self.lines, [])
+
+
+class TheThreadsAndHashSize(Batch):
+    """#149: the window's threads setting did nothing: jellyfish count had -t 8 hard-coded and bowtie2
+    ran on one thread. It now reaches both. jellyfish's -s is a fixed 100M (it was 6G, which peaked at
+    ~9 GB): only the initial hash size, doubled as needed, so the counts don't change. With a fake
+    installation whose tools record their arguments; the sample fails after the counting, on the fake
+    tools' empty outputs, which is far enough."""
+
+    def setUp(self):
+        super().setUp()
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        self.calls = os.path.join(self.dir, "calls.txt")
+        record = 'echo "$(basename "$0") $*" >> %s' % self.calls
+        for tool in ("bowtie2", "jellyfish"):
+            self.inst.tool("conda", tool, record)
+        self.inst.tool("conda", "fastuniq", record + '\ntouch "$6" "$8"')   # -i list -t q -o <1> -p <2>
+        self.inst.tool("conda", "samtools", record + '\necho "ref\t1\t10"')   # depth: one position, depth 10
+        self.db = os.path.join(self.dir, "db.txt")
+        with open(self.db, "w") as fh:
+            fh.write("gene\tgenotype\tkmers\nul1\tG1\tACGTACGTACGTACGTA\n")
+
+    def calls_for(self, threads):
+        self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir, db_file=self.db,
+                       threads=threads)
+        with open(self.calls) as fh:
+            return [line.split() for line in fh]
+
+    def test_jellyfish_and_bowtie2_get_the_threads(self):
+        calls = self.calls_for(3)
+        counts = [c for c in calls if c[:2] == ["jellyfish", "count"]]
+        self.assertEqual(len(counts), 2)
+        for c in counts:
+            self.assertEqual(c[c.index("-t") + 1], "3")
+            self.assertEqual(c[c.index("-s") + 1], "100M")
+        bowtie2 = [c for c in calls if c[0] == "bowtie2"]
+        self.assertEqual(len(bowtie2), 1)
+        self.assertEqual(bowtie2[0][bowtie2[0].index("-p") + 1], "3")
 
 
 class MovedHelpers(unittest.TestCase):

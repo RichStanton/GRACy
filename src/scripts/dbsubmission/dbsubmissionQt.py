@@ -86,6 +86,16 @@ class Ui_Form(object):
 		self.label_7 = QtWidgets.QLabel(Form)
 		self.label_7.setGeometry(QtCore.QRect(660, 280, 141, 20))
 		self.label_7.setObjectName("label_7")
+		self.outputFolderLabel = QtWidgets.QLabel(Form)   # the batch folder, chosen (#163)
+		self.outputFolderLabel.setGeometry(QtCore.QRect(850, 280, 171, 20))
+		self.outputFolderLabel.setObjectName("outputFolderLabel")
+		self.outputFolderEntry = QtWidgets.QLineEdit(Form)
+		self.outputFolderEntry.setGeometry(QtCore.QRect(850, 300, 171, 32))
+		self.outputFolderEntry.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignTrailing|QtCore.Qt.AlignVCenter)
+		self.outputFolderEntry.setObjectName("outputFolderEntry")
+		self.outputFolderButton = QtWidgets.QPushButton(Form)
+		self.outputFolderButton.setGeometry(QtCore.QRect(1030, 300, 112, 32))
+		self.outputFolderButton.setObjectName("outputFolderButton")
 		self.newProjectCombo = QtWidgets.QComboBox(Form)
 		self.newProjectCombo.setGeometry(QtCore.QRect(530, 40, 90, 28))
 		self.newProjectCombo.setObjectName("newProjectCombo")
@@ -136,6 +146,7 @@ class Ui_Form(object):
 		self.sampleInfoButton.clicked.connect(self.selectSampleTable)
 		self.readsInfoButton.clicked.connect(self.selectReadsInfo)
 		self.sampleToSubmitButton.clicked.connect(self.selectFiles)
+		self.outputFolderButton.clicked.connect(self.selectOutputFolder)
 		self.pushButton_6.clicked.connect(self.submitSamples)
 		self.batch = None
 		self.batchPassword = ""
@@ -206,6 +217,11 @@ class Ui_Form(object):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select reads info file","./")
 		self.readsInfoEntry.setText(filename)
 
+	def selectOutputFolder(self):
+		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
+		if folderName:   # a cancelled dialog leaves the entry as it was (#150)
+			self.outputFolderEntry.setText(folderName)
+
 	def stopAction(self, text, detail):
 		"""An error before the per-sample loop: nothing was submitted for any sample. The action stops
 		with a dialog and the app stays open (ADR-0004 decision 2)."""
@@ -230,7 +246,7 @@ class Ui_Form(object):
 			reads_table=self.readsInfoEntry.text(),
 			username=self.usernameEntry.text(),
 			password=self.passwordEntry.text(),   # a secret: never logged (the runner shows it as <hidden>, #50)
-			batch_dir=os.getcwd(),
+			batch_dir=self.outputFolderEntry.text(),   # the record of the submission goes here (#163)
 			input_dir=self.ifolder,
 			installation_directory=self.installationDirectory)
 		problems = dbsubmissionpipeline.check_inputs(self.onlyfiles, settings)
@@ -266,7 +282,7 @@ class Ui_Form(object):
 		for widget in (self.pushButton_6, self.sampleToSubmitButton, self.projectInfoButton, self.sampleInfoButton,
 		               self.readsInfoButton, self.projectInfoEntry, self.sampleInfoEntry, self.readsInfoEntry,
 		               self.usernameEntry, self.passwordEntry, self.testSubmissionCombo, self.newProjectCombo,
-		               self.newSampleCombo):
+		               self.newSampleCombo, self.outputFolderEntry, self.outputFolderButton):
 			widget.setEnabled(not running)
 		self.pushButton_6.setText("Running\u2026" if running else "Submit")
 
@@ -307,6 +323,9 @@ class Ui_Form(object):
 		self.label_5.setText(_translate("Form", "Read datasets info table"))
 		self.label_6.setText(_translate("Form", "ENA username"))
 		self.label_7.setText(_translate("Form", "ENA password"))
+		self.outputFolderLabel.setText(_translate("Form", "Output folder"))
+		self.outputFolderButton.setText(_translate("Form", "Open folder"))
+		self.outputFolderEntry.setPlaceholderText(_translate("Form", "No folder selected"))   # a hint, not text (#150)
 		self.newProjectCombo.setItemText(0, _translate("Form", "Yes"))
 		self.newProjectCombo.setItemText(1, _translate("Form", "No"))
 		self.label_8.setText(_translate("Form", "Create new project"))

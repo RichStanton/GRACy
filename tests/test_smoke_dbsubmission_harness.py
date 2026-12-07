@@ -137,9 +137,53 @@ def calls_for(h, mode):
         if h.MODES[mode]["newSampleCombo"] == "Yes":
             calls.append(["curl", "-u", user, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@%s_sample.xml" % s, url])
         calls.append(["java", "-Xmx2048m", "-jar", jar, "-context", "reads", "-userName", h.USERNAME,
-                      "-password", "<PASSWORD>", "-manifest", s + "_manifestFile.txt"]
+                      "-password", "<PASSWORD>", "-manifest", s + "_manifestFile.txt", "-inputDir", "<RUN>/inputs"]
                      + (["-test"] if test else []) + ["-submit"])
     return calls
+
+
+class TheWebinStub(unittest.TestCase):
+    """#163: webin-cli reads the manifest's FASTQ names from -inputDir, as the real one does."""
+
+    def setUp(self):
+        import gzip, os
+        self.d = Path(tempfile.mkdtemp(prefix="dbsub_stub_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+        here = os.getcwd()
+        self.addCleanup(os.chdir, here)
+        (self.d / "inputs").mkdir()
+        (self.d / "work").mkdir()
+        for mate in (1, 2):
+            with gzip.open(str(self.d / "inputs" / ("sampleA_%d.fastq.gz" % mate)), "wt") as fh:
+                fh.write("@r\nACGT\n+\nIIII\n")
+        (self.d / "webin.jar").write_text("")
+        (self.d / "work" / "m.txt").write_text("NAME\tsampleA\nFASTQ\tsampleA_1.fastq.gz\nFASTQ\tsampleA_2.fastq.gz\n")
+        os.chdir(str(self.d / "work"))
+
+    def call(self, *extra):
+        import contextlib, io, os
+        h = load()
+        old = os.environ.get(h.CALLS_ENV)
+        os.environ[h.CALLS_ENV] = str(self.d / "calls.log")
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                code = h.stub_main("java", ["-jar", str(self.d / "webin.jar"), "-manifest", "m.txt"] + list(extra) + ["-submit"])
+        finally:
+            if old is None:
+                os.environ.pop(h.CALLS_ENV)
+            else:
+                os.environ[h.CALLS_ENV] = old
+        return code, out.getvalue()
+
+    def test_the_fastqs_are_found_in_the_input_folder(self):
+        code, out = self.call("-inputDir", str(self.d / "inputs"))
+        self.assertEqual(code, 0, out)
+
+    def test_without_it_they_are_not_found(self):
+        code, out = self.call()
+        self.assertEqual(code, 3)
+        self.assertIn("FASTQ file(s) not found", out)
 
 
 class CallChecks(unittest.TestCase):
@@ -253,6 +297,26 @@ class BatchChecks(unittest.TestCase):
             self.assertFalse(h.fingerprinted(name, failing=True), name)
         self.assertTrue(h.fingerprinted("sampleA_manifestFile.txt", failing=True))
 
+    def test_each_sample_has_its_own_receipts_and_no_fastq_links_163(self):
+        h = load()
+        files = h.expected_files("test")
+        for s in h.SAMPLES:
+            self.assertIn(s + "_fastqReceipt.txt", files)
+            self.assertIn(s + "_sampleReceipt.txt", files)
+            self.assertNotIn(s + "_1.fastq.gz", files)
+        self.assertNotIn("fastqReceipt", files)
+        self.assertNotIn("sampleReceipt.txt", files)
+        self.assertNotIn("sampleA_sampleReceipt.txt", h.expected_files("existing"))
+        self.assertIn("broken_fastqReceipt.txt", h.expected_files("existing", failing=True))
+
+    def test_the_start_folder_must_stay_empty_163(self):
+        h = load()
+        self.assertEqual(h.check_start_folder(self.d), [])
+        (self.d / "sampleReceipt.txt").write_text("x")
+        problems = h.check_start_folder(self.d)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("sampleReceipt.txt", problems[0])
+
     def test_failing_tables_put_broken_first(self):
         h = load()
         samples, reads = h.write_failing_tables(self.d)
@@ -331,6 +395,7 @@ class DrivesThePipelineHeadless(unittest.TestCase):
         return run_dir, json.loads(out.stdout.strip().splitlines()[-1])
 
     def test_the_settings_each_mode_builds(self):
+        import os
         h = load()
         for mode, (test, project, samples) in (("test", (True, True, True)), ("live", (False, True, True)),
                                                ("existing", (True, False, False))):
@@ -345,6 +410,8 @@ class DrivesThePipelineHeadless(unittest.TestCase):
                     "reads_table": fixtures + "/reads.tsv", "username": h.USERNAME, "password": h.SENTINEL,
                     "batch_dir": run_dir + "/work", "input_dir": run_dir + "/inputs",
                     "installation_directory": run_dir + "/install/"})
+                self.assertEqual(seen["cwd"], run_dir + "/start")   # the pipeline makes the batch folder (#163)
+                self.assertFalse(os.path.exists(run_dir + "/work"))
                 self.assertEqual(seen["qt"], [])
 
     def test_the_broken_sample_runs_first(self):
@@ -428,7 +495,9 @@ class ThroughTheWindow(unittest.TestCase):
                     "username": h.USERNAME, "password": h.SENTINEL,
                     "batch_dir": run_dir + "/work", "input_dir": run_dir + "/inputs",
                     "installation_directory": run_dir + "/install/"})
-                self.assertEqual(seen["cwd"], run_dir + "/work")   # Submit pressed from the batch folder
+                # Submit pressed from the folder GRACy was started from; the batch folder chosen (#163)
+                self.assertEqual(seen["cwd"], run_dir + "/start")
+                self.assertEqual(seen["window"]["output_folder"], run_dir + "/work")
                 self.assertEqual(seen["pairs"][0], ["broken_1.fastq.gz", "broken_2.fastq.gz"])
                 self.assertEqual(seen["window"]["dialog"][:2], ["Information", "ENA submission finished"])
                 # A batch shorter than a tick (as `existing` is) still has a measured gap: from Submit

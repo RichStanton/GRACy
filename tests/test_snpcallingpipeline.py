@@ -5,6 +5,8 @@ These run without Qt or the toolchain, so they run in CI. A sample whose reads f
 on a reference that doesn't exist): enough to drive the batch end to end.
 """
 
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -92,6 +94,21 @@ class ABatch(Batch):
         with open(self.out(batch.SUMMARY_NAME)) as fh:
             self.assertIn("0 of 2 samples completed", fh.read())
         self.assertTrue(any("Sample broken FAILED in stage input check" in l for l in self.lines))
+
+    def test_a_completed_samples_result_has_its_log(self):
+        # #156: recorded with batch.record_success, as every other module's completed samples are.
+        # A completed sample needs the toolchain, so the sample is a stand-in that sets up its
+        # context as the real one does; the batch's recording is what's tested.
+        def completed(dataset, ctx, settings, log, outputFolder, on_sample=None):
+            ctx.name = "a"
+            ctx.sample_dir = outputFolder
+            ctx.logFile = open(os.path.join(outputFolder, "a_logFile.txt"), "w")
+            ctx.files.append(ctx.logFile)
+        real = scp._call_snps_sample
+        scp._call_snps_sample = completed
+        self.addCleanup(setattr, scp, "_call_snps_sample", real)
+        results = self.run_batch([self.pair("a")])
+        self.assertEqual([(r.name, r.ok, r.log) for r in results], [("a", True, self.out("a_logFile.txt"))])
 
     def test_the_pairs_run_in_selection_order(self):
         results = self.run_batch([self.pair("zeta"), self.pair("alpha"), self.pair("mid")])
@@ -181,10 +198,9 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertEqual(self.lines, [])
 
 
-class TheReferenceIsIndexedAsACopy(Batch):
-    """#155: samtools faidx writes <reference>.fai beside the FASTA it's given, and lofreq reads it
-    from there; so both get a copy in the sample's temp folder, never the user's reference (whose
-    folder may be read-only). With a fake installation whose tools record their arguments."""
+class FakeTools(Batch):
+    """A fake installation whose tools record their arguments (#155): a sample whose reads pass the
+    input check runs every step up to lofreq, which writes no VCF, so it fails there."""
 
     TOOLS = ("python", "trim_galore", "fastuniq", "prinseq-lite.pl", "bowtie2", "samtools", "picard", "lofreq")
 
@@ -206,6 +222,12 @@ class TheReferenceIsIndexedAsACopy(Batch):
         with open(self.reference, "w") as fh:
             fh.write(">merlin\nACGT\n")
 
+
+class TheReferenceIsIndexedAsACopy(FakeTools):
+    """#155: samtools faidx writes <reference>.fai beside the FASTA it's given, and lofreq reads it
+    from there; so both get a copy in the sample's temp folder, never the user's reference (whose
+    folder may be read-only)."""
+
     def test_faidx_and_lofreq_get_the_copy(self):
         self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
                        reference_fasta=self.reference)
@@ -220,6 +242,21 @@ class TheReferenceIsIndexedAsACopy(Batch):
         self.assertEqual(lofreq[0][lofreq[0].index("-f") + 1], copy)
         for c in faidx + lofreq:
             self.assertNotIn(self.reference, c)
+
+
+class TheStepsGoToTheLogOnly(FakeTools):
+    """#156: each step was printed beside its log line, and the window's log prints too, so the
+    terminal showed every step twice. Only the batch summary is printed."""
+
+    def test_only_the_summary_is_printed(self):
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed):
+            self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
+                           reference_fasta=self.reference)
+        self.assertTrue(any("Calling SNPs with lofreq" in l for l in self.lines))   # it got that far
+        with open(self.out(batch.SUMMARY_NAME)) as fh:
+            summary = fh.read()
+        self.assertEqual(printed.getvalue().strip(), summary.strip())
 
 
 class RestoreReference(unittest.TestCase):

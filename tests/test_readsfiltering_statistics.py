@@ -55,12 +55,13 @@ class SourceGuard(unittest.TestCase):
         self.assertEqual(len(re.findall(r'"data/merlinReference/hcmv"', self.src)), 1)
 
     def test_each_alignment_uses_its_own_reads_and_count(self):
-        calls = [c.replace(" ", "") for c in re.findall(r"merlinStatistics\(([^)]*)\)", self.src)]
+        # #161: the steps' shared names are s.<name>.
+        calls = [c.replace(" ", "") for c in re.findall(r"_merlin_statistics\(([^)]*)\)", self.src)]
         self.assertEqual(calls, [
-            "reads1,reads2,plotName,readsNumber,description",
-            '"tempReads_140875_1.fastq","tempReads_140875_2.fastq",prefix,originalReadsNumber,"originalreads"',
-            '"tempReads_140875_1.fastq","tempReads_140875_2.fastq",prefix+suffixCode,filteredReadsNumber,filteredReads',
-            'dedupFileName1,dedupFileName2,prefix+suffixCode+"_dd",dedupReadsNumber,"deduplicatedreads"'])
+            "s,reads1,reads2,plotName,readsNumber,description",
+            's,"tempReads_140875_1.fastq","tempReads_140875_2.fastq",s.prefix,s.originalReadsNumber,"originalreads"',
+            's,"tempReads_140875_1.fastq","tempReads_140875_2.fastq",s.prefix+s.suffixCode,s.filteredReadsNumber,s.filteredReads',
+            's,s.dedupFileName1,s.dedupFileName2,s.prefix+s.suffixCode+"_dd",s.dedupReadsNumber,"deduplicatedreads"'])
 
     def test_original_reads_are_aligned_before_host_removal(self):
         self.assertLess(self.src.index("originalReadsNumber, \"original reads\")"),

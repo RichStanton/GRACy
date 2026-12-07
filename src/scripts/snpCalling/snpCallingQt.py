@@ -21,6 +21,8 @@ from toolpath import ensure_tool_path
 import uiscale
 # The pipeline runs headless in utils/snpcallingpipeline.py (#135, ADR-0007); this window is a thin layer over it.
 import snpcallingpipeline
+# The batch runs off the GUI thread (#140, as #126 does for assembly).
+import qtbatch
 from readpairs import get_prefix
 import batch
 
@@ -188,6 +190,8 @@ class Ui_Form(object):
 		self.genomeFileButton.clicked.connect(self.selectGenomeFile)
 		self.outputFolderButton.clicked.connect(self.selectOuputFolder)
 		self.runButton.clicked.connect(self.runTool)
+		self.batch = None
+		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
 
 	onlyfiles = []
@@ -285,22 +289,16 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
-		def log(line):
-			print(line)
-			self.logArea.append(line)
-			self.logArea.repaint()   # the window is blocked while the batch runs (#140)
+		def job(log, on_sample):
+			return snpcallingpipeline.call_snps_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
 
-		def on_sample(pair):
-			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))
-
-		results = snpcallingpipeline.call_snps_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
-		summary = batch.format_summary(results)
-		msg = QMessageBox()
-		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
-		msg.setWindowTitle("SNP calling finished")
-		msg.setText(summary)
-		msg.setStandardButtons(QMessageBox.Ok)
-		msg.exec_()
+		self.batch = qtbatch.Batch(job)
+		self.batch.line.connect(self.showLine)
+		self.batch.sample.connect(lambda pair: self.refreshTextArea(get_prefix((pair[0].split("/"))[-1])))
+		self.batch.finished.connect(self.batchFinished)
+		self.batch.crashed.connect(self.batchCrashed)
+		self.setRunning(True)
+		self.batch.start()
 
 		#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/polyAn.py "+self.inputFileEntry.text()+" "+self.cdsFileEntry.text()+" "+self.annotationFileEntry.text())
 		#os.system("rm vcfFilesToExamine *.dict  mapped.bam  rg_added_sorted.bam *trimming_report.txt")
@@ -310,6 +308,32 @@ class Ui_Form(object):
 
 
 
+
+	def setRunning(self, running):
+		"""While a batch runs, nothing that would change it can be touched (#140)."""
+		for widget in (self.runButton, self.inputFileButton, self.numThreadsCombo, self.baseQualityCombo,
+		               self.deduplicationCombo, self.genomeFileEntry, self.cdsFileEntry, self.annotationFileEntry,
+		               self.outputFolderEntry, self.genomeFileButton, self.cdsFileButton, self.annotationFileButton,
+		               self.outputFolderButton):
+			widget.setEnabled(not running)
+		self.runButton.setText("Running\u2026" if running else "Run")
+
+	def showLine(self, line):
+		print(line)   # the terminal too (#170), so it also gets a crash's traceback
+		self.logArea.append(line)
+
+	def batchFinished(self, results):
+		self.setRunning(False)
+		msg = QMessageBox()
+		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		msg.setWindowTitle("SNP calling finished")
+		msg.setText(batch.format_summary(results))
+		msg.setStandardButtons(QMessageBox.Ok)
+		msg.exec_()
+
+	def batchCrashed(self, error, trace):
+		self.setRunning(False)
+		qtbatch.report_crash(self.showLine, "SNP calling", error, trace)
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate
@@ -400,6 +424,9 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	import signal
+	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#140).
+	signal.signal(signal.SIGINT, signal.SIG_DFL)
 	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()

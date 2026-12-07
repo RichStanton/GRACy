@@ -109,7 +109,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `bash tests/harness/smoke_snpcalling.sh --no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest`.
   Before #82 that setting never called SNPs (lofreq had no BAM index); it passes the same sanity
   thresholds as Yes. Since #135 the harness calls `snpcallingpipeline.call_snps_batch` directly, with
-  no window.
+  no window. `--with-failing-sample --via-window` (#140) runs that batch through the real SNP calling
+  window offscreen, with deduplication on and the same settings chosen in its widgets (not with
+  `--no-dedup`: a window test checks the dropdown's value); it also checks the end-of-batch dialog (a
+  Warning saying 2 of 3) and that a timer on the GUI thread kept ticking (no gap over 2 s). Run it
+  whenever the window or `utils/qtbatch.py` changes.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it
@@ -292,8 +296,9 @@ order, `on_sample`, the scratch folder), plus `check_inputs()`'s two checks, `re
 no Qt or toolchain, so it runs in CI: samples whose reads fail the input check, or whose reads pass and
 fail at the reference index, drive the batch (`<sample>_FAILED` markers, `batch_summary.txt`, selection
 order, `on_sample`, the temp folder in the scratch folder) and each of `check_inputs()`'s five checks, in
-order. `test_snpcalling_window.py` drives the window offscreen with `call_snps_batch` replaced by a
-recorder.
+order. `test_snpcalling_window.py` drives the window offscreen with `call_snps_batch` replaced by fakes,
+which run on the window's worker thread (#140): the window keeps answering, its 13 inputs are disabled
+and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 
 **The headless reads filtering pipeline** (#133). `test_readsfilteringpipeline.py` runs `filter_batch()`
 with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,

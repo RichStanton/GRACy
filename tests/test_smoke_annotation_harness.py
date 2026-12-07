@@ -301,11 +301,13 @@ class ThroughTheWindow(unittest.TestCase):
                              universal_newlines=True, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
         self.assertEqual(out.returncode, 0, out.stderr)
         seen = json.loads(out.stdout.strip().splitlines()[-1])
-        # The same settings as the headless run; the window's scratch folder (the folder it was
-        # started from) is the run's work folder.
+        # The same settings as the headless run, but the window, started from the genomes' folder,
+        # works in a fresh scratch folder inside the output folder (#160), not where it was started.
         self.assertEqual(seen["genomes"], ["broken.fasta", "merlin_reference.fasta", "merlinVar_genome.fasta"])
-        self.assertEqual(seen["settings"], {"batch_dir": run_dir + "/output", "installation_directory": str(REPO) + "/",
-                                            "scratch_dir": run_dir + "/work"})
+        scratch = seen["settings"].pop("scratch_dir")
+        self.assertEqual(seen["settings"], {"batch_dir": run_dir + "/output", "installation_directory": str(REPO) + "/"})
+        self.assertEqual(os.path.dirname(scratch), run_dir + "/output")
+        self.assertTrue(os.path.basename(scratch).startswith(".scratch_annotation_"), scratch)
         self.assertEqual(seen["out"], run_dir + "/output")
         self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Annotation finished"])
         self.assertIn("PyQt5", " ".join(seen["qt"]))

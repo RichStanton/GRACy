@@ -350,7 +350,14 @@ the BAM lofreq called from (duplicate-marked when deduplication is on, #82).
 runs without a window (#136, ADR-0007's shape), then `lncRNA_annotation.py`. The window passes the
 selected genome FASTAs and the run settings (the output folder); `check_inputs()` holds today's two
 checks. Genomes run in selection order, in the scratch folder. Since #141 the window runs the batch on
-a worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. The smoke
+a worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. Since #160
+each window batch works in its own **scratch folder**, a fresh hidden `.scratch_annotation_XXXX` inside
+the output folder (`utils/scratchfolder.py`, as #144 and #152), removed on a finish or a crash; before,
+it worked in the folder GRACy was started from, where `_deliver`'s `<genome file name>*` could move the
+input genome itself (and any file named after it) into the output folder. Every tool gets a copy of the
+genome, `<scratch>/input/<file name>` (`_input_copy`), so the BLAST databases (the pipeline's and the
+lncRNA script's) are written beside the copy, never beside the user's genome; the output names still
+come from the user's file name. The smoke
 harness calls `annotate_batch()` directly, or through the window with `--via-window`. *(Corrected 2026-12-06: there is no `annotation.py`.)*
 
 **What it does,** per genome, in stages (`ctx.stage`):
@@ -358,7 +365,8 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   in directory order), `_annotate_locus` runs `makeblastdb` + `tblastn` to choose the best model,
   `exonerate` for its structure, then rebuilds the exons and CDS and searches for start and stop
   codons, with a second, refining pass (~990 lines in one function; splitting it is #158). The BLAST
-  database is rebuilt for every locus, beside the input genome (#158, #160). One path ends the loop
+  database is built once per genome, before the loop, beside the genome's copy (#160; it was rebuilt for
+  every locus, beside the user's genome). One path ends the loop
   early: on the negative strand, a downstream start-codon search that meets a stop codon skips the
   remaining loci (a `break` outside its own loop in the original; kept by the move, pinned by a test; #167).
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
@@ -609,7 +617,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135), annotation (#136) and ENA submission (#137): every module's pipeline now runs without its window |
 | Module windows freeze while a batch runs (no repaint, no answer to the window manager) | All `*Qt.py` | Medium | **Fixed** for assembly (#126), reads filtering (#138), genotyping (#139; still stalls during k-mer loading, #175) SNP calling (#140), annotation (#141) and ENA submission (#142): every window runs its batch on a `qtbatch` worker thread |
-| A module's scratch folder is the folder GRACy was started from, where it deletes or moves the user's files | reads filtering, genotyping, annotation | High | **Fixed for reads filtering** (#144: a fresh scratch folder per batch, `utils/scratchfolder.py`) and genotyping (#152, which deleted `*.jf`); annotation moves `<genome>*` (#160), to reuse the helper |
+| A module's scratch folder is the folder GRACy was started from, where it deletes or moves the user's files | reads filtering, genotyping, annotation | High | **Fixed** for reads filtering (#144: a fresh scratch folder per batch, `utils/scratchfolder.py`), genotyping (#152, which deleted `*.jf`) and annotation (#160, which moved `<genome>*`, the input genome included) |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |
@@ -622,6 +630,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | ~~`>null` redirects write a literal file `null`~~ | Throughout | — | Done (#10) |
 | prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break is caught by the input FASTQ check (#86, ADR-0006) |
 | ~~A genome missing sequence at an end is shorter, with no report~~ | assembly stages 2–3, 6 | — | **Fixed** (#116): stage 6 reports a **missing end** over 1,000 bp in `logFile.log` (`utils/genomeends.py`). Rebuilding it from the fill reads → #122; showing it in the batch summary → #123 |
+| ~~Annotation writes BLAST databases beside the user's genome; every genome fails if that folder is read-only~~ | `utils/annotationpipeline.py` | — | **Fixed** (#160): every tool gets a copy in the scratch folder's `input/`; the smoke harness runs with the genomes' folder read-only |
 | ~~SNP calling writes `<reference>.fai` beside the user's reference; every sample fails if that folder is read-only~~ | `utils/snpcallingpipeline.py` | — | **Fixed** (#155): a copy in the sample's temp folder is indexed; the smoke harness runs with its inputs read-only |
 | ~~SNP calling: lofreq `call-parallel` threshold depends on thread count~~ | `snpCallingQt.py` | — | Closed, not reproducible (#63; ADR-0005 addendum) |
 | ~~GUI doesn't scale on high-DPI displays (tiny, or text cut off)~~ | all windows | — | **Fixed** (#108): one scale factor for every window (`uiscale.py`; override `GRACY_SCALE`) |

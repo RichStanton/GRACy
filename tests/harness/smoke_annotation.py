@@ -33,6 +33,12 @@ offscreen, on its worker thread (#141): the genomes picked, the output folder en
 Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on
 the GUI thread never went more than 2 s without a tick. It reports the longest gap, the evidence that
 annotation's in-process work (pairwise2, GFF refinement) doesn't starve the GUI thread of the GIL.
+
+In every mode the genomes' folder (inputs/) also holds two decoys named after a genome, and is
+read-only while the batch runs; nothing in it may appear, disappear or change, and no scratch folder
+may be left in the output folder (#160: makeblastdb wrote BLAST databases beside the user's genome,
+and a run started from the genomes' folder moved the genome and the decoys into the output folder).
+--via-window starts the window from that folder, as a user who opened GRACy there would.
 """
 
 import argparse
@@ -167,6 +173,28 @@ def export_snp_fixture(out_dir, dest):
     return written
 
 
+# --- The genomes' folder (#160) ------------------------------------------------------------------
+DECOYS = {GENOMES[0] + ".bak": b"an old copy of the genome\n",
+          GENOMES[0] + "_notes.txt": b"notes on the genome\n"}
+INPUTS_MODE = 0o555   # read-only while the batch runs; a scratch wrapper can set 0o755 to show the move
+SNAPSHOTS = {}        # output folder -> {name: bytes} of its run's inputs/ before the batch
+
+
+def snapshot(folder):
+    """{name: bytes} of every file in `folder`."""
+    return {q.name: q.read_bytes() for q in Path(folder).iterdir() if q.is_file()}
+
+
+def check_inputs_untouched(inputs, out, before):
+    """Problems if a file in `inputs` appeared, disappeared (moved into `out` or deleted) or changed
+    since `before` (its snapshot), or if the window's scratch folder was left in `out` (#160)."""
+    problems = ms.check_start_folder(inputs, out, before, "annotation")
+    appeared = sorted(set(snapshot(inputs)) - set(before))
+    if appeared:
+        problems.append("written into the genomes' folder: %s" % ", ".join(appeared))
+    return problems
+
+
 # --- The run ------------------------------------------------------------------------------------
 def run_once(run_dir, failing=False, window=None):
     """Run the real pipeline on both genomes (after broken.fasta if `failing`); return the output folder.
@@ -176,6 +204,7 @@ def run_once(run_dir, failing=False, window=None):
     inputs = prepare_inputs(run_dir / "inputs")
     if failing:
         inputs.insert(0, write_broken_genome(run_dir / "inputs"))
+    ms.write_decoys(run_dir / "inputs", DECOYS)
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
@@ -185,11 +214,19 @@ def run_once(run_dir, failing=False, window=None):
     settings = annotationpipeline.RunSettings(batch_dir=str(out), installation_directory=str(REPO) + "/",
                                               scratch_dir=str(work))
     started = time.time()
+    folder = run_dir / "inputs"
+    SNAPSHOTS[out] = snapshot(folder)
+    folder.chmod(INPUTS_MODE)   # #160: nothing may be written beside the user's genomes
+    try:
+        if window is not None:
+            _batch_through_window([str(p) for p in inputs], settings, window, start=folder)
+        else:
+            results = annotationpipeline.annotate_batch([str(p) for p in inputs], settings)
+    finally:
+        folder.chmod(0o755)
     if window is not None:
-        _batch_through_window([str(p) for p in inputs], settings, window)
         print("annotation ran in %.0f s (through the window)" % (time.time() - started), flush=True)
         return out
-    results = annotationpipeline.annotate_batch([str(p) for p in inputs], settings)
     print("annotation ran in %.0f s" % (time.time() - started), flush=True)
     for r in results:
         print("genome %s: %s" % (r.name, "ok" if r.ok else "FAILED in stage %s" % r.stage))
@@ -219,11 +256,11 @@ def check_window(window):
     return problems
 
 
-def _batch_through_window(genomes, settings, window):
+def _batch_through_window(genomes, settings, window, start):
     """Run the batch as a user would: the genomes picked in the real window, the output folder
-    entered, Run pressed from the scratch folder (the window's scratch folder is the one GRACy was
-    started from), and Qt's event loop running until the end-of-batch dialog. Fills `window` with that
-    dialog (icon name, title, text) and how steadily the GUI thread ticked."""
+    entered, Run pressed from `start` (the folder GRACy was started from: the genomes' own, #160), and
+    Qt's event loop running until the end-of-batch dialog. Fills `window` with that dialog (icon name,
+    title, text) and how steadily the GUI thread ticked."""
     import importlib.util
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -256,7 +293,7 @@ def _batch_through_window(genomes, settings, window):
     timer.start(TICK_MS)
     qt.QtCore.QTimer.singleShot(0, ui.runButton.click)
     here = os.getcwd()
-    os.chdir(settings.scratch_dir)
+    os.chdir(str(start))
     try:
         app.exec_()
     finally:
@@ -382,6 +419,9 @@ def main(argv=None):
         print("unexpected runner files: %s" % sorted((present - set(fp)) ^ runner_files))
         status = 1
     problems = check_batch(outs[0], list(GENOMES), failed)
+    for o in outs:
+        if o in SNAPSHOTS:   # not with --outputs: there's no snapshot from before those runs
+            problems += check_inputs_untouched(o.parent / "inputs", o, SNAPSHOTS[o])
     summary = Path(outs[0]) / "batch_summary.txt"
     print("batch     : %s" % (summary.read_text().strip().replace("\n", " | ") if summary.is_file() else "no summary"))
     for line in problems:

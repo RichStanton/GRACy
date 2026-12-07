@@ -10,6 +10,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
 from PyQt5.QtWidgets import QInputDialog
 from PyQt5.QtWidgets import QMessageBox
+import dataclasses
 import sys
 import os
 
@@ -25,6 +26,7 @@ import annotationpipeline
 # The batch runs off the GUI thread (#141, as #126 does for assembly).
 import qtbatch
 import batch
+import scratchfolder
 
 
 class Ui_Form(object):
@@ -106,7 +108,7 @@ class Ui_Form(object):
 		settings = annotationpipeline.RunSettings(
 			batch_dir=self.outputFolderEntry.text(),
 			installation_directory=self.installationDirectory,
-			scratch_dir=os.getcwd())
+			scratch_dir=None)   # each batch gets its own, below (#160)
 		problems = annotationpipeline.check_inputs(self.confFiles, settings)
 		if problems:
 			msg = QMessageBox()
@@ -119,7 +121,14 @@ class Ui_Form(object):
 			return
 
 		def job(log, on_sample):
-			return annotationpipeline.annotate_batch(self.confFiles, settings, log=log, on_sample=on_sample)
+			# The pipeline moves everything named <genome file name>* from its scratch folder into the
+			# output folder, so it never works in a folder of the user's (which may hold the genomes): a
+			# fresh one inside the output folder, removed when the batch ends, finished or crashed (#160,
+			# as #144).
+			with scratchfolder.fresh(settings.batch_dir, "annotation") as scratch:
+				return annotationpipeline.annotate_batch(
+					self.confFiles, dataclasses.replace(settings, scratch_dir=scratch),
+					log=log, on_sample=on_sample)
 
 		self.batch = qtbatch.Batch(job)
 		self.batch.line.connect(self.showLine)

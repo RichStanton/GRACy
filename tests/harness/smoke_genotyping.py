@@ -25,11 +25,10 @@ Sanity (thresholds fixed before the first real run was examined), against Merlin
 src/scripts/genotyping/fastaFiles/geneClassification.fasta: merlin must have Merlin's genotype as
 the top call in all 13 genes; merlinVar in at least 11 of 13 (its SNPs can break some 17-mers).
 
-Memory: each `jellyfish count -m 17 -s 6G` peaks at ~9.3 GB resident (measured on merlin_1.fastq,
-2026-12-05), and gets killed for lack of memory on the dev box (9.7 GB RAM). Until #149 lands, the dev
-box runs every mode (--via-window included) through a scratch wrapper, not in the repo, that patches
-`ToolRunner.run` to give jellyfish `-s 100M`: the goldens match byte for byte and jellyfish peaks at
-~367 MB (#134, #139). Run nothing else heavy alongside. ~5 min per run.
+Memory: each `jellyfish count -m 17 -s 100M` peaks at ~367 MB resident (measured 2026-12-07, #149;
+with the old `-s 6G` it was ~9.3 GB, and the dev box's 9.7 GB killed it). `-s` is only jellyfish's
+initial hash size: it doubles as needed, so the counts don't depend on it (#149: forced to double with
+`-s 100k`, the golden still matched). ~1 min 15 s per run.
 
 Usage (bundled interpreter):
   bash tests/harness/smoke_genotyping.sh                       # run, check plausibility, print manifest
@@ -206,10 +205,11 @@ def run_once(run_dir, failing=False, window=None):
         pairs = [tuple(str(p) for p in broken)] + [
             (str(inputs / (s + "_1.fastq")), str(inputs / (s + "_2.fastq"))) for s in SAMPLES]
         assert sorted(pairs)[0][0] == str(broken[0])
-    # The window's defaults: k-mer DB mainDB_seqs_filtered.txt, minimum reads 10, frequency 0.02.
+    # The window's defaults: k-mer DB mainDB_seqs_filtered.txt, minimum reads 10, frequency 0.02, 8 threads.
     settings = genotypingpipeline.RunSettings(
         batch_dir=str(out), db_file=str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-        min_reads=10, detection_threshold=0.02, installation_directory=str(REPO) + "/", scratch_dir=str(work))
+        min_reads=10, detection_threshold=0.02, threads=8, installation_directory=str(REPO) + "/",
+        scratch_dir=str(work))
     started = time.time()
     if window is not None:
         write_decoys(work)   # Genotype! is pressed from here: the folder GRACy was started from (#152)
@@ -305,7 +305,8 @@ def _batch_through_window(pairs, settings, window):
     db_entry = settings.db_file[len(db_dir):] if settings.db_file.startswith(db_dir) else settings.db_file
     for entry, text in ((ui.outputFolderEntry, settings.batch_dir), (ui.dbEntry, db_entry),
                         (ui.minimumReadsEntry, str(settings.min_reads)),
-                        (ui.detectionThresholdEntry, str(settings.detection_threshold))):
+                        (ui.detectionThresholdEntry, str(settings.detection_threshold)),
+                        (ui.numThreadsEntry, str(settings.threads))):
         entry.setText(text)
     ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked
     for a, _ in pairs:

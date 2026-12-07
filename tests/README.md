@@ -154,10 +154,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   are unchanged.
 
 - **Genotyping** (#66): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
-  (~5 min). **Memory-heavy: run it alone.** Each `jellyfish count -m 17 -s 6G` peaks at ~9.3 GB
-  resident; on a 9.7 GB RAM + 10 GB swap machine one was OOM-killed once (while VS Code was also
-  asking for memory), and the module doesn't check exit codes, so after a run check `dmesg | grep -i
-  "killed process"`: a golden mismatch right after an OOM kill is the machine, not the code. Module
+  (~1 min 15 s). Each `jellyfish count -m 17 -s 100M` peaks at ~367 MB resident (#149; with the old
+  `-s 6G` it was ~9.3 GB and was OOM-killed on the 9.7 GB dev box). `-s` is only jellyfish's initial
+  hash size, doubled as needed, so it never changes the counts. Module
   defaults (DB `mainDB_seqs_filtered.txt`, frequency 0.02, minimum reads 10), merlin + merlinVar,
   then the Plot drawing on both IDCards. Since #134 it calls `genotypingpipeline.genotype_batch` and
   `genotypeplot.plot_genotypes` directly, with no window. Sanity, against Merlin's genotypes in
@@ -177,9 +176,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `merlin_notes.txt`), reported on its own `start` line: every one must survive, unchanged, no
   `broken_1_IDCard.txt` may be left there and no `.scratch_genotyping_*` in the output (#152; the
   decoy helpers are `module_smoke.py`'s, shared with reads filtering). Run it
-  whenever the window or `utils/qtbatch.py` changes. **On the dev box** stock `-s 6G` was OOM-killed on both tries for #134: until #149,
-  every mode runs through a scratch wrapper (not in the repo) that patches `ToolRunner.run` to give
-  jellyfish `-s 100M`; the goldens match byte for byte at ~367 MB (#134, #139).
+  whenever the window or `utils/qtbatch.py` changes. Every mode runs with the real jellyfish since #149
+  (before, the dev box needed a scratch wrapper giving it `-s 100M`).
 
 - **ENA submission** (#70): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`
   (~15 s). **It never contacts ENA.** curl and webin-cli are recording stubs: a `curl` put first on PATH

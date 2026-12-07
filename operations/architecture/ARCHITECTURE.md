@@ -293,10 +293,11 @@ window with `--via-window`.
 
 **What it does,** per sample (a read pair):
 - Deduplicates the reads (`fastuniq`).
-- Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2) for the average depth; the
+- Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2 `-p <threads>`, #149) for the average depth; the
   detection threshold is that depth × the window's "minimum frequency" (default 0.02).
-- Counts 17-mers in both read files with jellyfish (`count -m 17 -s 6G -t 8`, then `merge`). Each
-  count peaks at about 9.3 GB of RAM (#149).
+- Counts 17-mers in both read files with jellyfish (`count -m 17 -s 100M -t <threads>`, then `merge`).
+  `-s` is only the initial hash size (`JELLYFISH_HASH_SIZE`), doubled as needed; each count on the smoke
+  reads peaks at ~367 MB (#149; it was `-s 6G -t 8`, ~9.3 GB, and the threads entry did nothing).
 - For each of 13 hypervariable genes (RL5A … UL146), queries the k-mers of each known genotype from
   the k-mer database (`kmerDB/mainDB_seqs_filtered.txt` by default; `mainDB_seqs.txt`,
   `mainDB_stats.txt` and `ambiguousKmers.txt` are also there, but the code reads only the chosen

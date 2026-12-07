@@ -256,6 +256,7 @@ class TheWindowDelegates(WindowTestCase):
         ui.dbEntry.setText("mainDB_seqs.txt")   # typed: a bare name is in kmerDB/; it must exist (#151)
         ui.minimumReadsEntry.setText("12")
         ui.detectionThresholdEntry.setText("0.05")
+        ui.numThreadsEntry.setText("3")   # #149: it reaches jellyfish and bowtie2 (it did nothing before)
         self.press_genotype()
 
         self.assertEqual(len(self.calls), 1)
@@ -264,7 +265,17 @@ class TheWindowDelegates(WindowTestCase):
         # The scratch folder is the batch's own (#152); ItsOwnScratchFolder covers it.
         self.assertEqual(dataclasses.replace(settings, scratch_dir="-"), window.genotypingpipeline.RunSettings(
             batch_dir="results", db_file=REPO + "/src/scripts/genotyping/kmerDB/mainDB_seqs.txt", min_reads=12,
-            detection_threshold=0.05, installation_directory=REPO + "/", scratch_dir="-"))
+            detection_threshold=0.05, threads=3, installation_directory=REPO + "/", scratch_dir="-"))
+
+    def test_no_threads_shows_its_dialog_and_runs_nothing(self):
+        # #149: a whole number, but not one jellyfish and bowtie2 can run with.
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.ui.numThreadsEntry.setText("0")
+        self.press_genotype()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.dialogs, [(window.QMessageBox.Warning, "Warning", "The number of threads should be at least 1.",
+                                         "Number of threads is 0. Nothing was run.")])
 
     def test_a_bad_number_shows_its_dialog_and_runs_nothing(self):
         for entry, value, text in (

@@ -47,14 +47,21 @@ def collectKmers(sequence, kmerLength):
 orderedHyperLoci = ["rl5a","rl6","rl12","rl13","ul1","ul9","ul11","ul20","ul73","ul74","ul120","ul139","ul146"]
 
 
+# jellyfish count's -s is only the hash's initial size: jellyfish doubles it in memory as it fills
+# (nothing spills to disk without --disk), so it changes memory and a little time, never the counts.
+# It was 6G, which peaked at ~9 GB per count (#149); 100M peaks well under 1 GB on the smoke reads, and a
+# large clinical sample (~130 M distinct 17-mers) needs one doubling, ~0.7 GB.
+JELLYFISH_HASH_SIZE = "100M"
+
+
 @dataclass(frozen=True)
 class RunSettings:
-	"""How a batch runs: what the window's fields set (#134). The pairs are the batch's other input.
-	(The window's thread count isn't here: it does nothing today, #149.)"""
+	"""How a batch runs: what the window's fields set (#134). The pairs are the batch's other input."""
 	batch_dir: str              # the batch folder: every sample's outputs ("Output folder"; made absolute)
 	db_file: str                # the k-mer database, a full path (the window: kmerDB/ + the name entered)
 	min_reads: int              # a k-mer counts only when more than this many reads hold it
 	detection_threshold: float  # a genotype is called when its reads reach this fraction of the coverage
+	threads: int                # jellyfish count -t and bowtie2 -p (#149)
 	installation_directory: str
 	scratch_dir: str            # the scratch folder: the pipeline works here, with relative paths
 
@@ -78,6 +85,9 @@ def check_inputs(pairs, settings):
 	elif not os.path.isfile(settings.db_file):   # a typo'd or moved database failed every sample late (#151)
 		problems.append(Problem("The kmer database file can't be found.",
 		                        "There is no file at %s.\nChoose the database with \"Change DB\"." % settings.db_file))
+	if settings.threads < 1:   # jellyfish -t and bowtie2 -p need at least one (#149)
+		problems.append(Problem("The number of threads should be at least 1.",
+		                        "Number of threads is %d. Nothing was run." % settings.threads))
 	return problems
 
 
@@ -156,8 +166,8 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	def alignmentProgress(step):
 		if step in ("view", "sort"):
 			log("Converting sam to bam...." if step == "view" else "Sorting bam....")
-	# The shared chain (#13): no -p, as before (bowtie2's default, one thread).
-	align_pe(runner, installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", dedupFile1, dedupFile2, "alignmenthsbfy43223", progress=alignmentProgress)
+	# The shared chain (#13), with the run's threads (#149: was bowtie2's default, one thread).
+	align_pe(runner, installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", dedupFile1, dedupFile2, "alignmenthsbfy43223", threads=str(settings.threads), progress=alignmentProgress)
 
 	log("Calculating average coverage....")
 
@@ -195,11 +205,11 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	log("Caclculate kmer frequencies for file "+dedupFile1+"....")
 
 	ctx.stage = "k-mer counting"
-	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
+	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
 
 	log("Caclculate kmer frequencies for file "+dedupFile2+"....")
 
-	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
+	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
 
 	log("Merging kmer files....")
 

@@ -47,6 +47,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   (`Read*_toAssemble` in its conf).
 - **Fill reads**: a sample's reads used only to close gaps (`Read*_toFill` in its conf), which may
   differ from the assembly reads. (Not "original reads" or "toFill reads".)
+- **Template conf**: a `.conf` whose settings are copied into each sample's conf when a batch's
+  confs are created from read files; its `Project_name` and read paths are ignored. (Not "default
+  conf" or "master conf".)
 - **Gap**: a stretch of a sample's genome that too few assembly reads cover; stage 5 (refine
   assembly) tries to close each one, except a gap within 3 kb of a genome end, which it reports
   without trying (the joiners need sequence on both sides). A gap is either **closed** (new sequence

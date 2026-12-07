@@ -161,5 +161,49 @@ class Widget(unittest.TestCase):
         self.assertEqual(ui.selectedFilesArea.toPlainText(), "x.fasta")
 
 
+class TheStartFolder(unittest.TestCase):
+    """#144, shared in #152: decoys in the folder a module's window is started from must survive, and
+    the batch's scratch folder must not be left in the output folder."""
+
+    DECOYS = {"keep.bam": b"mine\n", "notes.txt": b"notes\n"}
+
+    def setUp(self):
+        self.m = load()
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(d))
+        self.start, self.out = d / "start", d / "output"
+        self.start.mkdir()
+        self.out.mkdir()
+        self.m.write_decoys(self.start, self.DECOYS)
+
+    def check(self, absent=()):
+        return self.m.check_start_folder(self.start, self.out, self.DECOYS, "genotyping", absent=absent)
+
+    def test_the_decoys_are_written(self):
+        self.assertEqual({p.name: p.read_bytes() for p in self.start.iterdir()}, self.DECOYS)
+
+    def test_untouched_decoys_pass(self):
+        self.assertEqual(self.check(), [])
+
+    def test_deleted_moved_and_changed_decoys(self):
+        (self.start / "keep.bam").rename(self.out / "keep.bam")
+        (self.start / "notes.txt").write_bytes(b"changed")
+        self.assertEqual(self.check(), ["keep.bam was moved into the output folder from the start folder",
+                                        "notes.txt in the start folder was changed"])
+        (self.out / "keep.bam").unlink()
+        self.assertEqual(self.check()[0], "keep.bam was deleted from the start folder")
+
+    def test_the_modules_scratch_folder_left_in_the_output(self):
+        (self.out / ".scratch_genotyping_x1").mkdir()
+        (self.out / ".scratch_readsfiltering_x2").mkdir()   # another module's: not this check's
+        self.assertEqual(self.check(), ["scratch folder(s) left in the output folder: .scratch_genotyping_x1"])
+
+    def test_files_that_must_not_be_left_in_the_start_folder(self):
+        self.assertEqual(self.check(absent=["broken_1_IDCard.txt"]), [])
+        (self.start / "broken_1_IDCard.txt").write_text("partial")
+        self.assertEqual(self.check(absent=["broken_1_IDCard.txt"]),
+                         ["broken_1_IDCard.txt was left in the start folder"])
+
+
 if __name__ == "__main__":
     unittest.main()

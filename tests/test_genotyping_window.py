@@ -5,6 +5,7 @@ Driven offscreen with `genotype_batch` and `plot_genotypes` replaced by recorder
 on the window's worker thread. Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
 """
 
+import dataclasses
 import importlib.util
 import os
 import shutil
@@ -186,6 +187,66 @@ class ChoosingTheDatabase(WindowTestCase):
         self.assertIn(self.KMER_DB + "mainDB_typo.txt", self.dialogs[0][3])
 
 
+class ItsOwnScratchFolder(WindowTestCase):
+    """#152: genotyping deletes every *.jf, counts.txt and null in its scratch folder, so the window
+    gives each batch a fresh one inside the output folder, never the folder GRACy was started from."""
+
+    def setUp(self):
+        super().setUp()
+        self.mine = {"mine.jf": "mine", "counts.txt": "mine too"}   # the user's files where GRACy started
+        for name, text in self.mine.items():
+            with open(name, "w") as f:
+                f.write(text)
+        self.seen = []
+
+    def genotype(self, then=None):
+        def fake(pairs, settings, log=print, on_sample=None):
+            scratch = settings.scratch_dir
+            self.seen.append((scratch, os.path.isdir(scratch), os.listdir(scratch)))
+            for name in ("a_1_kmerCount.jf", "counts.txt", "a_1_IDCard.txt"):
+                with open(os.path.join(scratch, name), "w") as f:
+                    f.write("x")
+            if then:
+                then()
+            return [batch.SampleResult("a", ok=True)]
+        self.patch(window.genotypingpipeline, "genotype_batch", fake)
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.press_genotype()
+        self.assertEqual(len(self.seen), 1)
+        return self.seen[0][0]
+
+    def assert_start_folder_untouched(self):
+        self.assertEqual(sorted(os.listdir(self.dir)), sorted(list(self.mine) + ["results"]))
+        for name, text in self.mine.items():
+            with open(os.path.join(self.dir, name)) as f:
+                self.assertEqual(f.read(), text)
+
+    def test_it_is_a_fresh_folder_inside_the_output_folder(self):
+        scratch = self.genotype()
+        _, existed, contents = self.seen[0]
+        self.assertTrue(existed)
+        self.assertEqual(contents, [])
+        self.assertTrue(os.path.isabs(scratch))
+        self.assertEqual(os.path.dirname(scratch), os.path.join(os.path.realpath(self.dir), "results"))
+        self.assertTrue(os.path.basename(scratch).startswith(".scratch_genotyping_"))
+
+    def test_it_is_gone_when_the_batch_finishes_and_the_start_folder_is_untouched(self):
+        scratch = self.genotype()
+        self.assertEqual(self.dialogs[0][1], "Genotyping finished")
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(os.listdir(os.path.join(self.dir, "results")), [])
+        self.assert_start_folder_untouched()
+
+    def test_it_is_gone_after_a_crash_too(self):
+        def boom():
+            raise RuntimeError("boom")
+        scratch = self.genotype(then=boom)
+        self.assertEqual(self.dialogs[0][1], "Genotyping stopped")
+        self.assertFalse(os.path.exists(scratch))
+        self.assert_start_folder_untouched()
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields_typed(self):
@@ -200,9 +261,10 @@ class TheWindowDelegates(WindowTestCase):
         self.assertEqual(len(self.calls), 1)
         pairs, settings = self.calls[0]
         self.assertEqual(pairs, [("/r/b_1.fastq", "/r/b_2.fastq"), ("/r/a_1.fastq", "/r/a_2.fastq")])
-        self.assertEqual(settings, window.genotypingpipeline.RunSettings(
+        # The scratch folder is the batch's own (#152); ItsOwnScratchFolder covers it.
+        self.assertEqual(dataclasses.replace(settings, scratch_dir="-"), window.genotypingpipeline.RunSettings(
             batch_dir="results", db_file=REPO + "/src/scripts/genotyping/kmerDB/mainDB_seqs.txt", min_reads=12,
-            detection_threshold=0.05, installation_directory=REPO + "/", scratch_dir=self.dir))
+            detection_threshold=0.05, installation_directory=REPO + "/", scratch_dir="-"))
 
     def test_a_bad_number_shows_its_dialog_and_runs_nothing(self):
         for entry, value, text in (

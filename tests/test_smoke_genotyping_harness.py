@@ -275,6 +275,7 @@ class ThroughTheWindow(unittest.TestCase):
 
     def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
         import importlib.util, json, os, subprocess, sys
+        self.h = load()
         if not importlib.util.find_spec("PyQt5"):
             self.skipTest("needs PyQt5 (the bundled python)")
         run_dir = tempfile.mkdtemp()
@@ -291,19 +292,60 @@ class ThroughTheWindow(unittest.TestCase):
                              universal_newlines=True, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
         self.assertEqual(out.returncode, 0, out.stderr)
         seen = json.loads(out.stdout.strip().splitlines()[-1])
-        # The same settings as the headless run, typed into the window's fields; its scratch folder
-        # (the folder it was started from) is the run's work folder.
+        # The same settings as the headless run, typed into the window's fields. Its scratch folder is
+        # its own, inside the output folder, not the work folder Genotype! is pressed from (#152).
+        scratch = seen["settings"].pop("scratch_dir")
+        self.assertTrue(scratch.startswith(run_dir + "/output/.scratch_genotyping_"), scratch)
         self.assertEqual(seen["settings"], {
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-            "min_reads": 10, "detection_threshold": 0.02, "installation_directory": str(REPO) + "/",
-            "scratch_dir": run_dir + "/work"})
+            "min_reads": 10, "detection_threshold": 0.02, "installation_directory": str(REPO) + "/"})
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
         self.assertEqual(len(seen["pairs"]), 3)
         self.assertEqual(seen["plot"][1], run_dir + "/output/genotypes.png")   # the harness still plots
         self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Genotyping finished"])
         self.assertIn("PyQt5", " ".join(seen["qt"]))
         self.assertTrue(seen["cwd_kept"])
+        # #152: Genotype! is pressed from a folder of decoys, checked afterwards (the fake batch
+        # touches nothing, so they pass).
+        self.assertEqual(sorted(os.listdir(run_dir + "/work")), sorted(self.h.DECOYS))
+        self.assertEqual(seen["window"]["start_folder"], [])
+
+
+class TheStartFolderIsLeftAlone(unittest.TestCase):
+    """#152: a --via-window run starts from a folder holding decoys of the kinds genotyping used to
+    delete there (`*.jf`, `counts.txt`, `null`, `alignmenthsbfy43223.*`) and a <sample> file; every
+    one must survive, and the failed sample's partial ID card must not be left there."""
+
+    def setUp(self):
+        self.h = load()
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(d))
+        self.start, self.out = d / "start", d / "output"
+        self.start.mkdir()
+        self.out.mkdir()
+        self.h.write_decoys(self.start)
+
+    def test_the_decoys(self):
+        self.assertEqual(sorted(self.h.DECOYS), ["alignmenthsbfy43223.bam", "counts.txt", "merlin_notes.txt",
+                                                 "mine.jf", "null"])
+        self.assertEqual(self.h.check_start_folder(self.start, self.out), [])
+
+    def test_what_genotyping_did_in_the_start_folder_fails(self):
+        for name in ("mine.jf", "counts.txt", "null"):
+            (self.start / name).unlink()
+        (self.start / "broken_1_IDCard.txt").write_text("partial")
+        (self.out / ".scratch_genotyping_x").mkdir()
+        self.assertEqual(self.h.check_start_folder(self.start, self.out), [
+            "counts.txt was deleted from the start folder", "mine.jf was deleted from the start folder",
+            "null was deleted from the start folder", "broken_1_IDCard.txt was left in the start folder",
+            "scratch folder(s) left in the output folder: .scratch_genotyping_x"])
+
+    def test_it_is_reported_apart_from_the_window_check(self):
+        # The tick limit fails until #175; the start folder is reported on its own line.
+        seen = {"dialog": ["Warning", "Genotyping finished", "2 of 3 samples completed."], "ticks": 900,
+                "max_gap": 0.2, "start_folder": ["mine.jf was deleted from the start folder"]}
+        self.assertEqual(self.h.check_window(seen), [])
 
 
 if __name__ == "__main__":

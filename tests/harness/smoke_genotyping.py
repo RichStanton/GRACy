@@ -212,8 +212,10 @@ def run_once(run_dir, failing=False, window=None):
         min_reads=10, detection_threshold=0.02, installation_directory=str(REPO) + "/", scratch_dir=str(work))
     started = time.time()
     if window is not None:
+        write_decoys(work)   # Genotype! is pressed from here: the folder GRACy was started from (#152)
         _batch_through_window(pairs, settings, window)
         print("genotyping ran in %.0f s (through the window)" % (time.time() - started), flush=True)
+        window["start_folder"] = check_start_folder(work, out)
     else:
         results = genotypingpipeline.genotype_batch(pairs, settings)
         print("genotyping ran in %.0f s" % (time.time() - started), flush=True)
@@ -232,6 +234,28 @@ def run_once(run_dir, failing=False, window=None):
 WINDOW = REPO / "src" / "scripts" / "genotyping" / "genotypingQt.py"
 TICK_MS = 50          # a timer on the window's (GUI) thread ticks this often while the batch runs
 MAX_FROZEN_S = 2.0    # the longest the window may go without a tick: it repaints and answers
+
+
+# #152: what a user might keep in the folder GRACy is started from, of the kinds genotyping used to
+# delete when it worked there (every *.jf, counts.txt, null, alignmenthsbfy43223.*), and a file named
+# after a sample. The failed sample's partial ID card must not be left there either.
+DECOYS = {
+    "mine.jf": b"the user's own jellyfish database\n",
+    "counts.txt": b"the user's counts\n",
+    "null": b"a file the user happened to call null\n",
+    "alignmenthsbfy43223.bam": b"not really a BAM\n",
+    "merlin_notes.txt": b"the user's notes on merlin\n",
+}
+
+
+def write_decoys(folder):
+    ms.write_decoys(folder, DECOYS)
+
+
+def check_start_folder(start, out):
+    """Problems if a decoy in `start` was deleted, moved into `out` or changed, if the failed sample's
+    ID card was left in `start`, or if a scratch folder was left in `out` (#152)."""
+    return ms.check_start_folder(start, out, DECOYS, "genotyping", absent=["broken_1_IDCard.txt"])
 
 
 def check_window(window):
@@ -253,8 +277,8 @@ def check_window(window):
 
 def _batch_through_window(pairs, settings, window):
     """Run the batch as a user would: the pairs picked in the real window, `settings` typed into its
-    fields, Genotype! pressed from the scratch folder (the window's scratch folder is the one GRACy was
-    started from), and Qt's event loop running until the end-of-batch dialog. Fills `window` with that
+    fields, Genotype! pressed from `settings.scratch_dir` (the headless run's scratch folder; here, the
+    folder GRACy was started from: the window makes its own scratch folder, #152), and Qt's event loop running until the end-of-batch dialog. Fills `window` with that
     dialog (icon name, title, text) and how steadily the GUI thread ticked."""
     import importlib.util
     import os
@@ -344,6 +368,13 @@ def main(argv=None):
         problems = check_window(window)
         print("window    : %s" % ("ok (dialog '%s', 2 of 3; GUI timer ticked %d times, longest gap %.2f s)"
                                   % (window["dialog"][1], window["ticks"], window["max_gap"])
+                                  if not problems else "FAILED"))
+        for line in problems:
+            print("  - " + line)
+        status |= bool(problems)
+        # Reported on its own line: the tick limit above fails until #175 (#152).
+        problems = window.get("start_folder", [])
+        print("start     : %s" % ("ok (decoys untouched, no ID card left, no scratch folder left)"
                                   if not problems else "FAILED"))
         for line in problems:
             print("  - " + line)

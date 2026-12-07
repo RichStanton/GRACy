@@ -280,27 +280,13 @@ SCRATCH_PREFIX = ".scratch_readsfiltering_"
 
 
 def write_decoys(folder):
-    for name, data in DECOYS.items():
-        (Path(folder) / name).write_bytes(data)
+    ms.write_decoys(folder, DECOYS)
 
 
 def check_start_folder(start, out):
     """Problems if a decoy in `start` was deleted, moved into `out` or changed, or if a scratch folder
-    was left in `out` (#144)."""
-    start, out = Path(start), Path(out)
-    problems = []
-    for name, data in sorted(DECOYS.items()):
-        here = start / name
-        if (out / name).exists() and not here.exists():
-            problems.append("%s was moved into the output folder from the start folder" % name)
-        elif not here.exists():
-            problems.append("%s was deleted from the start folder" % name)
-        elif here.read_bytes() != data:
-            problems.append("%s in the start folder was changed" % name)
-    left = sorted(p.name for p in out.glob(SCRATCH_PREFIX + "*"))
-    if left:
-        problems.append("scratch folder(s) left in the output folder: %s" % ", ".join(left))
-    return problems
+    was left in `out` (#144; the check is module_smoke's since #152)."""
+    return ms.check_start_folder(start, out, DECOYS, "readsfiltering")
 
 
 def _batch_through_window(pairs, settings, window):

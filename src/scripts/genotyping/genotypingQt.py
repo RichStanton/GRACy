@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import QMessageBox
 
 import sys
 import os
+import dataclasses
 
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
@@ -25,6 +26,7 @@ import uiscale
 import batch
 # The pipeline and the genotype plot, run without a window (#134, ADR-0007).
 import genotypingpipeline
+import scratchfolder
 # The batch runs off the GUI thread (#139, as #126 does for assembly).
 import qtbatch
 import genotypeplot
@@ -216,7 +218,7 @@ class Ui_Form(object):
 			min_reads=numbers["min_reads"],
 			detection_threshold=numbers["detection_threshold"],
 			installation_directory=self.installationDirectory,
-			scratch_dir=os.getcwd())   # the folder GRACy was started from, as before (#152)
+			scratch_dir=None)   # each batch gets its own, below (#152)
 
 		problems = genotypingpipeline.check_inputs(self.onlyfiles, settings)
 		if problems:
@@ -230,7 +232,13 @@ class Ui_Form(object):
 			return
 
 		def job(log, on_sample):
-			return genotypingpipeline.genotype_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+			# The pipeline deletes every *.jf, counts.txt and null in its scratch folder, so it never
+			# works in a folder of the user's: a fresh one inside the output folder, removed when the
+			# batch ends, finished or crashed, with a failed sample's partial ID card (#152, as #144).
+			with scratchfolder.fresh(settings.batch_dir, "genotyping") as scratch:
+				return genotypingpipeline.genotype_batch(
+					self.onlyfiles, dataclasses.replace(settings, scratch_dir=scratch),
+					log=log, on_sample=on_sample)
 
 		self.batch = qtbatch.Batch(job)
 		self.batch.line.connect(self.showLine)

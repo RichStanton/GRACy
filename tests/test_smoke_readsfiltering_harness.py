@@ -347,12 +347,15 @@ class ThroughTheWindow(unittest.TestCase):
                              universal_newlines=True, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
         self.assertEqual(out.returncode, 0, out.stderr)
         seen = json.loads(out.stdout.strip().splitlines()[-1])
-        # The same settings as the headless run: the window's widgets are set to the smoke settings,
-        # and its scratch folder (the folder it was started from) is the run's work folder.
+        # The same settings as the headless run: the window's widgets are set to the smoke settings.
+        # Its scratch folder is its own, inside the output folder, not the work folder Run is
+        # pressed from (#144).
+        scratch = seen["settings"].pop("scratch_dir")
+        self.assertTrue(scratch.startswith(run_dir + "/output/.scratch_readsfiltering_"), scratch)
         self.assertEqual(seen["settings"], {
             "threads": 4, "batch_dir": run_dir + "/output", "host_removal": True, "name_recoding": True,
             "trimming": True, "deduplication": True, "merlin_alignment": True,
-            "installation_directory": str(REPO) + "/", "scratch_dir": run_dir + "/work",
+            "installation_directory": str(REPO) + "/",
             "adapter1": "", "adapter2": "", "bowtie_index": run_dir + "/inputs/host.rev.1.bt2",
             "recoding_file": run_dir + "/inputs/codes.txt"})
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
@@ -361,6 +364,52 @@ class ThroughTheWindow(unittest.TestCase):
         self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Reads filtering finished"])
         self.assertIn("PyQt5", " ".join(seen["qt"]))
         self.assertTrue(seen["cwd_kept"])
+
+
+class TheStartFolderIsLeftAlone(unittest.TestCase):
+    """#144: a --via-window run starts from a folder holding decoys of the kinds the pipeline used to
+    delete or move (`*.bam`, `*.sam`, `<sample>*`, `coverage.txt`): every one must survive, in place."""
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(self.d))
+        self.start, self.out = self.d / "start", self.d / "output"
+        self.start.mkdir()
+        self.out.mkdir()
+
+    def test_the_decoys(self):
+        self.assertEqual(sorted(self.h.DECOYS), ["coverage.txt", "keep.bam", "keep.sam", "sampleA_notes.txt"])
+        self.h.write_decoys(self.start)
+        self.assertEqual({p.name: p.read_bytes() for p in self.start.iterdir()}, self.h.DECOYS)
+
+    def test_untouched_decoys_pass(self):
+        self.h.write_decoys(self.start)
+        self.assertEqual(self.h.check_start_folder(self.start, self.out), [])
+
+    def test_deleted_moved_or_changed_decoys_fail(self):
+        self.h.write_decoys(self.start)
+        (self.start / "keep.bam").unlink()
+        (self.start / "sampleA_notes.txt").rename(self.out / "sampleA_notes.txt")
+        (self.start / "coverage.txt").write_bytes(b"changed")
+        problems = self.h.check_start_folder(self.start, self.out)
+        self.assertEqual(len(problems), 3, problems)
+        joined = "\n".join(problems)
+        for name in ("keep.bam", "sampleA_notes.txt", "coverage.txt"):
+            self.assertIn(name, joined)
+        self.assertIn("moved into the output folder", joined)
+
+    def test_a_scratch_folder_left_in_the_output_fails(self):
+        self.h.write_decoys(self.start)
+        (self.out / ".scratch_readsfiltering_abc").mkdir()
+        problems = self.h.check_start_folder(self.start, self.out)
+        self.assertEqual(len(problems), 1)
+        self.assertIn(".scratch_readsfiltering_abc", problems[0])
+
+    def test_check_window_reports_them(self):
+        seen = {"dialog": ["Warning", "Reads filtering finished", "2 of 3 samples completed."], "ticks": 900,
+                "max_gap": 0.2, "start_folder": ["keep.bam was deleted from the start folder"]}
+        self.assertEqual(self.h.check_window(seen), ["keep.bam was deleted from the start folder"])
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from PyQt5.QtWidgets import QMessageBox
 
 import sys
 import os
+import dataclasses
 
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
@@ -27,6 +28,7 @@ import batch
 import qtbatch
 # The pipeline itself, run without a window (#133, ADR-0007).
 import readsfilteringpipeline
+import scratchfolder
 from readpairs import get_prefix
 
 
@@ -270,7 +272,7 @@ class Ui_Form(object):
 			deduplication=self.readsDeduplicationCheckbox.isChecked(),
 			merlin_alignment=self.merlinReferenceAlignmentCheckbox.isChecked(),
 			installation_directory=installationDirectory,
-			scratch_dir=os.getcwd(),   # the folder GRACy was started from, as before (#144)
+			scratch_dir=None,   # each batch gets its own, below (#144)
 			adapter1=self.adapter1Entry.text(),
 			adapter2=self.adapter2Entry.text(),
 			bowtie_index=self.bowtieIndexEntry.text(),
@@ -288,7 +290,13 @@ class Ui_Form(object):
 			return
 
 		def job(log, on_sample):
-			return readsfilteringpipeline.filter_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+			# The pipeline deletes *.bam and moves <sample>* files out of its scratch folder, so it
+			# never works in a folder of the user's: a fresh one inside the output folder, removed
+			# when the batch ends, finished or crashed (#144).
+			with scratchfolder.fresh(settings.batch_dir, "readsfiltering") as scratch:
+				return readsfilteringpipeline.filter_batch(
+					self.onlyfiles, dataclasses.replace(settings, scratch_dir=scratch),
+					log=log, on_sample=on_sample)
 
 		self.batch = qtbatch.Batch(job)
 		self.batch.line.connect(self.showLine)

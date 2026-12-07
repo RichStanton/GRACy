@@ -5,6 +5,7 @@ Driven offscreen with `filter_batch` replaced by fakes, which run on the batch's
 PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
 """
 
+import dataclasses
 import importlib.util
 import os
 import shutil
@@ -129,10 +130,11 @@ class TheWindowDelegates(WindowTestCase):
         self.assertEqual(len(self.calls), 1)
         pairs, settings = self.calls[0]
         self.assertEqual(pairs, [("/r/a_1.fastq", "/r/a_2.fastq"), ("/r/b_1.fastq", "/r/b_2.fastq")])
-        self.assertEqual(settings, window.readsfilteringpipeline.RunSettings(
+        # The scratch folder is the batch's own (#144); ItsOwnScratchFolder covers it.
+        self.assertEqual(dataclasses.replace(settings, scratch_dir="-"), window.readsfilteringpipeline.RunSettings(
             threads=6, batch_dir="results", host_removal=True, name_recoding=True, trimming=True,
             deduplication=False, merlin_alignment=True, installation_directory=REPO + "/",
-            scratch_dir=self.dir, adapter1="AGATCGGAAGAGC", adapter2="",
+            scratch_dir="-", adapter1="AGATCGGAAGAGC", adapter2="",
             bowtie_index="/idx/human.rev.1.bt2", recoding_file="/t/codes.txt"))
 
     def test_a_bad_input_shows_the_first_problem_and_starts_no_batch(self):
@@ -173,6 +175,70 @@ class TheWindowDelegates(WindowTestCase):
         # Today's rule is all(r.ok ...): unlike assembly's, warnings don't make it a Warning (#138 decision 1).
         self.assertEqual(self.finished([batch.SampleResult("a", ok=True, warnings=["w"])]),
                          window.QMessageBox.Information)
+
+
+class ItsOwnScratchFolder(WindowTestCase):
+    """#144: the pipeline deletes *.bam and moves <sample>* files out of its scratch folder, so the window
+    gives each batch a fresh one inside the output folder, never the folder GRACy was started from."""
+
+    def setUp(self):
+        super().setUp()
+        self.mine = {"keep.bam": "mine", "a_notes.txt": "mine too"}   # the user's files where GRACy started
+        for name, text in self.mine.items():
+            with open(name, "w") as f:
+                f.write(text)
+        self.seen = []
+
+    def run_batch(self, then=None):
+        def fake(pairs, settings, log=print, on_sample=None):
+            scratch = settings.scratch_dir
+            self.seen.append((scratch, os.path.isdir(scratch), os.listdir(scratch)))
+            for name in ("a.bam", "a_tmp.fastq"):
+                with open(os.path.join(scratch, name), "w") as f:
+                    f.write("x")
+            if then:
+                then()
+            return [batch.SampleResult("a", ok=True)]
+        self.replace_batch(fake)
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.press_run()
+        self.assertEqual(len(self.seen), 1)
+        return self.seen[0][0]
+
+    def assert_start_folder_untouched(self):
+        self.assertEqual(sorted(os.listdir(self.dir)), sorted(list(self.mine) + ["results"]))
+        for name, text in self.mine.items():
+            with open(os.path.join(self.dir, name)) as f:
+                self.assertEqual(f.read(), text)
+
+    def test_it_is_a_fresh_folder_inside_the_output_folder(self):
+        scratch = self.run_batch()
+        _, existed, contents = self.seen[0]
+        self.assertTrue(existed)
+        self.assertEqual(contents, [])
+        self.assertTrue(os.path.isabs(scratch))
+        self.assertEqual(os.path.dirname(scratch), os.path.join(os.path.realpath(self.dir), "results"))
+        self.assertNotEqual(os.path.realpath(scratch), os.path.realpath(self.dir))
+
+    def test_it_is_gone_when_the_batch_finishes_and_the_start_folder_is_untouched(self):
+        scratch = self.run_batch()
+        self.assertEqual(self.dialogs[0][1], "Reads filtering finished")
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(os.listdir(os.path.join(self.dir, "results")), [])
+        self.assert_start_folder_untouched()
+
+    def test_it_is_gone_after_a_crash_too(self):
+        def boom():
+            raise RuntimeError("boom")
+        scratch = self.run_batch(then=boom)
+        self.assertEqual(self.dialogs[0][1], "Reads filtering stopped")
+        self.assertFalse(os.path.exists(scratch))
+        self.assert_start_folder_untouched()
+
+    def test_the_working_folder_is_still_where_gracy_started(self):
+        self.run_batch()
+        self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath(self.dir))
 
 
 class TheWindowStaysResponsive(WindowTestCase):

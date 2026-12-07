@@ -208,8 +208,11 @@ which runs without a window (#133, ADR-0007's shape). The window pairs the selec
 the run settings; `check_inputs()` holds the checks made before a run. The coverage plots are drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
 `utils/readpairs.py`. Since #138 the window runs the batch on a worker thread (`utils/qtbatch.py`, as
-assembly's does since #126), so it stays responsive. The smoke harness calls `filter_batch()` directly,
-or through the window with `--via-window`. (The module's non-Qt twin
+assembly's does since #126), so it stays responsive. Since #144 each window batch works in its own
+**scratch folder**, a fresh hidden `.scratch_readsfiltering_XXXX` inside the output folder, made and
+removed (on a finish or a crash) by `utils/scratchfolder.py`; before, it worked in the folder GRACy was
+started from, where it deleted every `*.bam`/`*.sam` and moved `<sample>*` files into the output folder.
+The smoke harness calls `filter_batch()` directly, or through the window with `--via-window`. (The module's non-Qt twin
 `readsQualityCheck.py` was dead and was deleted in #46.)
 
 **What it does:**
@@ -587,6 +590,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135), annotation (#136) and ENA submission (#137): every module's pipeline now runs without its window |
 | Module windows freeze while a batch runs (no repaint, no answer to the window manager) | All `*Qt.py` | Medium | **Fixed** for assembly (#126), reads filtering (#138), genotyping (#139; still stalls during k-mer loading, #175) SNP calling (#140), annotation (#141) and ENA submission (#142): every window runs its batch on a `qtbatch` worker thread |
+| A module's scratch folder is the folder GRACy was started from, where it deletes or moves the user's files | reads filtering, genotyping, annotation | High | **Fixed for reads filtering** (#144: a fresh scratch folder per batch, `utils/scratchfolder.py`); genotyping deletes `*.jf` (#152) and annotation moves `<genome>*` (#160), both to reuse the helper |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |
 | Alignment chain (bowtie2/bwa/samtools) re-typed at many sites, no shared module | Throughout | Medium | **Done for the plain chain** (#13): `utils/alignment.py` serves assembly `bowtiePE()`, SNP calling, reads filtering's Merlin statistics, genotyping and `gapPrediction.py`. Sites that deliberately differ (host removal, `joinScaffolds*.py`, `createCenterScaffold.py`, bwa in `bwaPE()`) keep their own calls |

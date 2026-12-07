@@ -140,7 +140,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   3, and sampleA/sampleB must still match the golden. `--with-failing-sample --via-window` (#138) runs
   that batch through the real reads filtering window offscreen, with the same settings set in its widgets;
   it also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the GUI thread kept
-  ticking (no gap over 2 s). Run it whenever the window or `utils/qtbatch.py` changes. The golden was re-recorded for #75 (summary
+  ticking (no gap over 2 s). Run is pressed from a folder of decoys (`keep.bam`, `keep.sam`,
+  `sampleA_notes.txt`, `coverage.txt`): every one must still be there afterwards, unchanged, and no
+  `.scratch_readsfiltering_*` folder may be left in the output (#144). Run it whenever the window or
+  `utils/qtbatch.py` changes. The golden was re-recorded for #75 (summary
   percentages rounded to 2 decimals, breadth as 0–100): only `summaryTable.txt` changed, and its 14
   percentages were checked against the counts. It was re-recorded again for #76: the original-reads
   rows and plots now describe the raw reads, and filtered-reads rows and `_nh_tr_covPlot` plots were
@@ -325,7 +328,9 @@ and a sample whose reads fail the input check fails before any tool runs. It che
 `check_inputs()`'s checks. `test_coverageplot.py` draws a plot with no Qt (skipped without matplotlib);
 `test_readsfiltering_window.py` drives the window offscreen with `filter_batch` replaced by fakes, which
 run on the window's worker thread (#138): the window keeps answering, its inputs are disabled and closing
-is refused while the batch runs, and a crash is reported.
+is refused while the batch runs, and a crash is reported. Each batch gets a fresh scratch folder inside
+the output folder, gone after a finish or a crash, and the start folder is left alone (#144);
+`test_scratchfolder.py` covers the helper.
 
 **The headless assembly pipeline** (#14, ADR-0007). `test_assemblypipeline.py` runs
 `assemble_batch()` / `assemble_sample()` with no Qt and no toolchain, so it runs in CI: a sample whose

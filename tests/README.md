@@ -153,7 +153,14 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   and `batch_summary.txt` are left out of the fingerprint (the golden predates them; the summary is
   checked instead). `--with-failing-sample` adds a sample the input check rejects (one quality line cut
   short; #86, before which bowtie2 did): it must fail alone in stage "input check" with `broken_1_FAILED` and no IDCard, the
-  summary must say 2 of 3, and the other two must still match the golden.
+  summary must say 2 of 3, and the other two must still match the golden. `--with-failing-sample
+  --via-window` (#139) runs that batch through the real genotyping window offscreen, with the same
+  settings typed into its fields; it also checks the end-of-batch dialog (a Warning saying 2 of 3) and
+  that a timer on the GUI thread kept ticking (no gap over 2 s). **It fails today:** the worker's
+  pure-Python k-mer loading starves the GUI thread of the GIL for 1–5 s at a time (#175). Run it
+  whenever the window or `utils/qtbatch.py` changes. **On the dev box** stock `-s 6G` was OOM-killed on both tries for #134: until #149,
+  every mode runs through a scratch wrapper (not in the repo) that patches `ToolRunner.run` to give
+  jellyfish `-s 100M`; the goldens match byte for byte at ~367 MB (#134, #139).
 
 - **ENA submission** (#70): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`
   (~15 s). **It never contacts ENA.** curl and webin-cli are recording stubs: a `curl` put first on PATH
@@ -261,7 +268,9 @@ Qt, numpy, matplotlib or toolchain, so it runs in CI: samples whose reads fail t
 batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch folder) and each of
 `check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib);
 `test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
-recorders, including the three number checks.
+recorders, including the three number checks; the fake batch runs on the window's worker thread (#139):
+the window keeps answering, its inputs and Plot are disabled and closing is refused while the batch runs,
+and a crash is reported.
 
 **The headless ENA submission pipeline** (#137). `test_dbsubmissionpipeline.py` runs `submit_batch()`
 with no Qt and no network, so it runs in CI: a fake installation holds the submission template and

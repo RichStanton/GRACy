@@ -83,6 +83,21 @@ class ABatch(Batch):
         self.assertTrue(any("Genome g1.fasta FAILED in stage gene models" in l for l in self.lines))
         self.assertEqual(self.lines[-1], "\n\nAnnotations completed!\n")
 
+    def test_a_completed_genomes_result_has_its_log(self):
+        # #162: recorded with batch.record_success, as every other module's completed samples are.
+        # A completed genome needs the toolchain, so the genome is a stand-in that sets up its context
+        # as the real one does; the batch's recording is what's tested.
+        def completed(genome, ctx, settings, log, outputFolder, on_sample=None):
+            ctx.name = "g.fasta"
+            ctx.sample_dir = outputFolder
+            ctx.logFile = open(os.path.join(outputFolder, "g.fasta_logFile.txt"), "w")
+            ctx.files.append(ctx.logFile)
+        real = ap._annotate_genome
+        ap._annotate_genome = completed
+        self.addCleanup(setattr, ap, "_annotate_genome", real)
+        results = self.run_batch([self.missing("g.fasta")])
+        self.assertEqual([(r.name, r.ok, r.log) for r in results], [("g.fasta", True, self.out("g.fasta_logFile.txt"))])
+
     def test_the_genomes_run_in_selection_order(self):
         results = self.run_batch([self.missing("zeta.fasta"), self.missing("alpha.fasta")])
         self.assertEqual([r.name for r in results], ["zeta.fasta", "alpha.fasta"])

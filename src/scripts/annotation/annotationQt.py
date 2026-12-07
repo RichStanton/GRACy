@@ -8,7 +8,6 @@
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
-from PyQt5.QtWidgets import QInputDialog
 from PyQt5.QtWidgets import QMessageBox
 import dataclasses
 import sys
@@ -80,24 +79,25 @@ class Ui_Form(object):
 		self.batch = None
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
-
-	confFiles = []
+	genomeFiles = []   # the genome FASTAs chosen (#162: was confFiles)
 
 	def selectFiles(self):
 		filenames, __ = QFileDialog.getOpenFileNames(None,"Select configuration file list","./","*.fasta *.fa *.fas")
+		if not filenames:   # a cancelled dialog leaves the selection as it was (#162)
+			return
+		# A new selection replaces the old one, on screen as in what runs (#162: it was appended to the list).
+		self.selectedFilesArea.clear()
 		for filename in filenames:
 			self.selectedFilesArea.append((filename.split("/"))[-1])
-		self.confFiles = filenames
-
+		self.genomeFiles = filenames
 
 	def refreshTextArea(self,selected):
 		self.selectedFilesArea.clear()
-		for item in self.confFiles:
+		for item in self.genomeFiles:
 			if (item.split("/"))[-1] == selected:
 				self.selectedFilesArea.append((item.split("/"))[-1]+"  <---")
 			else:
 				self.selectedFilesArea.append((item.split("/"))[-1])
-
 
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
@@ -109,7 +109,7 @@ class Ui_Form(object):
 			batch_dir=self.outputFolderEntry.text(),
 			installation_directory=self.installationDirectory,
 			scratch_dir=None)   # each batch gets its own, below (#160)
-		problems = annotationpipeline.check_inputs(self.confFiles, settings)
+		problems = annotationpipeline.check_inputs(self.genomeFiles, settings)
 		if problems:
 			msg = QMessageBox()
 			msg.setIcon(QMessageBox.Warning)
@@ -127,7 +127,7 @@ class Ui_Form(object):
 			# as #144).
 			with scratchfolder.fresh(settings.batch_dir, "annotation") as scratch:
 				return annotationpipeline.annotate_batch(
-					self.confFiles, dataclasses.replace(settings, scratch_dir=scratch),
+					self.genomeFiles, dataclasses.replace(settings, scratch_dir=scratch),
 					log=log, on_sample=on_sample)
 
 		self.batch = qtbatch.Batch(job)
@@ -173,7 +173,6 @@ class Ui_Form(object):
 
 
 if __name__ == "__main__":
-	import sys
 	import signal
 	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#141).
 	signal.signal(signal.SIGINT, signal.SIG_DFL)

@@ -282,7 +282,7 @@ def _batch_through_window(genomes, settings, window, start):
     ui = qt.Ui_Form()
     ui.setupUi(form, settings.installation_directory)
     ui.outputFolderEntry.setText(settings.batch_dir)
-    ui.confFiles = list(genomes)        # what its file dialog does when the genomes are picked
+    ui.genomeFiles = list(genomes)        # what its file dialog does when the genomes are picked
     for g in genomes:
         ui.selectedFilesArea.append(os.path.basename(g))
     form.show()

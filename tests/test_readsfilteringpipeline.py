@@ -108,6 +108,24 @@ class ABatch(Batch):
         self.assertTrue(os.path.isfile(self.out("patient7_FAILED")))
         self.assertTrue(os.path.isfile(self.out("patient8_1.fastq")))
 
+    def test_a_completed_samples_result_has_its_log(self):
+        # #147: recorded with batch.record_success, as every other module's completed samples are.
+        results = self.run_batch([self.pair("bad", read1=CUT_1), self.pair("good")])
+        self.assertEqual(results[1].log, self.out("good_logFile.txt"))
+
+    def test_no_debug_prints_reach_the_terminal(self):
+        # #147: the pair, every statistic, the whole statistics table and "finished" were printed.
+        import contextlib, io
+        shown = io.StringIO()
+        with contextlib.redirect_stdout(shown):
+            pairs = [self.pair("a"), self.pair("b")]
+            self.run_batch(pairs)
+        out = shown.getvalue()
+        self.assertNotIn(repr(pairs[0]), out)
+        self.assertNotIn("Original reads 4.0", out)
+        self.assertNotIn("finished", out)
+        self.assertIn("2 of 2 samples completed", out)   # the summary stays
+
     def test_each_sample_is_announced_as_it_starts(self):
         pairs = [self.pair("a"), self.pair("b", read1=CUT_1), self.pair("c")]
         seen = []

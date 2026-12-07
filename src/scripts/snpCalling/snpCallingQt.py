@@ -8,7 +8,6 @@
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
-from PyQt5.QtWidgets import QInputDialog
 from PyQt5.QtWidgets import QMessageBox
 import sys,os
 
@@ -194,7 +193,6 @@ class Ui_Form(object):
 		self.batch = None
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
-
 	onlyfiles = []
 	def selectFiles(self):
 		# The chosen files are paired by name, not by position; if any can't be paired, the whole
@@ -240,10 +238,6 @@ class Ui_Form(object):
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq","").split("/"))[-1]+"  <---")
 				else:
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq","").split("/"))[-1])
-			
-		
-		
-
 
 	def selectCDSfile(self):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select CDS file","./","*.fasta *.fas *.fa")
@@ -252,7 +246,7 @@ class Ui_Form(object):
 	def selectAnnotationFile(self):
 		filename, __= QFileDialog.getOpenFileName(None,"Select annotation file","./","*.gff *.gff3")
 		self.annotationFileEntry.setText(filename)
-	
+
 	def selectGenomeFile(self):
 		filename, __= QFileDialog.getOpenFileName(None,"Select Genome fasta file","./","*.fasta *.fas *.fa")
 		self.genomeFileEntry.setText(filename)
@@ -294,15 +288,6 @@ class Ui_Form(object):
 		self.batch.crashed.connect(self.batchCrashed)
 		self.setRunning(True)
 		self.batch.start()
-
-		#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/polyAn.py "+self.inputFileEntry.text()+" "+self.cdsFileEntry.text()+" "+self.annotationFileEntry.text())
-		#os.system("rm vcfFilesToExamine *.dict  mapped.bam  rg_added_sorted.bam *trimming_report.txt")
-		#os.system("ls *_snpEffect.txt > file2Plot")
-		#os.system(installationDirectory+"src/conda/bin/python "+installationDirectory+"src/scripts/snpCalling/utils/buildTable.py file2Plot")
-		#os.system("mv  *_snpEffect.txt *_snpFreq.txt snpTable.txt "+outputFolder+"/" )
-
-
-
 
 	def setRunning(self, running):
 		"""While a batch runs, nothing that would change it can be touched (#140)."""

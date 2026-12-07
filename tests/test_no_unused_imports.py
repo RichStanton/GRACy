@@ -2,7 +2,8 @@
 
 #14 moved the pipeline out of assemblyQt.py and left the window importing 15 names it no longer
 used. #147 added reads filtering's window and pipeline (#133's move), #151 genotyping's window,
-pipeline and plot (#134's). Stdlib-only (ast), so it runs in CI. Covers only these seven files.
+pipeline and plot (#134's), #156 SNP calling's window and pipeline (#135's). Stdlib-only (ast), so it
+runs in CI. Covers only these nine files.
 """
 
 import ast
@@ -13,7 +14,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ("src/scripts/assembly/assemblyQt.py", "src/scripts/utils/assemblypipeline.py",
          "src/scripts/readsFiltering/readsFilteringQt.py", "src/scripts/utils/readsfilteringpipeline.py",
          "src/scripts/genotyping/genotypingQt.py", "src/scripts/utils/genotypingpipeline.py",
-         "src/scripts/utils/genotypeplot.py")
+         "src/scripts/utils/genotypeplot.py",
+         "src/scripts/snpCalling/snpCallingQt.py", "src/scripts/utils/snpcallingpipeline.py")
 
 
 def unused_imports(path):

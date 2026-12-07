@@ -113,7 +113,6 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
 	ctx.stage = "input check"
 	check_pair(read1, read2)
-	
 
 	sampleTempFolder = sampleName+"_4864985345_tempFolder"
 	os.makedirs(sampleTempFolder, exist_ok=True)
@@ -121,26 +120,12 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	bowtie2_index(runner, installationDirectory, referenceFile, "./"+sampleTempFolder+"/reference", quiet=True)
 
 	print("Analising sample",sampleName)
-	
+
 	log("Analising sample"+sampleName+"....")
-	
-	
-	
 
-
-	
 	log("*  Reads quality filtering before alignment")
-	
-	
-	
 
-	
 	log("*  *  Running Trimgalore....")
-	
-	
-	
-
-
 
 	print("Reads quality filtering before alignment")
 	print("Running Trimgalore")
@@ -154,12 +139,7 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	ctx.stage = "quality filtering"
 	runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
 
-	
 	log("*  *  Performing deduplication....")
-	
-	
-	
-
 
 	print("Performing deduplication")
 	ctx.stage = "deduplication"
@@ -169,28 +149,17 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 
 	print("Performing prinseq quality filtering")
 
-	
 	log("*  Running Prinseq....")
-	
-	
-	
+
 	ctx.stage = "quality filtering (prinseq)"
 	runner.run("prinseq-lite.pl", "-fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-fastq2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", sampleName+"_trimmed_dedup_pr")
 	for path in sorted(glob.glob(sampleName+"_trimmed_dedup_pr*")):   # was `mv <sample>_trimmed_dedup_pr* ./<temp>`
 		shutil.move(path, os.path.join(sampleTempFolder, os.path.basename(path)))
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq")
 
-	
 	log("*  Reads alignment on reference")
-	
-	
-	
 
-	
 	log("*  *  Performing alignment....")
-	
-	
-	
 
 	print("Aigning reads to reference")
 	ctx.stage = "alignment"
@@ -205,11 +174,8 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	align_pe(runner, sampleTempFolder+"/reference", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
 
 	if settings.deduplication:
-		
+
 		log("*  *  Marking duplicates....")
-		
-		
-		
 
 		print("Marking duplicates ")
 		ctx.stage = "marking duplicates"
@@ -229,28 +195,21 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	referenceCopy = sampleTempFolder+"/"+os.path.basename(referenceFile)
 	shutil.copyfile(referenceFile, referenceCopy)
 	runner.run("samtools", "faidx", referenceCopy)
-	
+
 	log("*  Calling SNPs with lofreq")
-	
-	
-	
 
 	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), "-q", str(settings.base_quality), "-Q", str(settings.base_quality), "-f", referenceCopy, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
 	restore_reference(sampleTempFolder+"/"+sampleName+"_SNPs.vcf", referenceCopy, referenceFile)
 	print("Lofreq terminated")
-	#sys.stdin.read(1)
-
 
 	# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be
 	# the pre-marking alignment with deduplication on, and nothing at all with it off (renamed above).
 	shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
 	shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))
 	remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
-	#os.system("rm -f inputFastUniq "+prefix1+"_val_1.fq "+prefix2+"_val_2.fq  "+sampleName+"_trimmed_dedup_* "+sampleName+"_markedDuplicates.ba* "+sampleName+"_rg_added_sorted.bam "+sampleName+"*vcf.idx*")
 	ctx.stage = "SNP annotation"
 	listFiles(sampleTempFolder+"/*SNPs.vcf", sampleTempFolder+"/vcfFilesToExamine")
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", settings.cds_fasta, settings.annotation_gff)
-	#os.system("rm vcfFilesToExamine *.dict *.fai *trimming_report.txt")
 	listFiles(sampleTempFolder+"/*_snpEffect.txt", sampleTempFolder+"/file2Plot")
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", sampleTempFolder+"/file2Plot")
 	ctx.stage = "outputs"

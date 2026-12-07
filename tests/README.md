@@ -87,6 +87,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   rejects it, so it must fail alone in stage "gene models" with `broken.fasta_FAILED` and no
   annotation files, the summary must say 2 of 3, and the two real genomes must still match the golden.
   Since #136 the harness calls `annotationpipeline.annotate_batch` directly, with no window.
+  `--with-failing-sample --via-window` (#141) runs that batch through the real annotation window
+  offscreen; it also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the
+  GUI thread never went more than 2 s without a tick, and reports the longest gap: annotation's
+  in-process work (pairwise2, GFF refinement) holds the GIL on the worker thread (#175 is the same
+  question for genotyping). Run it whenever the window or `utils/qtbatch.py` changes.
 
 - **SNP calling** (#68): `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`
   (~1 min). It runs the merlin and merlinVar reads against the Merlin reference, using the Merlin GFF +
@@ -290,7 +295,9 @@ no Qt or toolchain (Biopython only), so it runs in CI: genomes whose FASTA isn't
 "gene models" before any tool runs and drive the batch (`<genome>_FAILED`, `batch_summary.txt`, selection
 order, `on_sample`, the scratch folder), plus `check_inputs()`'s two checks, `reverse_complement` and
 `check_cds` pinned as they are, and the early stop of the loop over the loci (master's `break` at line
-453). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by a recorder.
+453). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
+which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
+and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 
 **The headless SNP calling pipeline** (#135). `test_snpcallingpipeline.py` runs `call_snps_batch()` with
 no Qt or toolchain, so it runs in CI: samples whose reads fail the input check, or whose reads pass and

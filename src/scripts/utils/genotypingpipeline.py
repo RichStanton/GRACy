@@ -187,17 +187,12 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 					kmerLength = len(item)
 					geneKmers[(fields[0],fields[1])].append(item)
 
-	#Get sequences in memory
-	reads = []
-	numSeq = 0
 	overallGeneInfo = {}
 
 	log("Caclculate kmer frequencies for file "+dedupFile1+"....")
 
 	ctx.stage = "k-mer counting"
 	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
-
-	numSeq = 0
 
 	log("Caclculate kmer frequencies for file "+dedupFile2+"....")
 
@@ -209,43 +204,21 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 
 	readsKmer = {}
 
-	log("Loading kmers for sequences in "+dedupFile1+" into memory....")
-
-	for seq_record in SeqIO.parse(dedupFile1,"fastq"):
-		sequence = str(seq_record.seq)
-		revSequence = str(seq_record.seq.reverse_complement())
-		reads.append(str(seq_record.seq))
-		reads.append(str(seq_record.seq.reverse_complement()))
-		for kmer in collectKmers(sequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		for kmer in collectKmers(revSequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		numSeq +=1
-
-	log("Loading kmers for sequences in "+dedupFile2+" into memory....")
-
-	for seq_record in SeqIO.parse(dedupFile2,"fastq"):
-		sequence = str(seq_record.seq)
-		revSequence = str(seq_record.seq.reverse_complement())
-		reads.append(str(seq_record.seq))
-		reads.append(str(seq_record.seq.reverse_complement()))
-		for kmer in collectKmers(sequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		for kmer in collectKmers(revSequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		numSeq +=1
+	# Each file's reads, and their reverse complements, by k-mer: read 1's file first (#151: was
+	# two copies of this loop, which also kept every read in an unused list).
+	for readsFile in (dedupFile1, dedupFile2):
+		log("Loading kmers for sequences in "+readsFile+" into memory....")
+		for seq_record in SeqIO.parse(readsFile,"fastq"):
+			sequence = str(seq_record.seq)
+			revSequence = str(seq_record.seq.reverse_complement())
+			for kmer in collectKmers(sequence,kmerLength):
+				if not kmer in readsKmer:
+					readsKmer[kmer] = []
+				readsKmer[kmer].append(str(seq_record.id))
+			for kmer in collectKmers(revSequence,kmerLength):
+				if not kmer in readsKmer:
+					readsKmer[kmer] = []
+				readsKmer[kmer].append(str(seq_record.id))
 
 	ctx.stage = "genotyping"
 	now = datetime.datetime.now()
@@ -370,7 +343,7 @@ def genotype_batch(pairs, settings, log=print, on_sample=None):
 			ctx = batch.SampleContext(os.path.basename(dataset[0]))
 			try:
 				_genotype_sample(dataset, ctx, settings, log, outputFolder)
-				results.append(batch.SampleResult(ctx.name, ok=True))
+				results.append(batch.record_success(ctx))
 			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
 				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")

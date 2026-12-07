@@ -163,10 +163,6 @@ class Ui_Form(object):
 				else:
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq","").split("/"))[-1])
 
-	def selectInputFile(self):
-		filename, __ = QFileDialog.getOpenFileNames(None,"Select input file","./")
-		self.inputFileEntry.setText(filename)
-
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
 		if folderName:   # a cancelled dialog leaves the entry as it was (#150)

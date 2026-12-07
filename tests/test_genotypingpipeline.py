@@ -89,6 +89,21 @@ class ABatch(Batch):
         self.assertTrue(any("Sample broken FAILED in stage input check" in l for l in self.lines))
         self.assertEqual(self.lines[-1], "\n\nGenotyping complete!")
 
+    def test_a_completed_samples_result_has_its_log(self):
+        # #151: recorded with batch.record_success, as every other module's completed samples are.
+        # A completed sample needs the toolchain, so the sample is a stand-in that sets up its
+        # context as the real one does; the batch's recording is what's tested.
+        def completed(dataset, ctx, settings, log, outputFolder):
+            ctx.name = "a"
+            ctx.sample_dir = outputFolder
+            ctx.logFile = open(os.path.join(outputFolder, "a_1_logFile.txt"), "w")
+            ctx.files.append(ctx.logFile)
+        real = gp._genotype_sample
+        gp._genotype_sample = completed
+        self.addCleanup(setattr, gp, "_genotype_sample", real)
+        results = self.run_batch([self.pair("a")])
+        self.assertEqual([(r.name, r.ok, r.log) for r in results], [("a", True, self.out("a_1_logFile.txt"))])
+
     def test_the_pairs_run_in_sorted_order(self):
         pairs = [self.pair("zeta"), self.pair("alpha"), self.pair("mid")]
         results = self.run_batch(pairs)

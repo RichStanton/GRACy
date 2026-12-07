@@ -167,7 +167,6 @@ class Ui_Form(object):
 		filename, __ = QFileDialog.getOpenFileNames(None,"Select input file","./")
 		self.inputFileEntry.setText(filename)
 
-
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
 		if folderName:   # a cancelled dialog leaves the entry as it was (#150)
@@ -268,14 +267,12 @@ class Ui_Form(object):
 
 		outputFileName = outputFileName+".png"
 
-
 		self.logArea.append("Preparing plot....")
 
 		# The drawing runs without a window (#134): utils/genotypeplot.py.
 		genotypeplot.plot_genotypes(numberOfPlots, self.outputFolderEntry.text()+"/"+outputFileName)
 
 		self.logArea.append("Plot ready!\n")
-
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate

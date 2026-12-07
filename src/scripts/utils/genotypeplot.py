@@ -54,20 +54,16 @@ def plot_genotypes(idcards, png_path):
 				colors.append("white")
 				sizes.append(0.05)
 
-
 		plot1.pie(sizes,radius=1-shift,colors=colors)
 		plot1.pie([1],radius=0.95-shift,colors=["white"])
 
 		shift = shift + 0.07
-
 
 	legend_elements = []
 	for item in colorDict:
 		legend_elements.append(Patch(facecolor=colorcode.to_rgba(colorDict[item]),label=item))
 
 	plot1.legend(handles=legend_elements,loc=0,bbox_to_anchor=(1.12, 0.9),prop={'family': 'Arial'})   # was plt.legend: the current axes
-
-
 
 	plot1.text(1,0.16,"UL139",rotation=14,fontweight='bold',fontsize=12,fontname="arial")
 	plot1.text(0.80,0.61,"UL146",rotation=37,fontweight='bold',fontsize=12,fontname="arial")
@@ -83,16 +79,11 @@ def plot_genotypes(idcards, png_path):
 	plot1.text(0.75,-0.81,"RL6",rotation=-45,fontweight='bold',fontsize=12,fontname="arial")
 	plot1.text(0.97,-0.36,"RL5A",rotation=-14,fontweight='bold',fontsize=12,fontname="arial")
 
-
-
 	plot2 = fig.add_subplot(1,2,2)
 	plot2.axis('off')
 	yLabel = 0.9
 	for sample in numberOfPlots:
 		plot2.text(0.15,yLabel,(sample.split("/"))[-1],fontsize=14)
 		yLabel = yLabel - 0.05
-
-	#if len(numberOfPlots)>1:
-	#	plot2.arrow(0.1,0.9,0,-yLabel,width=0.005)
 
 	fig.savefig(png_path,dpi=300)

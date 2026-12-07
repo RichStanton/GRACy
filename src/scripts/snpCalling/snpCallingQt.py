@@ -23,7 +23,7 @@ import uiscale
 import snpcallingpipeline
 # The batch runs off the GUI thread (#140, as #126 does for assembly).
 import qtbatch
-from readpairs import get_prefix
+from readpairs import accepted_names, get_prefix, pair_reads
 import batch
 
 
@@ -196,31 +196,24 @@ class Ui_Form(object):
 
 	onlyfiles = []
 	def selectFiles(self):
+		# The chosen files are paired by name, not by position; if any can't be paired, the whole
+		# selection is refused, naming them (#145).
 		self.selectedFilesArea.clear()
 		self.onlyfiles = []
 		filenames,__ = QFileDialog.getOpenFileNames(None, "Select paired end fastq files","./","*.fastq *.fq")
-		if len(filenames)>0:
-			for a in filenames:
-				if "_1.fastq" in a:
-					self.selectedFilesArea.append((a.replace("_1.fastq","").split("/")[-1]))
-				if "R1_001.fastq" in a:
-					self.selectedFilesArea.append((a.replace("_R1_001.fastq","").split("/"))[-1])
-				if "_1.fq" in a:
-					self.selectedFilesArea.append((a.replace("_1.fq","").split("/"))[-1])
-				if "R1_001.fq" in a:
-					self.selectedFilesArea.append((a.replace("_R1_001.fq","").split("/"))[-1])
-
-		for a in range(0,len(filenames)-1,+2):
-			if ("_1.fastq" in filenames[a] or "_2.fastq" in filenames[a] or "_R1_001.fastq" in filenames[a] or "_R2_001.fastq" in filenames[a] or "_1.fq" in filenames[a] or "_2.fq" in filenames[a] or "_R1_001.fq" in filenames[a] or "_R2_001.fq" in filenames[a])  and ( "_1.fastq" in filenames[a+1] or "_2.fastq" in filenames[a+1] or "_R1_001.fastq" in filenames[a+1] or "_R2_001.fastq" in filenames[a+1] or "_1.fq" in filenames[a+1] or "_2.fq" in filenames[a+1] or "_R1_001.fq" in filenames[a+1] or "_R2_001.fq" in filenames[a+1]):
-				self.onlyfiles.append((filenames[a],filenames[a+1]))
-			else:
-				msg = QMessageBox()
-				msg.setIcon(QMessageBox.Warning)
-				msg.setText("Some of the selected files are not in the expected format")
-				msg.setWindowTitle("Warning")
-				msg.setDetailedText("Accepted format are _1.fastq   _2.fastq\n_1.fq   _2.fastq\n_R1_001.fastq   _R2_001.fastq\n_R1_001.fq   _R2_001.fq\n ")
-				msg.setStandardButtons(QMessageBox.Ok)
-				msg.exec_()
+		pairs, problems = pair_reads(filenames)
+		if problems:
+			msg = QMessageBox()
+			msg.setIcon(QMessageBox.Warning)
+			msg.setText("Some of the selected files couldn't be paired")
+			msg.setWindowTitle("Warning")
+			msg.setDetailedText("\n".join(problems) + "\n\n" + accepted_names())
+			msg.setStandardButtons(QMessageBox.Ok)
+			msg.exec_()
+			return
+		self.onlyfiles = pairs
+		for a, _ in pairs:
+			self.selectedFilesArea.append(get_prefix(a))
 
 	def refreshTextArea(self,selected):
 		self.selectedFilesArea.clear()

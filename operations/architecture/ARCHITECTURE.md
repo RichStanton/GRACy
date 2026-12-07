@@ -207,7 +207,12 @@ from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers
 which runs without a window (#133, ADR-0007's shape). The window pairs the selected FASTQs and builds
 the run settings; `check_inputs()` holds the checks made before a run. The coverage plots are drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
-`utils/readpairs.py`. Since #138 the window runs the batch on a worker thread (`utils/qtbatch.py`, as
+`utils/readpairs.py`. **Read pairs:** since #145 all four read windows (reads filtering, genotyping, SNP
+calling, ENA submission) pair the chosen files with `readpairs.pair_reads()`, by name: a file counts
+only if its name ends with `_1`/`_2` or `_R1_001`/`_R2_001` plus `.fastq` or `.fq` (`.gz` for ENA),
+and mates share the prefix, style and extension. Any file that can't be paired, or two pairs giving one
+sample, refuses the whole selection with a Warning naming them; before, neighbours in the list were
+paired by position, so a stray file silently mispaired the rest. Since #138 the window runs the batch on a worker thread (`utils/qtbatch.py`, as
 assembly's does since #126), so it stays responsive. Since #144 each window batch works in its own
 **scratch folder**, a fresh hidden `.scratch_readsfiltering_XXXX` inside the output folder, made and
 removed (on a finish or a crash) by `utils/scratchfolder.py`; before, it worked in the folder GRACy was

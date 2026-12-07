@@ -169,6 +169,28 @@ class Fingerprint(unittest.TestCase):
         fa, fc = h.fingerprints(root / "a"), h.fingerprints(root / "c")
         self.assertEqual([k for k in fa if fa[k] != fc[k]], ["s_covPlot.eps", "s_covPlot.pdf", "s_covPlot.svg"])
 
+    def test_the_summary_tables_columns_are_compared_in_sample_order(self):
+        # #145: through the window the samples run in its order (by read-1 path, so merlinVar's
+        # sampleB first); the golden's table has sampleA first. A value moved is still a change.
+        h = load()
+        root = Path(tempfile.mkdtemp(prefix="rf_sum_"))
+        self.addCleanup(shutil.rmtree, str(root))
+        tables = {"ab": "Statistics\tsampleA\tsampleB\t\nOriginal reads\t200000.0\t200000.0\t\n"
+                        "Number Reads after host reads removal\t191242.0\t191388.0\t\n",
+                  "ba": "Statistics\tsampleB\tsampleA\t\nOriginal reads\t200000.0\t200000.0\t\n"
+                        "Number Reads after host reads removal\t191388.0\t191242.0\t\n",
+                  "moved": "Statistics\tsampleB\tsampleA\t\nOriginal reads\t200000.0\t200000.0\t\n"
+                           "Number Reads after host reads removal\t191242.0\t191388.0\t\n"}
+        for name, text in tables.items():
+            (root / name).mkdir()
+            (root / name / "summaryTable.txt").write_text(text)
+        fp = {name: h.fingerprints(root / name)["summaryTable.txt"] for name in tables}
+        self.assertEqual(fp["ab"], fp["ba"])
+        self.assertNotEqual(fp["ab"], fp["moved"])
+        # Already in sample order (as every golden was recorded), the table is fingerprinted as it is.
+        import hashlib
+        self.assertEqual(fp["ab"], hashlib.sha256(tables["ab"].encode()).hexdigest())
+
     def test_a_change_in_binary_pdf_stream_bytes_is_detected(self):
         # 0x80 and 0x81 are both invalid UTF-8: a lossy UTF-8 decode would map both to U+FFFD
         h = load()
@@ -358,8 +380,12 @@ class ThroughTheWindow(unittest.TestCase):
             "installation_directory": str(REPO) + "/",
             "adapter1": "", "adapter2": "", "bowtie_index": run_dir + "/inputs/host.rev.1.bt2",
             "recoding_file": run_dir + "/inputs/codes.txt"})
-        self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
-        self.assertEqual(len(seen["pairs"]), 3)
+        # The files are chosen through the window's own file dialog, given in reverse order, and the
+        # window pairs them by name (#145), in read-1 path order: the reads folder before this
+        # run's temp folder, and merlinVar_1 before merlin_1.
+        self.assertEqual(seen["pairs"], [["merlinVar_1.fastq", "merlinVar_2.fastq"], ["merlin_1.fastq", "merlin_2.fastq"],
+                                         ["broken_1.fastq", "broken_2.fastq"]])
+        self.assertEqual(seen["window"]["samples_shown"], ["merlinVar", "merlin", "broken"])
         self.assertEqual(seen["out"], run_dir + "/output")
         self.assertEqual(seen["window"]["dialog"][:2], ["Information", "Reads filtering finished"])
         self.assertIn("PyQt5", " ".join(seen["qt"]))

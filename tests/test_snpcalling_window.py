@@ -19,6 +19,8 @@ WINDOW = os.path.join(REPO, "src", "scripts", "snpCalling", "snpCallingQt.py")
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from selectingfiles import SelectingFiles  # noqa: E402
 
 
 def _load():
@@ -108,6 +110,11 @@ class WindowTestCase(unittest.TestCase):
         self.ui.annotationFileEntry.setText("/ref/genome.gff")
         self.ui.cdsFileEntry.setText("/ref/cds.fasta")
         self.ui.outputFolderEntry.setText("results")
+
+
+class ChoosingTheReads(SelectingFiles, WindowTestCase):
+    """#145: the chosen files are paired by name; any file that can't be paired refuses the selection."""
+    window = window
 
 
 class TheWindowDelegates(WindowTestCase):

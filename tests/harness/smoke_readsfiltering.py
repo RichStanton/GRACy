@@ -223,6 +223,7 @@ def run_once(run_dir, failing=False, window=None):
     import readsfilteringpipeline
     pairs = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s, _ in RENAMES]
     if failing:   # first, so the run also shows a failed sample doesn't leak into the next one
+        # (through the window it runs where the window sorts it, #145)
         pairs.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
     # All five steps on, adapters left empty (auto-detect), as the window's run had them.
     settings = readsfilteringpipeline.RunSettings(
@@ -303,11 +304,12 @@ def check_start_folder(start, out):
 
 
 def _batch_through_window(pairs, settings, window):
-    """Run the batch as a user would: the pairs picked in the real window, `settings` set in its
-    widgets, Run pressed from `settings.scratch_dir` (the headless run's scratch folder; here, the
-    folder GRACy was started from: the window makes its own scratch folder, #144), and Qt's event
-    loop running until the end-of-batch dialog. Fills `window` with that
-    dialog (icon name, title, text) and how steadily the GUI thread ticked."""
+    """Run the batch as a user would: the files picked in the real window's file dialog and paired
+    there (#145), `settings` set in its widgets, Run pressed from `settings.scratch_dir` (the headless
+    run's scratch folder; here, the folder GRACy was started from: the window makes its own scratch
+    folder, #144), and Qt's event loop running until the end-of-batch dialog. Fills `window` with
+    that dialog (icon name, title, text), the samples the window listed, and how steadily the GUI
+    thread ticked."""
     import importlib.util
     import os
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -341,9 +343,14 @@ def _batch_through_window(pairs, settings, window):
                         (ui.bowtieIndexEntry, settings.bowtie_index), (ui.recodingFileEntry, settings.recoding_file),
                         (ui.outputFolderEntry, settings.batch_dir)):
         entry.setText(text)
-    ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked
-    for a, _ in pairs:
-        ui.selectedFilesArea.append(qt.get_prefix(os.path.basename(a)))
+    # The files are picked in the window's own file dialog, in reverse order, and the window pairs
+    # them by name (#145): the batch runs in the window's order (by read-1 path), not `pairs`'.
+    picked = [f for pair in pairs for f in pair][::-1]
+    qt.QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (list(picked), ""))
+    ui.selectFiles()
+    if window["dialog"] is not None or sorted(ui.onlyfiles) != sorted(pairs):
+        raise RuntimeError("the window didn't pair the chosen files: %r, dialog %r" % (ui.onlyfiles, window["dialog"]))
+    window["samples_shown"] = ui.selectedFilesArea.toPlainText().split("\n")
     form.show()
 
     ticks = []
@@ -387,9 +394,23 @@ def fingerprints(out_dir, skip=()):
             if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(s + "_" for s in skip))}
 
 
+def canonical_summary(text):
+    """summaryTable.txt with its sample columns in name order (#145): a column per sample, in the
+    order the batch ran them, and through the window that's the window's (merlinVar's sampleB
+    first). A table already in name order, as every golden was recorded, comes back unchanged."""
+    rows = [line.split("\t") for line in text.split("\n")]
+    header = rows[0]
+    if len(header) < 3 or header[-1] != "":
+        return text
+    order = [0] + sorted(range(1, len(header) - 1), key=lambda i: header[i]) + [len(header) - 1]
+    return "\n".join("\t".join(row[i] for i in order) if len(row) == len(header) else "\t".join(row)
+                     for row in rows)
+
+
 def _module_fingerprints(out_dir):
     return ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], drop=DROP, replace=REPLACE,
-                                 binary_suffixes=(".png",), canonical={".fastq": ms.canonical_fastq},
+                                 binary_suffixes=(".png",),
+                                 canonical={".fastq": ms.canonical_fastq, "summaryTable.txt": canonical_summary},
                                  # PDFs hold binary streams: decode losslessly (one char per byte),
                                  # so a changed byte can't vanish into a UTF-8 replacement character
                                  converters={".pdf": lambda path: path.read_bytes().decode("latin-1")})

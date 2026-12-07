@@ -30,11 +30,12 @@ class InputCheckWiring(unittest.TestCase):
         self.assertLess(at, src.index(before))
 
     def test_reads_filtering(self):
-        # The steps moved from the window to the pipeline module in #133.
+        # The steps moved from the window to the pipeline module in #133, and into one function each in
+        # #161: the reads are copied by _copy_reads, called after the check.
         self.assertChecksFirst(source(os.path.join("utils", "readsfilteringpipeline.py")),
                                "check_pair(dataset[0], dataset[1])",
                                after="ctx.logFile = logFile",
-                               before='shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")')
+                               before="\n\t_copy_reads(s)")
 
     def test_genotyping(self):
         # The steps moved from the window to the pipeline module in #134.

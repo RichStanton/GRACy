@@ -207,7 +207,10 @@ from `launcher.layout(factor)` and sets Tk's scaling to match. One factor covers
 ### Module 1 — Reads Filtering (`readsFiltering/`)
 
 **Entry:** `readsFilteringQt.py` (the window) → `utils/readsfilteringpipeline.py`'s `filter_batch()`,
-which runs without a window (#133, ADR-0007's shape). The window pairs the selected FASTQs and builds
+which runs without a window (#133, ADR-0007's shape). Each sample's steps are one private function each,
+in order (copy reads, Merlin alignment of the original reads, host removal, trimming, deduplication,
+Merlin alignment of the filtered and deduplicated reads, outputs), sharing a `_Sample` as assembly's
+stages do (#161). The window pairs the selected FASTQs and builds
 the run settings; `check_inputs()` holds the checks made before a run. Since #146 that includes the
 recoding table (`read_recoding_table()`, the one parser; blank lines skipped): with recoding on, a table
 that can't be read, lines without a tab, or, for the selected read-1 files only, a file missing from it,

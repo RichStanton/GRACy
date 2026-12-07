@@ -235,10 +235,223 @@ def _statistics_rows(settings):
 	return statisticsToReport, filteredReads
 
 
+class _Sample:
+	"""What every step of one sample needs (#161, as assembly's): fixed for the sample, and, as
+	attributes, what the steps set for the later ones."""
+
+	def __init__(self, dataset, ctx, settings, log, runner, logFile, prefix, outputFolder, datasetStatistics, filteredReads):
+		self.dataset = dataset
+		self.ctx = ctx
+		self.settings = settings
+		self.log = log
+		self.runner = runner
+		self.logFile = logFile
+		self.prefix = prefix
+		self.outputFolder = outputFolder
+		self.datasetStatistics = datasetStatistics   # the sample's summary values: datasetStatistics[dataset]
+		self.filteredReads = filteredReads           # the filtered reads' row label, or None (_statistics_rows)
+		self.installationDirectory = settings.installation_directory
+		self.bowtie2Ref = settings.bowtie_index
+
+
+def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description):
+	"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:
+	mean depth, reads mapping, % of readsNumber (the pair's own read count, #76), bases
+	covered, % of Merlin."""
+	s.log( "Performing alignment for "+description)
+	def alignmentProgress(step):
+		s.log( "Done!")
+		if step == "view":
+			s.log( "Convert sam to bam....")
+		elif step == "sort":
+			s.log( "Sorting bam....")
+	# The shared chain (#13); the SAM stays for the mapped-reads count below.
+	align_pe(s.runner, s.installationDirectory+"data/merlinReference/hcmv", reads1, reads2, "alignment_140875", threads=str(s.settings.threads), progress=alignmentProgress)
+	s.log( "Calculating coverage for "+description)
+	# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l`
+	# (breadth) on the same output, now one depth file read in Python (#46).
+	s.runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
+	s.runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
+	from coverageplot import plot_coverage   # numpy and matplotlib only when a plot is drawn (#133)
+	plot_coverage("coverage_140875.txt", plotName)
+	avCov = average_depth("depth_140875.txt")
+	s.log( "Done!")
+	print("Average coverage for "+description, avCov)
+	# Was `samtools view -F 4 | wc -l`: -c counts the same records.
+	readsMapping = float(int(s.runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam")))
+	breadthValue = float(count_lines("depth_140875.txt"))
+	return [avCov, str(readsMapping), format_percent(readsMapping, readsNumber),
+	        str(breadthValue), format_percent(breadthValue, HCMV_GENOME_SIZE)]
+
+
+def _copy_reads(s):
+	"""Step "copy reads": the pair into the scratch folder, headers fixed, and its read count."""
+	s.ctx.stage = "copy reads"
+
+	s.log("Starting filtering for reads in dataset "+s.prefix)
+
+	shutil.copyfile(s.dataset[0], "tempReads_140875_1.fastq")
+	shutil.copyfile(s.dataset[1], "tempReads_140875_2.fastq")
+	#Check the format of the input fastq file header
+	fqfile = open("tempReads_140875_1.fastq")
+	header = fqfile.readline().rstrip()
+	if " 1" in header:
+		s.runner.run("python3", s.installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+
+	s.log( "Calculating the number of reads")
+
+	lineCount = count_lines(s.dataset[0])   # was `wc -l`
+
+	s.numberOfReads = lineCount/2
+	s.originalReadsNumber = s.numberOfReads
+	s.datasetStatistics.append(s.numberOfReads)
+
+	s.log( "Done!\nNumber of reads: "+str(s.numberOfReads)+"")
+
+
+def _merlin_original(s):
+	"""Step "Merlin alignment (original reads)"."""
+	# The original reads' Merlin statistics come from the reads as given, before host removal and
+	# trimming replace tempReads_140875_* (#76); they are reported after the filtering rows.
+	if s.settings.merlin_alignment == True:
+		s.ctx.stage = "Merlin alignment (original reads)"
+		s.originalMerlinStatistics = _merlin_statistics(s, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq", s.prefix, s.originalReadsNumber, "original reads")
+
+
+def _host_removal(s):
+	"""Step "host removal": only the reads that don't map to the host genome are kept."""
+	s.suffixCode = ""
+	if s.settings.host_removal == True:
+		s.suffixCode+="_nh"
+		s.ctx.stage = "host removal"
+
+		s.log( "Removing human reads from dataset "+s.prefix)
+
+		s.log( "Mapping reads to the host reference genome....")
+
+		s.runner.run("bowtie2", "--local", "-x", s.bowtie2Ref.replace(".rev.1.bt2",""), "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-p", str(s.settings.threads), "-S", "hostAlignment_140875.sam")
+
+		s.log( "Converting alignment format for reads")
+
+		s.runner.run("samtools", "view", "-bS", "-h", "hostAlignment_140875.sam", stdout="hostAlignment_140875.bam")
+
+		s.log( "Done!")
+
+		s.log( "Extracting unmapped reads")
+
+		s.runner.run("bam2fastq", "--no-aligned", "--force", "--strict", "-o", "unmapped_140875#.fq", "hostAlignment_140875.bam")
+
+		s.log( "Done!")
+
+		os.replace("unmapped_140875_1.fq", "tempReads_140875_1.fastq")
+		os.replace("unmapped_140875_2.fq", "tempReads_140875_2.fastq")
+		remove_files("hostAlignment_140875.bam")
+
+		s.log( "Calculating the number of host free reads")
+
+		lineCount = count_lines("tempReads_140875_1.fastq")
+
+		s.numberOfReads = lineCount/2
+		s.datasetStatistics.append(str(s.numberOfReads))
+		s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
+
+		s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
+
+
+def _trimming(s):
+	"""Step "trimming": trim_galore, with the adapters given (or its own detection)."""
+	if s.settings.trimming == True:
+		s.suffixCode += "_tr"
+
+		s.log( "Trimming reads for dataset "+s.prefix)
+
+		s.ctx.stage = "trimming"
+		print("Performing trim_galore")
+		if len(s.settings.adapter1)>5 and len(s.settings.adapter2)>5:
+			adpt1 = s.settings.adapter1
+			adpt2 = s.settings.adapter2
+			s.runner.run("trim_galore", "--path_to_cutadapt", s.installationDirectory+"src/conda/bin/cutadapt", "-paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+
+		else:
+			s.runner.run("trim_galore", "--path_to_cutadapt", s.installationDirectory+"src/conda/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+
+		s.log( "Done!")
+
+		os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
+		os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
+		remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
+
+		s.log( "Calculating the number reads after trimming")
+
+		lineCount = count_lines("tempReads_140875_1.fastq")
+
+		s.numberOfReads = lineCount/2
+		s.datasetStatistics.append(str(s.numberOfReads))
+		s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
+
+		s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
+
+	s.filteredReadsNumber = s.numberOfReads   # after host removal and trimming, whichever ran (#76)
+
+
+def _deduplication(s):
+	"""Step "deduplication": fastuniq, into <prefix><suffix>_dd_{1,2}.fastq."""
+	if s.settings.deduplication == True:
+
+		s.log( "Performing deduplication on dataset "+s.prefix)
+
+		s.ctx.stage = "deduplication"
+		with open("dedupTemplate.txt", "w") as fh:
+			fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
+		s.runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", s.prefix+s.suffixCode+"_dd_1.fastq", "-p", s.prefix +s.suffixCode+"_dd_2.fastq")
+		remove_files("dedupTemplate.txt")
+		s.dedupFileName1 = s.prefix+s.suffixCode+"_dd_1.fastq"
+		s.dedupFileName2 = s.prefix+s.suffixCode+"_dd_2.fastq"
+
+		s.log( "Done!")
+
+		s.log( "Calculating the number reads after deduplicating for dataset "+s.prefix)
+
+		lineCount = count_lines(s.dedupFileName1)
+
+		s.numberOfReads = lineCount/2
+		s.dedupReadsNumber = s.numberOfReads
+		s.datasetStatistics.append(str(s.numberOfReads))
+		s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
+
+		s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
+
+
+def _merlin_filtered(s):
+	"""Steps "Merlin alignment (filtered reads)" and "(deduplicated)", after the original reads' values."""
+	if s.settings.merlin_alignment == True:
+		s.datasetStatistics.extend(s.originalMerlinStatistics)
+		if s.filteredReads is not None:
+			s.ctx.stage = "Merlin alignment (filtered reads)"
+			s.datasetStatistics.extend(_merlin_statistics(s, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq", s.prefix+s.suffixCode, s.filteredReadsNumber, s.filteredReads))
+		if s.settings.deduplication == True:
+			# The plot is named after the reads it shows (was always "_nh_tr_dd", whatever ran).
+			s.ctx.stage = "Merlin alignment (deduplicated)"
+			s.datasetStatistics.extend(_merlin_statistics(s, s.dedupFileName1, s.dedupFileName2, s.prefix+s.suffixCode+"_dd", s.dedupReadsNumber, "deduplicated reads"))
+
+
+def _outputs(s):
+	"""Step "outputs": the filtered (and deduplicated) reads and the sample's plots to the batch folder."""
+	s.ctx.stage = "outputs"
+	shutil.move("tempReads_140875_1.fastq", s.outputFolder+"/"+s.prefix  +s.suffixCode+"_1.fastq")
+	shutil.move("tempReads_140875_2.fastq", s.outputFolder+"/"+s.prefix +s.suffixCode+"_2.fastq")
+	if s.settings.deduplication == True:
+		shutil.move(s.dedupFileName1, os.path.join(s.outputFolder, s.dedupFileName1))
+		shutil.move(s.dedupFileName2, os.path.join(s.outputFolder, s.dedupFileName2))
+	for path in sorted(glob.glob(s.prefix+"*")):   # was `mv <prefix>* <outputFolder>/`
+		shutil.move(path, os.path.join(s.outputFolder, os.path.basename(path)))
+
+	remove_files("*.sam", "*.bam", "readsMapping", "avCoverage.txt", "breadth.txt")
+
+
 def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statisticsToReport, filteredReads, outputFolder):
 	"""One sample's steps, in the scratch folder. Appends its summary values to datasetStatistics[dataset]."""
 	installationDirectory = settings.installation_directory
-	bowtie2Ref = settings.bowtie_index
 	if not dataset in datasetStatistics:
 		datasetStatistics[dataset] = []
 
@@ -258,177 +471,15 @@ def _filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statis
 	ctx.stage = "input check"
 	check_pair(dataset[0], dataset[1])
 
-	def merlinStatistics(reads1, reads2, plotName, readsNumber, description):
-		"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:
-		mean depth, reads mapping, % of readsNumber (the pair's own read count, #76), bases
-		covered, % of Merlin."""
-		log( "Performing alignment for "+description)
-		def alignmentProgress(step):
-			log( "Done!")
-			if step == "view":
-				log( "Convert sam to bam....")
-			elif step == "sort":
-				log( "Sorting bam....")
-		# The shared chain (#13); the SAM stays for the mapped-reads count below.
-		align_pe(runner, installationDirectory+"data/merlinReference/hcmv", reads1, reads2, "alignment_140875", threads=str(settings.threads), progress=alignmentProgress)
-		log( "Calculating coverage for "+description)
-		# Was three pipes: `samtools depth -d 10000000 | awk` (mean depth) and `... | wc -l`
-		# (breadth) on the same output, now one depth file read in Python (#46).
-		runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
-		runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
-		from coverageplot import plot_coverage   # numpy and matplotlib only when a plot is drawn (#133)
-		plot_coverage("coverage_140875.txt", plotName)
-		avCov = average_depth("depth_140875.txt")
-		log( "Done!")
-		print("Average coverage for "+description, avCov)
-		# Was `samtools view -F 4 | wc -l`: -c counts the same records.
-		readsMapping = float(int(runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam")))
-		breadthValue = float(count_lines("depth_140875.txt"))
-		return [avCov, str(readsMapping), format_percent(readsMapping, readsNumber),
-		        str(breadthValue), format_percent(breadthValue, HCMV_GENOME_SIZE)]
-	ctx.stage = "copy reads"
-
-	log("Starting filtering for reads in dataset "+prefix)
-
-	shutil.copyfile(dataset[0], "tempReads_140875_1.fastq")
-	shutil.copyfile(dataset[1], "tempReads_140875_2.fastq")
-	#Check the format of the input fastq file header
-	fqfile = open("tempReads_140875_1.fastq")
-	header = fqfile.readline().rstrip()
-	if " 1" in header:
-		runner.run("python3", installationDirectory+"src/scripts/readsFiltering/utils/changeHeaderFormat.py", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
-	log( "Calculating the number of reads")
-
-	lineCount = count_lines(dataset[0])   # was `wc -l`
-
-	numberOfReads = lineCount/2
-	originalReadsNumber = numberOfReads
-	datasetStatistics[dataset].append(numberOfReads)
-
-	log( "Done!\nNumber of reads: "+str(numberOfReads)+"")
-
-	# The original reads' Merlin statistics come from the reads as given, before host removal and
-	# trimming replace tempReads_140875_* (#76); they are reported after the filtering rows.
-	if settings.merlin_alignment == True:
-		ctx.stage = "Merlin alignment (original reads)"
-		originalMerlinStatistics = merlinStatistics("tempReads_140875_1.fastq", "tempReads_140875_2.fastq", prefix, originalReadsNumber, "original reads")
-
-	suffixCode = ""
-	if settings.host_removal == True:
-		suffixCode+="_nh"
-		ctx.stage = "host removal"
-
-		log( "Removing human reads from dataset "+prefix)
-
-		log( "Mapping reads to the host reference genome....")
-
-		runner.run("bowtie2", "--local", "-x", bowtie2Ref.replace(".rev.1.bt2",""), "-1", "tempReads_140875_1.fastq", "-2", "tempReads_140875_2.fastq", "-p", str(settings.threads), "-S", "hostAlignment_140875.sam")
-
-		log( "Converting alignment format for reads")
-
-		runner.run("samtools", "view", "-bS", "-h", "hostAlignment_140875.sam", stdout="hostAlignment_140875.bam")
-
-		log( "Done!")
-
-		log( "Extracting unmapped reads")
-
-		runner.run("bam2fastq", "--no-aligned", "--force", "--strict", "-o", "unmapped_140875#.fq", "hostAlignment_140875.bam")
-
-		log( "Done!")
-
-		os.replace("unmapped_140875_1.fq", "tempReads_140875_1.fastq")
-		os.replace("unmapped_140875_2.fq", "tempReads_140875_2.fastq")
-		remove_files("hostAlignment_140875.bam")
-
-		log( "Calculating the number of host free reads")
-
-		lineCount = count_lines("tempReads_140875_1.fastq")
-
-		numberOfReads = lineCount/2
-		datasetStatistics[dataset].append(str(numberOfReads))
-		datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
-
-		log( "Done!...... Number of reads: "+str(numberOfReads)+"")
-
-	if settings.trimming == True:
-		suffixCode += "_tr"
-
-		log( "Trimming reads for dataset "+prefix)
-
-		ctx.stage = "trimming"
-		print("Performing trim_galore")
-		if len(settings.adapter1)>5 and len(settings.adapter2)>5:
-			adpt1 = settings.adapter1
-			adpt2 = settings.adapter2
-			runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
-		else:
-			runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
-		log( "Done!")
-
-		os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
-		os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
-		remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
-
-		log( "Calculating the number reads after trimming")
-
-		lineCount = count_lines("tempReads_140875_1.fastq")
-
-		numberOfReads = lineCount/2
-		datasetStatistics[dataset].append(str(numberOfReads))
-		datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
-
-		log( "Done!...... Number of reads: "+str(numberOfReads)+"")
-
-	filteredReadsNumber = numberOfReads   # after host removal and trimming, whichever ran (#76)
-
-	if settings.deduplication == True:
-
-		log( "Performing deduplication on dataset "+prefix)
-
-		ctx.stage = "deduplication"
-		with open("dedupTemplate.txt", "w") as fh:
-			fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
-		runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", prefix+suffixCode+"_dd_1.fastq", "-p", prefix +suffixCode+"_dd_2.fastq")
-		remove_files("dedupTemplate.txt")
-		dedupFileName1 = prefix+suffixCode+"_dd_1.fastq"
-		dedupFileName2 = prefix+suffixCode+"_dd_2.fastq"
-
-		log( "Done!")
-
-		log( "Calculating the number reads after deduplicating for dataset "+prefix)
-
-		lineCount = count_lines(dedupFileName1)
-
-		numberOfReads = lineCount/2
-		dedupReadsNumber = numberOfReads
-		datasetStatistics[dataset].append(str(numberOfReads))
-		datasetStatistics[dataset].append(format_percent(numberOfReads, originalReadsNumber))
-
-		log( "Done!...... Number of reads: "+str(numberOfReads)+"")
-
-	if settings.merlin_alignment == True:
-		datasetStatistics[dataset].extend(originalMerlinStatistics)
-		if filteredReads is not None:
-			ctx.stage = "Merlin alignment (filtered reads)"
-			datasetStatistics[dataset].extend(merlinStatistics("tempReads_140875_1.fastq", "tempReads_140875_2.fastq", prefix+suffixCode, filteredReadsNumber, filteredReads))
-		if settings.deduplication == True:
-			# The plot is named after the reads it shows (was always "_nh_tr_dd", whatever ran).
-			ctx.stage = "Merlin alignment (deduplicated)"
-			datasetStatistics[dataset].extend(merlinStatistics(dedupFileName1, dedupFileName2, prefix+suffixCode+"_dd", dedupReadsNumber, "deduplicated reads"))
-
-	ctx.stage = "outputs"
-	shutil.move("tempReads_140875_1.fastq", outputFolder+"/"+prefix  +suffixCode+"_1.fastq")
-	shutil.move("tempReads_140875_2.fastq", outputFolder+"/"+prefix +suffixCode+"_2.fastq")
-	if settings.deduplication == True:
-		shutil.move(dedupFileName1, os.path.join(outputFolder, dedupFileName1))
-		shutil.move(dedupFileName2, os.path.join(outputFolder, dedupFileName2))
-	for path in sorted(glob.glob(prefix+"*")):   # was `mv <prefix>* <outputFolder>/`
-		shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
-
-	remove_files("*.sam", "*.bam", "readsMapping", "avCoverage.txt", "breadth.txt")
+	# One function per step, in order (#161); the steps share the sample's state through s.
+	s = _Sample(dataset, ctx, settings, log, runner, logFile, prefix, outputFolder, datasetStatistics[dataset], filteredReads)
+	_copy_reads(s)
+	_merlin_original(s)
+	_host_removal(s)
+	_trimming(s)
+	_deduplication(s)
+	_merlin_filtered(s)
+	_outputs(s)
 
 
 def filter_sample(pair, codes, settings, log=print):

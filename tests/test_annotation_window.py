@@ -100,7 +100,7 @@ class WindowTestCase(unittest.TestCase):
 
     def select(self, *names):
         """What the file dialog does when the genomes are picked."""
-        self.ui.confFiles = ["/g/%s" % n for n in names]
+        self.ui.genomeFiles = ["/g/%s" % n for n in names]
         for n in names:
             self.ui.selectedFilesArea.append(n)
 
@@ -114,6 +114,37 @@ class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
 
     def press_run_button(self):
         self.press_run()
+
+
+class ChoosingTheGenomes(WindowTestCase):
+    """#162: choosing genomes again showed both selections while only the second ran, and a cancelled
+    dialog emptied the selection while the list still showed it."""
+
+    def choose(self, *paths):
+        """What the file dialog returns: the paths picked, or none when it's cancelled."""
+        self.patch(window.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: (list(paths), "")))
+        self.ui.selectFiles()
+
+    def shown(self):
+        return self.ui.selectedFilesArea.toPlainText().splitlines()
+
+    def run_and_get_genomes(self):
+        self.ui.outputFolderEntry.setText("results")
+        self.press_run()
+        self.assertEqual(len(self.calls), 1, self.dialogs)
+        return self.calls[0][0]
+
+    def test_choosing_again_replaces_the_selection(self):
+        self.choose("/g/a.fasta", "/g/b.fasta")
+        self.choose("/g/c.fasta")
+        self.assertEqual(self.shown(), ["c.fasta"])
+        self.assertEqual(self.run_and_get_genomes(), ["/g/c.fasta"])
+
+    def test_a_cancelled_dialog_keeps_the_selection(self):
+        self.choose("/g/a.fasta", "/g/b.fasta")
+        self.choose()
+        self.assertEqual(self.shown(), ["a.fasta", "b.fasta"])
+        self.assertEqual(self.run_and_get_genomes(), ["/g/a.fasta", "/g/b.fasta"])
 
 
 class ItsOwnScratchFolder(WindowTestCase):
@@ -141,7 +172,7 @@ class ItsOwnScratchFolder(WindowTestCase):
                 then()
             return [batch.SampleResult("a.fasta", ok=True)]
         self.patch(window.annotationpipeline, "annotate_batch", fake)
-        self.ui.confFiles = [os.path.join(self.dir, "a.fasta")]
+        self.ui.genomeFiles = [os.path.join(self.dir, "a.fasta")]
         self.ui.outputFolderEntry.setText("results")
         self.press_run()
         self.assertEqual(len(self.seen), 1)

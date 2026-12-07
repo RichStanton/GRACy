@@ -217,7 +217,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		if exon[locus][0][2]=="+":   #************* Positive strand
 			if not cdsSeq[:3]=="ATG":
 				foundStartCodon = False
-				print("- Looking for start codon upstream....\n")
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 					newStart = genomeSeq[int(exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3]
 					if newStart == "ATG":
@@ -463,7 +462,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 		log("Annotation needs refinement....\n")
 
-		print("Annotation needs refinement")
 		exResult.close()
 		#  ***************************************************************************
 		#  ************************* Annotation refinement ***************************
@@ -553,7 +551,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if exon[locus][0][2] == "+":  # ************* Positive strand
 				if not cdsSeq[:3] == "ATG":
 					foundStartCodon = False
-					print("- Looking for start codon upstream....\n")
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 						newStart = genomeSeq[int(
 							exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3]
@@ -1260,7 +1257,7 @@ def annotate_batch(genomes, settings, log=print, on_sample=None):
 			ctx = batch.SampleContext((file2Annotate.split("/"))[-1])
 			try:
 				_annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample)
-				results.append(batch.SampleResult(ctx.name, ok=True))
+				results.append(batch.record_success(ctx))
 			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
 				log("\n\nGenome "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")

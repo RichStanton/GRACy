@@ -75,6 +75,9 @@ def check_inputs(pairs, settings):
 	if os.path.basename(settings.db_file) == "":   # the window's database name was empty
 		problems.append(Problem("A kmer database should be selected.",
 		                        "You should open the file containing the Kmer database (usually mainDB_seqs_filtered.txt within the GRACy the distribution"))
+	elif not os.path.isfile(settings.db_file):   # a typo'd or moved database failed every sample late (#151)
+		problems.append(Problem("The kmer database file can't be found.",
+		                        "There is no file at %s.\nChoose the database with \"Change DB\"." % settings.db_file))
 	return problems
 
 
@@ -130,49 +133,24 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	now = datetime.datetime.now()
 	logFile.write("Deduplication for dataset "+fileRoot1+"  started at "+now.strftime("%H:%M")+"\n")
 
-
-
 	log("Genotyping dataset "+fileRoot1+"/"+fileRoot2+"\n")
-
-
-
-
-
-
-
 
 	log("Performing deduplication....")
 
-
-
-
-	#print "Performing deduplication...."
 	dedupFile1 = fileRoot1+"_noDup_1.fq"
 	dedupFile2 = fileRoot2+"_noDup_2.fq"
 	ctx.stage = "deduplication"
 	runner.run("fastuniq", "-i", fileList, "-t", "q", "-o", dedupFile1, "-p", dedupFile2)
 	remove_files(fileList)
 
-
-
-
-
-
-
 	now = datetime.datetime.now()
 	logFile.write("Deduplication for dataset "+sampleRoot+"  ended at "+now.strftime("%H:%M")+"\n\n")
-
-
-
 
 	#******************* Calculate average coverage for deduplicated reads   **************
 	now = datetime.datetime.now()
 	logFile.write("Reference coverage calculation for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
 
-
 	log("Performing reference alignment....")
-
-
 
 	ctx.stage = "reference coverage"
 	def alignmentProgress(step):
@@ -181,39 +159,15 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	# The shared chain (#13): no -p, as before (bowtie2's default, one thread).
 	align_pe(runner, installationDirectory+"src/scripts/genotyping/fastaFiles/hcmvReference", dedupFile1, dedupFile2, "alignmenthsbfy43223", progress=alignmentProgress)
 
-
-
-
-
-
-
-
-
-
-
-
 	log("Calculating average coverage....")
-
-
 
 	# Was `samtools depth | awk` into avCoverage.txt; the average is now taken in Python.
 	runner.run("samtools", "depth", "alignmenthsbfy43223_sorted.bam", stdout="alignmenthsbfy43223.depth")
-
-
-
-
-
-
-
-
-
 
 	avCov = average_depth("alignmenthsbfy43223.depth")
 	detectionTreshold = float(avCov*settings.detection_threshold)
 
 	log("Average coverage for deduplicated reads: "+str(avCov)+"\n")
-
-
 
 	remove_files("alignmenthsbfy43223.*", fileList)
 	now = datetime.datetime.now()
@@ -236,127 +190,38 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 					kmerLength = len(item)
 					geneKmers[(fields[0],fields[1])].append(item)
 
-
-	#Get sequences in memory
-	reads = []
-	numSeq = 0
 	overallGeneInfo = {}
 
 	log("Caclculate kmer frequencies for file "+dedupFile1+"....")
 
-
-
 	ctx.stage = "k-mer counting"
 	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
 
-
-
-
-
-
-
-
-
-
-	numSeq = 0
-
 	log("Caclculate kmer frequencies for file "+dedupFile2+"....")
-
-
-
 
 	runner.run("jellyfish", "count", "-m", "17", "-s", "6G", "-t", "8", "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
 
-
-
-
-
-
-
-
-
 	log("Merging kmer files....")
-
-
-
 
 	runner.run("jellyfish", "merge", dedupFile1+"_kmerCount.jf", dedupFile2+"_kmerCount.jf")
 
-
-
-
-
-
-
-
-
-
-
 	readsKmer = {}
 
-
-	log("Loading kmers for sequences in "+dedupFile1+" into memory....")
-
-
-
-	for seq_record in SeqIO.parse(dedupFile1,"fastq"):
-		sequence = str(seq_record.seq)
-		revSequence = str(seq_record.seq.reverse_complement())
-		reads.append(str(seq_record.seq))
-		reads.append(str(seq_record.seq.reverse_complement()))
-		for kmer in collectKmers(sequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		for kmer in collectKmers(revSequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		numSeq +=1
-		#if numSeq == int(numReads/2):
-		#    break
-
-
-
-
-
-
-
-
-
-
-	log("Loading kmers for sequences in "+dedupFile2+" into memory....")
-
-
-
-
-	for seq_record in SeqIO.parse(dedupFile2,"fastq"):
-		sequence = str(seq_record.seq)
-		revSequence = str(seq_record.seq.reverse_complement())
-		reads.append(str(seq_record.seq))
-		reads.append(str(seq_record.seq.reverse_complement()))
-		for kmer in collectKmers(sequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		for kmer in collectKmers(revSequence,kmerLength):
-			if not kmer in readsKmer:
-				readsKmer[kmer] = []
-			readsKmer[kmer].append(str(seq_record.id))
-
-		numSeq +=1
-		#if numSeq == int(numReads/2):
-		#    break
-
-
-
-
-
-
-
+	# Each file's reads, and their reverse complements, by k-mer: read 1's file first (#151: was
+	# two copies of this loop, which also kept every read in an unused list).
+	for readsFile in (dedupFile1, dedupFile2):
+		log("Loading kmers for sequences in "+readsFile+" into memory....")
+		for seq_record in SeqIO.parse(readsFile,"fastq"):
+			sequence = str(seq_record.seq)
+			revSequence = str(seq_record.seq.reverse_complement())
+			for kmer in collectKmers(sequence,kmerLength):
+				if not kmer in readsKmer:
+					readsKmer[kmer] = []
+				readsKmer[kmer].append(str(seq_record.id))
+			for kmer in collectKmers(revSequence,kmerLength):
+				if not kmer in readsKmer:
+					readsKmer[kmer] = []
+				readsKmer[kmer].append(str(seq_record.id))
 
 	ctx.stage = "genotyping"
 	now = datetime.datetime.now()
@@ -366,9 +231,6 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	for gene in orderedHyperLoci:
 
 		log("Genotyping gene "+gene+" for sample "+sampleRoot+"....")
-
-
-
 
 		matchedReads = {}
 		#Collect specific kmers for the genotypes of this gene
@@ -380,14 +242,10 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 				for seqs in geneKmers[item]:
 					specificKmerGroup[item[1]].append(seqs)
 
-
-
-
 		countSeq = {}
 		totCount = 0
 		numMatchedKmers = {}
 		for gr in specificKmerGroup:
-
 
 			if not gr in countSeq:
 				countSeq[gr] = 0
@@ -401,7 +259,6 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 			runner.run("jellyfish", "query", "mer_counts_merged.jf", *specificKmerGroup[gr], stdout="counts.txt")
 
 			countFile = open("counts.txt")
-
 
 			while True:
 				countLine = countFile.readline().rstrip()
@@ -418,14 +275,7 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 				countSeq[gr] = len(matchedReads[gr])
 				totCount = totCount + len(matchedReads[gr])
 
-
-
-
-
-
-
 		outfile.write(gene)
-
 
 		for gr in countSeq:
 			if countSeq[gr]>0:
@@ -434,15 +284,7 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 
 				log("Found signature for genotype "+gr+" with a percentage of "+(str(percentage*100))[:5]+"%\n")
 
-
-
-
 		outfile.write("\n")
-
-
-
-
-
 
 	now = datetime.datetime.now()
 	logFile.write("Genotyping sample "+fileRoot1+"  ended at "+now.strftime("%H:%M")+"\n")
@@ -493,7 +335,6 @@ def genotype_batch(pairs, settings, log=print, on_sample=None):
 		workingDirectory = os.getcwd()
 		datasets = sorted(pairs)
 
-
 		numDatasets = len(datasets)
 
 		results = []
@@ -505,7 +346,7 @@ def genotype_batch(pairs, settings, log=print, on_sample=None):
 			ctx = batch.SampleContext(os.path.basename(dataset[0]))
 			try:
 				_genotype_sample(dataset, ctx, settings, log, outputFolder)
-				results.append(batch.SampleResult(ctx.name, ok=True))
+				results.append(batch.record_success(ctx))
 			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
 				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")

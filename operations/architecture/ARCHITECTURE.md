@@ -298,7 +298,10 @@ window with `--via-window`.
   A genotype counts when its k-mers seen more than "minimum number of reads" times are
   carried by at least the detection threshold of reads.
 
-**Inputs:** paired-end FASTQ files, a k-mer database name, minimum reads, minimum frequency.
+**Inputs:** paired-end FASTQ files, a k-mer database, minimum reads, minimum frequency. Since #151
+"Change DB" opens a file dialog in `kmerDB/`: a database there shows as its bare name (typed names work
+as before), any other as its full path, so a user's own database needn't be copied into the install;
+`check_inputs` refuses a database file that doesn't exist, before any sample runs.
 **Outputs** (in the batch folder): an **ID card** per sample (`<sample>_1_IDCard.txt`: per gene,
 genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_logFile.txt`,
 `<sample>_1_tools.log`, and `batch_summary.txt`.

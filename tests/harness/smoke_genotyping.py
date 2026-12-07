@@ -277,9 +277,9 @@ def _batch_through_window(pairs, settings, window):
     ui = qt.Ui_Form()
     ui.setupUi(form, settings.installation_directory)
     db_dir = settings.installation_directory + "src/scripts/genotyping/kmerDB/"
-    if not settings.db_file.startswith(db_dir):
-        raise RuntimeError("the window only takes a k-mer DB from %s, not %s" % (db_dir, settings.db_file))
-    for entry, text in ((ui.outputFolderEntry, settings.batch_dir), (ui.dbEntry, settings.db_file[len(db_dir):]),
+    # As "Change DB" fills it (#151): a database in kmerDB/ by its bare name, any other by its full path.
+    db_entry = settings.db_file[len(db_dir):] if settings.db_file.startswith(db_dir) else settings.db_file
+    for entry, text in ((ui.outputFolderEntry, settings.batch_dir), (ui.dbEntry, db_entry),
                         (ui.minimumReadsEntry, str(settings.min_reads)),
                         (ui.detectionThresholdEntry, str(settings.detection_threshold))):
         entry.setText(text)

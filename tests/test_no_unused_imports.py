@@ -1,8 +1,8 @@
 """Guards from #127: every name the assembly window and pipeline import is used; no idle waits.
 
 #14 moved the pipeline out of assemblyQt.py and left the window importing 15 names it no longer
-used. #147 added reads filtering's window and pipeline (#133's move). Stdlib-only (ast), so it runs
-in CI. Covers only these four files.
+used. #147 added reads filtering's window and pipeline (#133's move), #151 genotyping's window,
+pipeline and plot (#134's). Stdlib-only (ast), so it runs in CI. Covers only these seven files.
 """
 
 import ast
@@ -11,7 +11,9 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ("src/scripts/assembly/assemblyQt.py", "src/scripts/utils/assemblypipeline.py",
-         "src/scripts/readsFiltering/readsFilteringQt.py", "src/scripts/utils/readsfilteringpipeline.py")
+         "src/scripts/readsFiltering/readsFilteringQt.py", "src/scripts/utils/readsfilteringpipeline.py",
+         "src/scripts/genotyping/genotypingQt.py", "src/scripts/utils/genotypingpipeline.py",
+         "src/scripts/utils/genotypeplot.py")
 
 
 def unused_imports(path):

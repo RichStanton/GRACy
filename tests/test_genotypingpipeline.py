@@ -166,6 +166,17 @@ class TheInputsAreCheckedFirst(Batch):
             "You should open the file containing the Kmer database (usually mainDB_seqs_filtered.txt within the "
             "GRACy the distribution")])
 
+    def test_a_database_that_doesnt_exist(self):
+        # #151: a typo'd or moved database failed every sample late, at open().
+        missing = os.path.join(self.dir, "nope", "myDB.txt")
+        self.assertEqual(self.problems(db_file=missing), [(
+            "The kmer database file can't be found.",
+            "There is no file at %s.\nChoose the database with \"Change DB\"." % missing)])
+        with self.assertRaises(ValueError):
+            self.run_batch([self.pair("a")], db_file=missing)
+        self.assertFalse(os.path.exists(self.batch_dir))
+        self.assertEqual(self.lines, [])
+
     def test_genotype_batch_raises_before_anything_runs_or_is_written(self):
         with self.assertRaises(ValueError) as caught:
             self.run_batch([], batch_dir="")

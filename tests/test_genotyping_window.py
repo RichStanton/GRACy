@@ -133,13 +133,66 @@ class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
         self.assertEqual(os.listdir("."), [])
 
 
+class ChoosingTheDatabase(WindowTestCase):
+    """#151: "Change DB" opens a file dialog in kmerDB/; a database there shows as its bare name,
+    any other as its full path; the run uses what the entry holds."""
+
+    KMER_DB = REPO + "/src/scripts/genotyping/kmerDB/"
+
+    def change_db(self, returned):
+        """Press "Change DB"; its file dialog returns `returned` ("" if cancelled)."""
+        asked = []
+
+        def dialog(*args, **kwargs):
+            asked.append(args)
+            return returned, ""
+        self.patch(window.QFileDialog, "getOpenFileName", staticmethod(dialog))
+        self.ui.dbButton.click()
+        return asked
+
+    def genotype(self):
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.press_genotype()
+        return self.calls[-1][1].db_file if self.calls else None
+
+    def test_untouched_the_run_uses_the_default_database(self):
+        self.assertEqual(self.genotype(), self.KMER_DB + "mainDB_seqs_filtered.txt")
+
+    def test_a_database_in_kmerdb_shows_its_bare_name(self):
+        asked = self.change_db(self.KMER_DB + "mainDB_seqs.txt")
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(os.path.normpath(asked[0][2]), os.path.normpath(self.KMER_DB))   # it opens in kmerDB/
+        self.assertEqual(self.ui.dbEntry.text(), "mainDB_seqs.txt")
+        self.assertEqual(self.genotype(), self.KMER_DB + "mainDB_seqs.txt")
+
+    def test_a_database_elsewhere_shows_its_full_path_and_the_run_uses_it(self):
+        own = os.path.join(self.dir, "myDB.txt")
+        with open(own, "w") as fh:
+            fh.write("UL73\tG1\tACGTACGTACGTACGTA\n")
+        self.change_db(own)
+        self.assertEqual(self.ui.dbEntry.text(), own)
+        self.assertEqual(self.genotype(), own)
+
+    def test_a_cancelled_dialog_leaves_the_entry(self):
+        self.change_db(self.KMER_DB + "mainDB_seqs.txt")
+        self.change_db("")
+        self.assertEqual(self.ui.dbEntry.text(), "mainDB_seqs.txt")
+
+    def test_a_missing_database_warns_and_runs_nothing(self):
+        self.ui.dbEntry.setText("mainDB_typo.txt")
+        self.assertIsNone(self.genotype())
+        self.assertEqual([d[2] for d in self.dialogs], ["The kmer database file can't be found."])
+        self.assertIn(self.KMER_DB + "mainDB_typo.txt", self.dialogs[0][3])
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields_typed(self):
         self.select("b", "a")
         ui = self.ui
         ui.outputFolderEntry.setText("results")
-        ui.dbEntry.setText("otherDB.txt")
+        ui.dbEntry.setText("mainDB_seqs.txt")   # typed: a bare name is in kmerDB/; it must exist (#151)
         ui.minimumReadsEntry.setText("12")
         ui.detectionThresholdEntry.setText("0.05")
         self.press_genotype()
@@ -148,7 +201,7 @@ class TheWindowDelegates(WindowTestCase):
         pairs, settings = self.calls[0]
         self.assertEqual(pairs, [("/r/b_1.fastq", "/r/b_2.fastq"), ("/r/a_1.fastq", "/r/a_2.fastq")])
         self.assertEqual(settings, window.genotypingpipeline.RunSettings(
-            batch_dir="results", db_file=REPO + "/src/scripts/genotyping/kmerDB/otherDB.txt", min_reads=12,
+            batch_dir="results", db_file=REPO + "/src/scripts/genotyping/kmerDB/mainDB_seqs.txt", min_reads=12,
             detection_threshold=0.05, installation_directory=REPO + "/", scratch_dir=self.dir))
 
     def test_a_bad_number_shows_its_dialog_and_runs_nothing(self):

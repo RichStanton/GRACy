@@ -75,6 +75,9 @@ def check_inputs(pairs, settings):
 	if os.path.basename(settings.db_file) == "":   # the window's database name was empty
 		problems.append(Problem("A kmer database should be selected.",
 		                        "You should open the file containing the Kmer database (usually mainDB_seqs_filtered.txt within the GRACy the distribution"))
+	elif not os.path.isfile(settings.db_file):   # a typo'd or moved database failed every sample late (#151)
+		problems.append(Problem("The kmer database file can't be found.",
+		                        "There is no file at %s.\nChoose the database with \"Change DB\"." % settings.db_file))
 	return problems
 
 

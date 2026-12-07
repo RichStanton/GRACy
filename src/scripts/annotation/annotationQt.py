@@ -8,7 +8,6 @@
 
 from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
-from PyQt5.QtWidgets import QInputDialog
 from PyQt5.QtWidgets import QMessageBox
 import dataclasses
 import sys
@@ -80,7 +79,6 @@ class Ui_Form(object):
 		self.batch = None
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
-
 	confFiles = []
 
 	def selectFiles(self):
@@ -89,7 +87,6 @@ class Ui_Form(object):
 			self.selectedFilesArea.append((filename.split("/"))[-1])
 		self.confFiles = filenames
 
-
 	def refreshTextArea(self,selected):
 		self.selectedFilesArea.clear()
 		for item in self.confFiles:
@@ -97,7 +94,6 @@ class Ui_Form(object):
 				self.selectedFilesArea.append((item.split("/"))[-1]+"  <---")
 			else:
 				self.selectedFilesArea.append((item.split("/"))[-1])
-
 
 	def selectOutputFolder(self):
 		folderName = QFileDialog.getExistingDirectory(None, "Select output folder","./")
@@ -173,7 +169,6 @@ class Ui_Form(object):
 
 
 if __name__ == "__main__":
-	import sys
 	import signal
 	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#141).
 	signal.signal(signal.SIGINT, signal.SIG_DFL)

@@ -72,7 +72,6 @@ def reverse_complement(sequence):
 			outSequence+="G"
 		else:
 			outSequence+="N"
-		
 
 	return outSequence
 
@@ -98,12 +97,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	# UnboundLocalError on that path (BUG-4, issue #5). Reset once per locus.
 	warnings = []
 	protSeqs = SeqIO.to_dict(SeqIO.parse(installationDirectory+"src/scripts/annotation/proteinDB/"+f,"fasta"))
-	#print "Choosing best match for protein",f
-	
+
 	log("\nSearching best match of "+f+" for "+file2AnnotateName+"....\n")
-	
-	
-	
 
 	logFile.write("\nLocus "+locus+"\n")
 	runner.run("tblastn", "-query", installationDirectory+"src/scripts/annotation/proteinDB/"+f,
@@ -134,13 +129,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			bestCoverage = alignmentLength
 			bestProt = blastField[0]
 
-
-	
 	log("Found "+bestProt+"\n")
-	
-	
-	
-	#print "Best match in the following protein:",bestProt
 
 	sequence = str(protSeqs[bestProt].seq)
 	tempFasta = open("tempFasta.fasta","w")
@@ -148,15 +137,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	tempFasta.close()
 
 	#Run Exonerate on the best model *********************************************************
-	
+
 	log("Retrieving model....\n")
-	
-	
-	
+
 	runner.run("exonerate", "--model", "protein2genome", "tempFasta.fasta", genomeName, "--showtargetgff", "-s", "0", "-n", "1",
 			   "--forcegtag", "--minintron", "35", "--maxintron", "10000", stdout="outputExonerate")
-
-
 
 	#Check Exonerate output *****************************************************************
 	#Check the proteins gave a match in the target genome
@@ -168,7 +153,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			print("WARNING no protein found for ", locus)
 			warnings.append("Missing gene: locus "+locus+" did not provide any alignment")
 	exResult.close()
-
 
 	#Reconstruct Exons  **********************************************************************
 	exResult = open("outputExonerate")
@@ -207,7 +191,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	newList = sorted(exon[locus], key=lambda x: x[1])
 	exon[locus] = newList
 
-
 	#Reconstruct CDS  ***********************************************************
 	cdsSeq = ""
 	if exon[locus][0][2]=="+":   #************* Positive strand
@@ -220,7 +203,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			cdsSeq+= reverse_complement(genomeSeq[ int(exon[locus][a][0])-1: int(exon[locus][a][1]) ])
 		cdsSeq += reverse_complement(genomeSeq[int(exon[locus][a][0])-4 :int(exon[locus][a][0])-1])
 
-
 	notes = ""
 
 	# Check CDS integrity *********************************************************
@@ -230,9 +212,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 		notes = "\n"+locus+"\n"
 		notes += "Either the start or the stop codon was not found. Searching nearby....\n"
-
-
-
 
 		# Look for ATG at the beginning of the sequence or closely ********************
 		if exon[locus][0][2]=="+":   #************* Positive strand
@@ -284,9 +263,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				foundStartCodon = False
 				notes += "- Looking for start codon upstream....\n"
 				for a in range(len(sequence)-int(int(len(cdsSeq)/3))+30):
-					#print "New start codons"
 					newStart = reverse_complement(genomeSeq[int(exon[locus][-1][1])+a*3:int(exon[locus][-1][1])+a*3+3])
-					#print newStart
 					if newStart == "ATG":
 						notes += "Valid start codon found upstream!\n"
 						exon[locus][-1]=(int(exon[locus][-1][0]),int(exon[locus][-1][1])+a*3+3,exon[locus][-1][2])
@@ -307,10 +284,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					notes += "- Looking for start codon downstream....\n"
 
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						#print "New start codons"
 						newStart = reverse_complement(genomeSeq[int(exon[locus][-1][1])-a*3-3:int(exon[locus][-1][1])-a*3])
 
-						#print newStart
 						if newStart == "ATG":
 							notes += "Valid start codon found downstream!\n"
 							exon[locus][-1]=(int(exon[locus][-1][0]),int(exon[locus][-1][1])-a*3,exon[locus][-1][2])
@@ -330,12 +305,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
 
-
-
-
 		# Look for Stop codon at the end of the sequence or closely ********************
 		if exon[locus][0][2]=="+":   #************* Positive strand
-			#print "We start from", cdsSeq[-3:]
 			if not cdsSeq[-3:]=="TGA" and not cdsSeq[-3:]=="TAA" and not cdsSeq[-3:]=="TAG":
 				notes += "- Looking for stop codon downstream....\n"
 				foundStopCodon = False
@@ -353,14 +324,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							str(a)+" codon downstream\n"
 						break
 
-
 		else: # *********************** Negative Strand
 			if not cdsSeq[-3:]=="TGA" and not cdsSeq[-3:]=="TAA" and not cdsSeq[-3:]=="TAG":
 				notes += "- Looking for stop codon downstream....\n"
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-					#print "New Stop codons"
 					newStop = reverse_complement(genomeSeq[int(exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3])
-					#print a,newStop
 					if newStop == "TAA" or newStop=="TGA" or newStop=="TAG":
 						notes += "Valid stop codon found downstream\n"
 						exon[locus][0]=(int(exon[locus][0][0])-a*3,exon[locus][0][1],exon[locus][0][2])
@@ -373,10 +341,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							str(a)+" codon(s) downstream\n"
 						break
 
-
-
 	if foundStartCodon == True and foundStopCodon == True and numCodonRefines <5 and abs(int(len(cdsSeq)/3) - len(sequence)) <10 : # Write gff and cds file ********************
-		#warnFile.write("A valid ORF for gene "+locus+" after prediction refinement\n")
 		if  notes == "":
 			notes = "A valid ORF has been found for gene "+locus+"!\n"
 		else:
@@ -418,20 +383,14 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							for a in range(len(exon[locus])-1,-1,-1):
 								if int(exon[locus][a][1])-int(exon[locus][a][0]) + newmRNALength > a+3:
 									newExonSet[locus].append((int(exon[locus][a][1]) - a  + newmRNALength, int(exon[locus][a][1]),exon[locus][a][2]))
-									#print "Previous exon locus",exon[locus]
 									exon[locus] = newExonSet[locus]
-									#print "after exon locus",exon[locus]
-									#print gene[locus]
-									#gene[locus] = (int(exon[locus][a][1]) - a  + newmRNALength, int(gene[locus][1]), gene[locus][2])
 									break
 
 								else:
 									newmRNALength = int(exon[locus][a][1]) - int(exon[locus][a][0])
 									newExonSet[locus].append((int(exon[locus][a][0]),int(exon[locus][a][1]),exon[locus][a][2]))
 							cdsSeq = cdsSeq[:a+3]
-							#print exon[locus][0][1]
 							exon[locus][0] = (exon[locus][0][0], exon[locus][0][1]-6,exon[locus][0][2])
-							#print exon[locus][0][1]
 						break
 					else:
 						plausablePrediction = False
@@ -439,12 +398,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if plausablePrediction == False:
 					break
 
-
 		if plausablePrediction == False:
 			cdsGood = False
 			gffNote = "note=Stop codon interrupts coding sequence. "
 			notes += "- The coding sequence is interrupted by a stop codon\n"
-
 
 		if not len(cdsSeq)%3 == 0:
 			cdsGood = False
@@ -453,8 +410,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				gffNote = "note= The coding sequence length is not multiple of 3"
 			else:
 				gffNote +=". The coding sequence length is not multiple of 3"
-
-
 
 		if cdsGood == True:  # CDS passed quality check
 			if exon[locus][0][2]=="+":   #************* Positive strand
@@ -469,7 +424,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					numExon += 1
 				cdsFile.write(">"+locus+" +\n"+cdsSeq+"\n")
 
-
 			else: # *********************** Negative Strand
 				gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(exon[locus][-1][1]))+"\t"+str(int(exon[locus][0][0]))+"\t.\t"+str(gene[locus][2])+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+"\n")
 				gffFile.write(assemblyName+"\texonerate\t"+"mRNA"+"\t"+str(int(exon[locus][-1][1]))+"\t"+str(int(exon[locus][0][0]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_mRNA;Parent="+locus+"_gene;Name="+locus+".1;Product="+locus+"\n")
@@ -481,11 +435,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						gffFile.write(assemblyName+"\texonerate\t"+"CDS"+"\t"+str(item[0])+"\t"+str(item[1])+"\t.\t"+str(item[2])+"\t.\tID="+locus+"_cds"+str(numExon)+";Parent="+locus+"_mRNA;Name="+locus+".1;Product="+locus+"\n")
 					numExon += 1
 				cdsFile.write(">"+locus+" -\n"+cdsSeq+"\n")
-			
-			
 
 		else: # CDS DID NOT passed quality check
-			#warnFile.write(notes+"\n")
 			gffNote += "Pseudo "
 			if exon[locus][0][2]=="+":   #************* Positive strand
 				gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0]))+"\t"+str(int(gene[locus][1])+3)+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
@@ -496,7 +447,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					numExon += 1
 				cdsFile.write(">"+locus+" + Note: "+gffNote+"\n"+cdsSeq+"\n")
 
-
 			else: # *********************** Negative Strand
 				gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0])-3)+"\t"+str(int(gene[locus][1]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";"+gffNote+"-gene\n")
 				gffFile.write(assemblyName+"\texonerate\t"+"mRNA"+"\t"+str(int(gene[locus][0])-3)+"\t"+str(int(gene[locus][1]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_mRNA;Parent="+locus+"_gene;Name="+locus+".1;Product="+locus+";Note:"+gffNote+"\n")
@@ -506,27 +456,18 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					numExon += 1
 				cdsFile.write(">"+locus+" - Note: "+gffNote+"\n"+cdsSeq+"\n")
 
-			
-
 		warnFile.write(notes+"\n")
 
-
-
-
 	else:
-	#if foundStartCodon == False or foundStopCodon == False or abs(int(len(cdsSeq)/3) - len(sequence))>10:
 		notes += "The prediction was not successfull! Now attempting a refinement....\n"
-		
+
 		log("Annotation needs refinement....\n")
-		
-		
-		
+
 		print("Annotation needs refinement")
 		exResult.close()
 		#  ***************************************************************************
 		#  ************************* Annotation refinement ***************************
 		#  ***************************************************************************
-
 
 		runner.run("exonerate", "--model", "protein2genome", "tempFasta.fasta", genomeName, "--showtargetgff", "-s", "0", "-n", "1",
 				   "--refine", "full", "--forcegtag", "--minintron", "35", "--maxintron", "10000", stdout="outputExonerate")
@@ -601,13 +542,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			cdsSeq += reverse_complement(
 				genomeSeq[int(exon[locus][a][0])-4:int(exon[locus][a][0])-1])
 
-
-
 		# Check CDS integrity *********************************************************
 		foundStartCodon = True
 		foundStopCodon = True
 		if not cdsSeq[:3] == "ATG" or not (cdsSeq[-3:] == "TGA" or cdsSeq[-3:] == "TAA" or cdsSeq[-3:] == "TAG"):
-
 
 			notes += "Either the start or the stop codon was not found. Searching nearby....\n"
 
@@ -671,10 +609,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					foundStartCodon = False
 					notes += "- Looking for start codon upstream....\n"
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						#print "New start codons"
 						newStart = reverse_complement(
 							genomeSeq[int(exon[locus][-1][1])+a*3:int(exon[locus][-1][1])+a*3+3])
-						#print newStart
 						if newStart == "ATG":
 							notes += "Valid start codon found upstrean!\n"
 							exon[locus][-1] = (int(exon[locus][-1][0]), int(
@@ -698,9 +634,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if foundStartCodon == False:
 						notes += "- Looking for start codon downstream....\n"
 						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-							#print "New start codons"
 							newStart = reverse_complement(genomeSeq[int(exon[locus][-1][1])-a*3-3:int(exon[locus][-1][1])-a*3])
-							#print newStart
 							if newStart == "ATG":
 								notes += "Valid start codon found dowstream!\n"
 								exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])-a*3, exon[locus][-1][2])
@@ -722,7 +656,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								break
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
-
 
 			# Look for Stop codon at the end of the sequence or closely ********************
 			if exon[locus][0][2] == "+":  # ************* Positive strand
@@ -753,7 +686,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					foundStopCodon = False
 					notes += "- Looking for stop codon downstream....\n"
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						#print "New Stop codons"
 						newStop = reverse_complement(
 							genomeSeq[int(exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3])
 
@@ -830,11 +762,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 									if int(exon[locus][a][1])-int(exon[locus][a][0]) + newmRNALength > a+3:
 										newExonSet[locus].append(
 											(int(exon[locus][a][1]) - a + newmRNALength, int(exon[locus][a][1]), exon[locus][a][2]))
-										#print "Previous exon locus",exon[locus]
 										exon[locus] = newExonSet[locus]
-										#print "after exon locus",exon[locus]
-										#print gene[locus]
-										#gene[locus] = (int(exon[locus][a][1]) - a  + newmRNALength, int(gene[locus][1]), gene[locus][2])
 										break
 
 									else:
@@ -843,10 +771,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 										newExonSet[locus].append(
 											(int(exon[locus][a][0]), int(exon[locus][a][1]), exon[locus][a][2]))
 								cdsSeq = cdsSeq[:a+3]
-								#print exon[locus][0][1]
 								exon[locus][0] = (
 									exon[locus][0][0], exon[locus][0][1]-6, exon[locus][0][2])
-								#print exon[locus][0][1]
 							break
 						else:
 							plausablePrediction = False
@@ -854,15 +780,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if plausablePrediction == False:
 						break
 
-
-
-
 			if plausablePrediction==False:
 
 				cdsGood = False
 				gffNote = "note=Stop codon interrupts coding sequence. "
 				notes += "- The coding sequence is interrupted by a stop codon\n"
-				#break
 
 			if not len(cdsSeq) % 3 == 0:
 				cdsGood = False
@@ -885,7 +807,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						numExon += 1
 					cdsFile.write(">"+locus+" +\n"+cdsSeq+"\n")	
 
-
 				else: # *********************** Negative Strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(exon[locus][-1][1])+3)+"\t"+str(int(exon[locus][0][0]))+"\t.\t"+str(gene[locus][2])+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+"\n")
 					gffFile.write(assemblyName+"\texonerate\t"+"mRNA"+"\t"+str(int(exon[locus][-1][1])+3)+"\t"+str(int(exon[locus][0][0]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_mRNA;Parent="+locus+"_gene;Name="+locus+".1;Product="+locus+"\n")
@@ -897,8 +818,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							gffFile.write(assemblyName+"\texonerate\t"+"CDS"+"\t"+str(item[0])+"\t"+str(item[1])+"\t.\t"+str(item[2])+"\t.\tID="+locus+"_cds"+str(numExon)+";Parent="+locus+"_mRNA;Name="+locus+".1;Product="+locus+"\n")
 						numExon += 1
 					cdsFile.write(">"+locus+" -\n"+cdsSeq+"\n")
-
-				
 
 			else: # CDS DID NOT passed quality check
 
@@ -913,7 +832,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						numExon += 1
 					cdsFile.write(">"+locus+" + Note: " +gffNote+"\n"+cdsSeq+"\n")
 
-
 				else: # *********************** Negative Strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0])-3)+"\t"+str(int(gene[locus][1]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
 					gffFile.write(assemblyName+"\texonerate\t"+"mRNA"+"\t"+str(int(gene[locus][0])-3)+"\t"+str(int(gene[locus][1]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_mRNA;Parent="+locus+"_gene;Name="+locus+".1;Product="+locus+";Note:"+gffNote+"\n")
@@ -922,10 +840,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						gffFile.write(assemblyName+"\texonerate\t"+"misc_feature"+"\t"+str(item[0])+"\t"+str(item[1])+"\t.\t"+str(item[2])+"\t.\tID="+locus+"_cds"+str(numExon)+";Parent="+locus+"_mRNA;Name="+locus+".1;Product="+locus+";Note:"+gffNote+"\n")
 						numExon += 1
 					cdsFile.write(">"+locus+" - Note: " +gffNote+"\n"+cdsSeq+"\n")
-
-
-
-				
 
 		else:
 			warnFile.write("An incomplete ORF for gene "+locus+" after prediction refinement!\n")
@@ -976,11 +890,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 									if int(exon[locus][a][1])-int(exon[locus][a][0]) + newmRNALength > a+3:
 										newExonSet[locus].append(
 											(int(exon[locus][a][1]) - a + newmRNALength, int(exon[locus][a][1]), exon[locus][a][2]))
-										#print "Previous exon locus",exon[locus]
 										exon[locus] = newExonSet[locus]
-										#print "after exon locus",exon[locus]
-										#print gene[locus]
-										#gene[locus] = (int(exon[locus][a][1]) - a  + newmRNALength, int(gene[locus][1]), gene[locus][2])
 										break
 
 									else:
@@ -989,16 +899,13 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 										newExonSet[locus].append(
 											(int(exon[locus][a][0]), int(exon[locus][a][1]), exon[locus][a][2]))
 								cdsSeq = cdsSeq[:a+3]
-								#print exon[locus][0][1]
 								exon[locus][0] = (
 									exon[locus][0][0], exon[locus][0][1]-6, exon[locus][0][2])
-								#print exon[locus][0][1]
 							break
 			if plausablePrediction==False:
 				cdsGood = False
 				gffNote = "note=Stop codon interrupts coding sequence. "
 				notes += "- The coding sequence is interrupted by a stop codon\n"
-
 
 			if not len(cdsSeq) % 3 == 0:
 				cdsGood = False
@@ -1021,7 +928,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						numExon += 1
 					cdsFile.write(">"+locus+" +\n"+cdsSeq+"\n")
 
-
 				else: # *********************** Negative Strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(exon[locus][-1][1])+3)+"\t"+str(int(exon[locus][0][0]))+"\t.\t"+str(gene[locus][2])+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+"\n")
 					gffFile.write(assemblyName+"\texonerate\t"+"mRNA"+"\t"+str(int(exon[locus][-1][1])+3)+"\t"+str(int(exon[locus][0][0]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_mRNA;Parent="+locus+"_gene;Name="+locus+".1;Product="+locus+"\n")
@@ -1034,8 +940,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						numExon += 1
 					cdsFile.write(">"+locus+" -\n"+cdsSeq+"\n")
 
-				
-
 			else: # CDS DID NOT passed quality check
 				warnFile.write(notes+"\n")
 				gffNote += "Pseudo "
@@ -1047,7 +951,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						gffFile.write(assemblyName+"\texonerate\t"+"misc_feature"+"\t"+str(item[0])+"\t"+str(item[1])+"\t.\t"+str(item[2])+"\t.\tID="+locus+"_cds"+str(numExon)+";Parent="+locus+"_mRNA;Name="+locus+".1;Product="+locus+";Note:"+gffNote+"\n")
 						numExon += 1
 					cdsFile.write(">"+locus+" + Note: " +gffNote+"\n"+cdsSeq+"\n")
-
 
 				else: # *********************** Negative Strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0])-3)+"\t"+str(int(gene[locus][1]))+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
@@ -1078,7 +981,6 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 	"""Stage "gene models": every locus in proteinDB/, in directory order."""
 	ctx.stage = "gene models"
 
-
 	remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
 	# A file with no FASTA records sets neither: makeblastdb, below, rejects it, as when these were only
@@ -1087,7 +989,6 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 	for seq_record in SeqIO.parse(genomeName,"fasta"):
 		genomeSeq = str(seq_record.seq)
 		assemblyName = str(seq_record.id)
-
 
 	onlyfiles = [f for f in listdir(installationDirectory+"src/scripts/annotation/proteinDB/") if isfile(join(installationDirectory+"src/scripts/annotation/proteinDB/", f))]
 	for f in onlyfiles:
@@ -1111,11 +1012,7 @@ def _proteins(ctx, suffixName, gffFile, warnFile, cdsFile, protFile):
 	"""Stage "proteins": close the gene-model files and translate the CDSs that aren't pseudogenes."""
 	ctx.stage = "proteins"
 
-
 	#Annotate lncRNA
-	
-
-
 
 	cdsFile.close()
 	gffFile.close()
@@ -1136,10 +1033,6 @@ def _proteins(ctx, suffixName, gffFile, warnFile, cdsFile, protFile):
 
 def _refine_gff(suffixName):
 	"""Still stage "proteins": rewrite the GFF with one gene and mRNA line per locus, spanning its exons."""
-	
-
-
-
 
 	##refine gff file
 	geneInfo = {}
@@ -1165,7 +1058,6 @@ def _refine_gff(suffixName):
 			break
 		fields = line.split("\t")
 
-
 		if fields[2] == "gene":
 			infoField = fields[-1]
 			if  infoField[:4]=="note":
@@ -1177,8 +1069,6 @@ def _refine_gff(suffixName):
 			if not locus in geneDirection:
 				geneDirection[locus]  = (fields[5],fields[6],fields[7])
 
-
-
 		if fields[2] == "mRNA":
 			infoField = fields[-1]
 			if infoField[:4]=="note":
@@ -1186,7 +1076,6 @@ def _refine_gff(suffixName):
 			locus = ((infoField.split("ID="))[-1].split("_"))[0]
 			if not locus in mRNAInfo:
 				mRNAInfo[locus] = infoField
-
 
 		if fields[2] == "CDS":
 			infoField = fields[-1]
@@ -1212,14 +1101,11 @@ def _refine_gff(suffixName):
 
 			cdsInfo[locus].append(newCDSLine)
 
-
-
 		if fields[2] == "misc_feature":
 			infoField = fields[-1]
 			if infoField[:4]=="note":
 				infoField = fields[-2]
 			locus = ((infoField.split("ID="))[-1].split("_"))[0]
-
 
 			if not locus in cdsInfo:
 				cdsInfo[locus] = []
@@ -1238,9 +1124,6 @@ def _refine_gff(suffixName):
 				newCDSLine +=a+"\t"
 
 			cdsInfo[locus].append(newCDSLine)
-
-
-	
 
 	for cds in exonCoordAll:
 		geneCoord[cds] = (min(exonCoordAll[cds]),max(exonCoordAll[cds]))
@@ -1262,11 +1145,9 @@ def _refine_gff(suffixName):
 		for cds in cdsInfo[locus]:
 			outfile.write(cds+"\n")
 
-	
-
 	outfile.close()
 	os.replace("temp140875.gff", suffixName+"_annotation.gff")
-		
+
 	infileGFF.close()
 
 
@@ -1300,11 +1181,8 @@ def _annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample=
 	installationDirectory = settings.installation_directory
 	file2AnnotateName = (file2Annotate.split("/"))[-1]
 	if on_sample is not None: on_sample(file2Annotate)
-	
+
 	log("Starting annotation on sample "+file2AnnotateName+"....\n")
-	
-	
-	
 
 	prot2map = []
 	suffixName = (file2Annotate.split("/"))[-1]   # the output names come from the user's file name

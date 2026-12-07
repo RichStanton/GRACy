@@ -113,37 +113,18 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
 	ctx.stage = "input check"
 	check_pair(read1, read2)
-	
 
 	sampleTempFolder = sampleName+"_4864985345_tempFolder"
 	os.makedirs(sampleTempFolder, exist_ok=True)
 	ctx.stage = "reference index"
 	bowtie2_index(runner, installationDirectory, referenceFile, "./"+sampleTempFolder+"/reference", quiet=True)
 
-	print("Analising sample",sampleName)
-	
 	log("Analising sample"+sampleName+"....")
-	
-	
-	
 
-
-	
 	log("*  Reads quality filtering before alignment")
-	
-	
-	
 
-	
 	log("*  *  Running Trimgalore....")
-	
-	
-	
 
-
-
-	print("Reads quality filtering before alignment")
-	print("Running Trimgalore")
 	if ".fastq" in read1:
 		prefix1 = ((read1.split("/"))[-1]).replace(".fastq","")
 		prefix2 = ((read2.split("/"))[-1]).replace(".fastq","")
@@ -154,64 +135,38 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	ctx.stage = "quality filtering"
 	runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/conda/bin/cutadapt", "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
 
-	
 	log("*  *  Performing deduplication....")
-	
-	
-	
 
-
-	print("Performing deduplication")
 	ctx.stage = "deduplication"
 	with open(sampleTempFolder+"/inputFastUniq", "w") as fh:
 		fh.write(sampleTempFolder+"/"+prefix1+"_val_1.fq\n"+sampleTempFolder+"/"+prefix2+"_val_2.fq\n")
 	runner.run("fastuniq", "-i", sampleTempFolder+"/inputFastUniq", "-t", "q", "-o", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-p", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq")
 
-	print("Performing prinseq quality filtering")
-
-	
 	log("*  Running Prinseq....")
-	
-	
-	
+
 	ctx.stage = "quality filtering (prinseq)"
 	runner.run("prinseq-lite.pl", "-fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-fastq2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", sampleName+"_trimmed_dedup_pr")
 	for path in sorted(glob.glob(sampleName+"_trimmed_dedup_pr*")):   # was `mv <sample>_trimmed_dedup_pr* ./<temp>`
 		shutil.move(path, os.path.join(sampleTempFolder, os.path.basename(path)))
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq")
 
-	
 	log("*  Reads alignment on reference")
-	
-	
-	
 
-	
 	log("*  *  Performing alignment....")
-	
-	
-	
 
-	print("Aigning reads to reference")
 	ctx.stage = "alignment"
 	def alignmentProgress(step):
 		if step == "view":
 			log("*  *  Converting sam to bam....")
-			print("Converting sam to bam")
 		elif step == "sort":
 			log("*  *  Sorting bam....")
-			print("Sorting bam")
 	# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam, as before.
 	align_pe(runner, sampleTempFolder+"/reference", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
 
 	if settings.deduplication:
-		
-		log("*  *  Marking duplicates....")
-		
-		
-		
 
-		print("Marking duplicates ")
+		log("*  *  Marking duplicates....")
+
 		ctx.stage = "marking duplicates"
 		runner.run("picard", "AddOrReplaceReadGroups", "I="+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
 		runner.run("picard", "MarkDuplicates", "I="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M="+sampleTempFolder+"/output.metrics")
@@ -221,7 +176,6 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	# lofreq call-parallel needs an index. Only picard made one (CREATE_INDEX), so with deduplication off
 	# lofreq failed ("fail to load the index") and, behind os.system, no SNPs were ever called (#82).
 	runner.run("samtools", "index", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
-	print("Calling snps with lofreq")
 	#Analyze snps with lowfreq
 	ctx.stage = "SNP calling"
 	# faidx writes <fasta>.fai beside the FASTA, and lofreq reads it from there: both get a copy in the
@@ -229,28 +183,20 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	referenceCopy = sampleTempFolder+"/"+os.path.basename(referenceFile)
 	shutil.copyfile(referenceFile, referenceCopy)
 	runner.run("samtools", "faidx", referenceCopy)
-	
+
 	log("*  Calling SNPs with lofreq")
-	
-	
-	
 
 	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), "-q", str(settings.base_quality), "-Q", str(settings.base_quality), "-f", referenceCopy, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
 	restore_reference(sampleTempFolder+"/"+sampleName+"_SNPs.vcf", referenceCopy, referenceFile)
-	print("Lofreq terminated")
-	#sys.stdin.read(1)
-
 
 	# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be
 	# the pre-marking alignment with deduplication on, and nothing at all with it off (renamed above).
 	shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
 	shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))
 	remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
-	#os.system("rm -f inputFastUniq "+prefix1+"_val_1.fq "+prefix2+"_val_2.fq  "+sampleName+"_trimmed_dedup_* "+sampleName+"_markedDuplicates.ba* "+sampleName+"_rg_added_sorted.bam "+sampleName+"*vcf.idx*")
 	ctx.stage = "SNP annotation"
 	listFiles(sampleTempFolder+"/*SNPs.vcf", sampleTempFolder+"/vcfFilesToExamine")
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", settings.cds_fasta, settings.annotation_gff)
-	#os.system("rm vcfFilesToExamine *.dict *.fai *trimming_report.txt")
 	listFiles(sampleTempFolder+"/*_snpEffect.txt", sampleTempFolder+"/file2Plot")
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", sampleTempFolder+"/file2Plot")
 	ctx.stage = "outputs"
@@ -310,7 +256,7 @@ def call_snps_batch(pairs, settings, log=print, on_sample=None):
 			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
 			try:
 				_call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample)
-				results.append(batch.SampleResult(ctx.name, ok=True))
+				results.append(batch.record_success(ctx))
 			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
 				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")

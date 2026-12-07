@@ -69,7 +69,7 @@ def check_inputs(pairs, settings):
 	if not pairs:
 		problems.append(Problem("No fastq files has been selected.",
 		                        "You should select at least one paired end reads dataset.\n "))
-	if settings.batch_dir == "":
+	if settings.batch_dir.strip() == "":   # a blank entry: no folder chosen (#150)
 		problems.append(Problem("An output folder should be selected.",
 		                        "You should open the folder where all the produced output files will be saved"))
 	if os.path.basename(settings.db_file) == "":   # the window's database name was empty

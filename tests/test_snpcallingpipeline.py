@@ -148,8 +148,15 @@ class TheInputsAreCheckedFirst(Batch):
     def test_good_inputs(self):
         self.assertEqual(self.problems(), [])
 
+    def test_a_blank_output_folder_is_no_folder(self):
+        # #150: the entry's placeholder isn't text, so "" (or spaces) is the only "no folder".
+        for blank in ("", "   "):
+            with self.subTest(batch_dir=blank):
+                self.assertEqual([t for t, _ in self.problems(batch_dir=blank)], ["An output folder should be selected."])
+        self.assertEqual(self.problems(batch_dir="results"), [])
+
     def test_each_check(self):
-        for overrides, expected in ((dict(batch_dir="No folder selected"), self.OUTPUT),
+        for overrides, expected in ((dict(batch_dir=""), self.OUTPUT),
                                     (dict(pairs=[]), self.FILES),
                                     (dict(reference_fasta=""), self.REFERENCE),
                                     (dict(annotation_gff=""), self.ANNOTATION),
@@ -158,7 +165,7 @@ class TheInputsAreCheckedFirst(Batch):
                 self.assertEqual(self.problems(**overrides), [expected])
 
     def test_all_problems_in_todays_order(self):
-        self.assertEqual(self.problems(pairs=[], batch_dir="No folder selected", reference_fasta="",
+        self.assertEqual(self.problems(pairs=[], batch_dir="", reference_fasta="",
                                        annotation_gff="", cds_fasta=""),
                          [self.OUTPUT, self.FILES, self.REFERENCE, self.ANNOTATION, self.CDS])
 

@@ -134,14 +134,21 @@ class TheInputsAreCheckedFirst(Batch):
     def test_good_inputs(self):
         self.assertEqual(self.problems(), [])
 
+    def test_a_blank_output_folder_is_no_folder(self):
+        # #150: the entry's placeholder isn't text, so "" (or spaces) is the only "no folder".
+        for blank in ("", "   "):
+            with self.subTest(batch_dir=blank):
+                self.assertEqual([t for t, _ in self.problems(batch_dir=blank)], ["An output folder should be selected."])
+        self.assertEqual(self.problems(batch_dir="results"), [])
+
     def test_each_check_and_their_order(self):
         self.assertEqual(self.problems(genomes=[]), [self.FILES])
-        self.assertEqual(self.problems(batch_dir="No folder selected"), [self.OUTPUT])
-        self.assertEqual(self.problems(genomes=[], batch_dir="No folder selected"), [self.FILES, self.OUTPUT])
+        self.assertEqual(self.problems(batch_dir=""), [self.OUTPUT])
+        self.assertEqual(self.problems(genomes=[], batch_dir=""), [self.FILES, self.OUTPUT])
 
     def test_annotate_batch_raises_before_anything_runs_or_is_written(self):
         with self.assertRaises(ValueError) as caught:
-            self.run_batch([], batch_dir="No folder selected")
+            self.run_batch([], batch_dir="")
         self.assertIn("No genome files", str(caught.exception))
         self.assertIn("output folder", str(caught.exception))
         self.assertFalse(os.path.exists(self.out("")) and os.listdir(self.batch_dir))

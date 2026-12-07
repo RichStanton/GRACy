@@ -72,6 +72,7 @@ class Ui_Form(object):
 		self.outputFolderEntry = QtWidgets.QLineEdit(Form)
 		self.outputFolderEntry.setGeometry(QtCore.QRect(600, 30, 241, 32))
 		self.outputFolderEntry.setObjectName("outputFolderEntry")
+		self.outputFolderEntry.setPlaceholderText("No folder selected")   # a hint, not text (#150)
 		self.outputFolderButton = QtWidgets.QPushButton(Form)
 		self.outputFolderButton.setGeometry(QtCore.QRect(850, 30, 112, 32))
 		self.outputFolderButton.setObjectName("outputFolderButton")
@@ -258,7 +259,8 @@ class Ui_Form(object):
 
 	def selectOuputFolder(self):
 		foldername = QFileDialog.getExistingDirectory(None,"Select output folder","./")
-		self.outputFolderEntry.setText(foldername)
+		if foldername:   # a cancelled dialog leaves the entry as it was (#150)
+			self.outputFolderEntry.setText(foldername)
 
 	def runTool(self):
 		settings = snpcallingpipeline.RunSettings(

@@ -303,7 +303,11 @@ run; selection order and `on_sample`; the batch folder; and `check_inputs()`'s s
 `test_readpairs.py` covers `get_prefix(gz=True)`, and `pair_reads()` for every read module (#145): each
 accepted style, plain and gzipped, mates in different folders, and each problem that refuses a
 selection. Each read window's tests choose files through its patched file dialog (the shared
-`tests/selectingfiles.py`): a shuffled selection pairs by name, and a stray read 1 refuses the selection. `test_dbsubmission_window.py` drives the window
+`tests/selectingfiles.py`): a shuffled selection pairs by name, and a stray read 1 refuses the selection.
+Genotyping's, SNP calling's and annotation's window tests share `tests/outputfolder.py` (#150): the
+output-folder entry starts empty with a placeholder, Run without a folder warns and creates nothing (a
+blank entry too), and a cancelled folder dialog keeps the chosen folder; each pipeline's `check_inputs`
+treats a blank `batch_dir` as no folder. `test_dbsubmission_window.py` drives the window
 offscreen with `submit_batch` replaced by fakes, which run on the window's worker thread (#142). It checks
 the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 13 inputs
 are disabled while the batch runs, and that closing is refused with ENA's longer message. It also checks

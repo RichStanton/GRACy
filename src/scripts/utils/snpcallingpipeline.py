@@ -57,7 +57,7 @@ Problem = namedtuple("Problem", "text detail")
 def check_inputs(pairs, settings):
 	"""The checks made before a batch runs, in today's order; returns their problems (none: good to run)."""
 	problems = []
-	if settings.batch_dir == "No folder selected":   # the entry's default text ("" isn't caught: #150)
+	if settings.batch_dir.strip() == "":   # a blank entry: no folder chosen (#150)
 		problems.append(Problem("An output folder should be selected.",
 		                        "You should open the folder where all the produced output files will be saved"))
 	if not pairs:

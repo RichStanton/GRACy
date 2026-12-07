@@ -25,6 +25,8 @@ import uiscale
 import batch
 # The pipeline and the genotype plot, run without a window (#134, ADR-0007).
 import genotypingpipeline
+# The batch runs off the GUI thread (#139, as #126 does for assembly).
+import qtbatch
 import genotypeplot
 from readpairs import get_prefix
 
@@ -113,6 +115,8 @@ class Ui_Form(object):
 		self.outputFolderButton.clicked.connect(self.selectOutputFolder)
 		self.plotButton.clicked.connect(self.plotGenotypes)
 		self.genotypeButton.clicked.connect(self.runGenotyping)
+		self.batch = None
+		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
 
 	onlyfiles = []
 	def selectFiles(self):
@@ -215,21 +219,41 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
-		def log(line):
-			print(line)
-			self.logArea.append(line)
-			self.logArea.repaint()   # the window is blocked while the batch runs (#139)
+		def job(log, on_sample):
+			return genotypingpipeline.genotype_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
 
-		def on_sample(pair):
-			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1]))
+		self.batch = qtbatch.Batch(job)
+		self.batch.line.connect(self.showLine)
+		self.batch.sample.connect(lambda pair: self.refreshTextArea(get_prefix((pair[0].split("/"))[-1])))
+		self.batch.finished.connect(self.batchFinished)
+		self.batch.crashed.connect(self.batchCrashed)
+		self.setRunning(True)
+		self.batch.start()
 
-		results = genotypingpipeline.genotype_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+	def setRunning(self, running):
+		"""While a batch runs, nothing that would change it can be touched, Plot included (#139)."""
+		for widget in (self.genotypeButton, self.plotButton, self.inputFileButton, self.outputFolderButton,
+		               self.outputFolderEntry, self.dbEntry, self.dbButton, self.numThreadsEntry,
+		               self.minimumReadsEntry, self.detectionThresholdEntry):
+			widget.setEnabled(not running)
+		self.genotypeButton.setText("Running\u2026" if running else "Genotype!")
+
+	def showLine(self, line):
+		print(line)
+		self.logArea.append(line)
+
+	def batchFinished(self, results):
+		self.setRunning(False)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("Genotyping finished")
 		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
+
+	def batchCrashed(self, error, trace):
+		self.setRunning(False)
+		qtbatch.report_crash(self.showLine, "Genotyping", error, trace)
 
 	def plotGenotypes(self):
 		outputFolder = self.outputFolderEntry.text()
@@ -283,6 +307,9 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	import signal
+	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#139).
+	signal.signal(signal.SIGINT, signal.SIG_DFL)
 	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()

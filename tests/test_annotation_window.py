@@ -5,6 +5,7 @@ Driven offscreen with `annotate_batch` replaced by fakes, which run on the windo
 Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
 """
 
+import dataclasses
 import importlib.util
 import os
 import shutil
@@ -115,14 +116,80 @@ class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
         self.press_run()
 
 
+class ItsOwnScratchFolder(WindowTestCase):
+    """#160: annotation moves everything named <genome file name>* from its scratch folder into the
+    output folder, so the window gives each batch a fresh one inside the output folder, never the
+    folder GRACy was started from (which may hold the genomes themselves)."""
+
+    def setUp(self):
+        super().setUp()
+        # The user's files where GRACy started: a genome, and files named after it.
+        self.mine = {"a.fasta": ">a\nACGT\n", "a.fasta.bak": "old", "a.fasta_notes.txt": "notes"}
+        for name, text in self.mine.items():
+            with open(name, "w") as f:
+                f.write(text)
+        self.seen = []
+
+    def annotate(self, then=None):
+        def fake(genomes, settings, log=print, on_sample=None):
+            scratch = settings.scratch_dir
+            self.seen.append((scratch, os.path.isdir(scratch), os.listdir(scratch)))
+            for name in ("a.fasta_annotation.gff", "a.fasta.nsq", "tempFasta.fasta"):
+                with open(os.path.join(scratch, name), "w") as f:
+                    f.write("x")
+            if then:
+                then()
+            return [batch.SampleResult("a.fasta", ok=True)]
+        self.patch(window.annotationpipeline, "annotate_batch", fake)
+        self.ui.confFiles = [os.path.join(self.dir, "a.fasta")]
+        self.ui.outputFolderEntry.setText("results")
+        self.press_run()
+        self.assertEqual(len(self.seen), 1)
+        return self.seen[0][0]
+
+    def assert_start_folder_untouched(self):
+        self.assertEqual(sorted(os.listdir(self.dir)), sorted(list(self.mine) + ["results"]))
+        for name, text in self.mine.items():
+            with open(os.path.join(self.dir, name)) as f:
+                self.assertEqual(f.read(), text)
+
+    def test_it_is_a_fresh_folder_inside_the_output_folder(self):
+        scratch = self.annotate()
+        _, existed, contents = self.seen[0]
+        self.assertTrue(existed)
+        self.assertEqual(contents, [])
+        self.assertTrue(os.path.isabs(scratch))
+        self.assertEqual(os.path.dirname(scratch), os.path.join(os.path.realpath(self.dir), "results"))
+        self.assertTrue(os.path.basename(scratch).startswith(".scratch_annotation_"))
+
+    def test_it_is_gone_when_the_batch_finishes_and_the_start_folder_is_untouched(self):
+        scratch = self.annotate()
+        self.assertEqual(self.dialogs[0][1], "Annotation finished")
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(os.listdir(os.path.join(self.dir, "results")), [])
+        self.assert_start_folder_untouched()
+
+    def test_it_is_gone_after_a_crash_too(self):
+        def boom():
+            raise RuntimeError("boom")
+        scratch = self.annotate(then=boom)
+        self.assertEqual(self.dialogs[0][1], "Annotation stopped")
+        self.assertFalse(os.path.exists(scratch))
+        self.assert_start_folder_untouched()
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields(self):
         self.select("b.fasta", "a.fasta")
         self.ui.outputFolderEntry.setText("results")
         self.press_run()
-        self.assertEqual(self.calls, [(["/g/b.fasta", "/g/a.fasta"], window.annotationpipeline.RunSettings(
-            batch_dir="results", installation_directory=REPO + "/", scratch_dir=self.dir))])
+        self.assertEqual(len(self.calls), 1)
+        genomes, settings = self.calls[0]
+        self.assertEqual(genomes, ["/g/b.fasta", "/g/a.fasta"])
+        # The scratch folder is the batch's own (#160); ItsOwnScratchFolder covers it.
+        self.assertEqual(dataclasses.replace(settings, scratch_dir="-"), window.annotationpipeline.RunSettings(
+            batch_dir="results", installation_directory=REPO + "/", scratch_dir="-"))
 
     def test_no_genomes_shows_todays_dialog_and_runs_nothing(self):
         self.ui.outputFolderEntry.setText("")   # both problems: the first is shown

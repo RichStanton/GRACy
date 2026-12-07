@@ -106,7 +106,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	
 
 	logFile.write("\nLocus "+locus+"\n")
-	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
 	runner.run("tblastn", "-query", installationDirectory+"src/scripts/annotation/proteinDB/"+f,
 			   "-db", genomeName, "-outfmt", "6", "-max_intron_length", "350000", stdout="preOutputBlast.txt")
 	# Was `tblastn | sort -k 12rn,12rn`, `head -20`, `sort -k 3rn,3rn -k12rn,12rn` (with
@@ -1061,6 +1060,19 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 
 
+def _input_copy(ctx, file2Annotate):
+	"""The genome every tool gets: a copy in the scratch folder's input/ subfolder, where makeblastdb
+	and the lncRNA step write their BLAST databases, never beside the user's genome, whose folder may be
+	read-only (#160). In a subfolder, so _deliver's <genome file name>* can't see it. Stage "gene
+	models", the first to read the genome, as before."""
+	ctx.stage = "gene models"
+	remove_all("input")
+	os.mkdir("input")
+	copy = os.path.join("input", os.path.basename(file2Annotate))
+	shutil.copyfile(file2Annotate, copy)
+	return copy
+
+
 def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile, cdsFile, logFile, runner,
                  installationDirectory, log):
 	"""Stage "gene models": every locus in proteinDB/, in directory order."""
@@ -1069,8 +1081,8 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 
 	remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
-	# A file with no FASTA records sets neither: the locus's first tool (makeblastdb) rejects it, as when
-	# these were only read inside the loop. Passing them to _annotate_locus needs them bound (#136).
+	# A file with no FASTA records sets neither: makeblastdb, below, rejects it, as when these were only
+	# read inside the loop. Passing them to _annotate_locus needs them bound (#136).
 	genomeSeq = assemblyName = None
 	for seq_record in SeqIO.parse(genomeName,"fasta"):
 		genomeSeq = str(seq_record.seq)
@@ -1082,6 +1094,8 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 		if f[-13:] == "_models.fasta":
 			prot2map.append(f)
 
+	# The BLAST database every locus's tblastn searches: built once per genome, beside the copy (#160).
+	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
 	for f in prot2map:
 		# The locus returns True where its body used to `break` out of this loop (a negative-strand gene
 		# whose downstream start-codon search meets a stop codon): the remaining loci are skipped, as before
@@ -1257,12 +1271,12 @@ def _refine_gff(suffixName):
 
 
 
-def _lncrna(ctx, file2Annotate, suffixName, runner, installationDirectory):
+def _lncrna(ctx, genomeName, suffixName, runner, installationDirectory):
 	"""Stage "lncRNA": lncRNA_annotation.py, appended to the CDS and GFF files."""
 	ctx.stage = "lncRNA"
 	runner.run("python3", installationDirectory+"src/scripts/annotation/lncRNA_annotation.py",
 			   "-f", installationDirectory+"src/scripts/annotation/proteinDB/lncRNAs.fasta",
-			   "-i", file2Annotate, "-o", "lncRNA140875", "-d", installationDirectory)
+			   "-i", genomeName, "-o", "lncRNA140875", "-d", installationDirectory)
 	concat_files("temp_cds.fasta", suffixName+"_cds.fasta", "lncRNA140875_lncrna_seqs.fasta")
 	concat_files("temp_gff.gff", suffixName+"_annotation.gff", "lncRNA140875_lncrna_gff3.gff")
 	os.replace("temp_cds.fasta", suffixName+"_cds.fasta")
@@ -1292,9 +1306,8 @@ def _annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample=
 	
 	
 
-	genomeName = file2Annotate
 	prot2map = []
-	suffixName = (genomeName.split("/"))[-1]
+	suffixName = (file2Annotate.split("/"))[-1]   # the output names come from the user's file name
 
 	gffFile = open(suffixName+"_annotation.gff","w") #To change from the command line
 	warnFile = open(suffixName+"_annotationWarnings.txt","w") #To change from the command line
@@ -1314,11 +1327,13 @@ def _annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample=
 	toolsLog = os.path.join(outputFolder, suffixName+"_tools.log")
 	open(toolsLog, "w").close()
 	runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
+	genomeName = _input_copy(ctx, file2Annotate)
 	_gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile, cdsFile, logFile, runner,
 	             installationDirectory, log)
 	_proteins(ctx, suffixName, gffFile, warnFile, cdsFile, protFile)
 	_refine_gff(suffixName)
-	_lncrna(ctx, file2Annotate, suffixName, runner, installationDirectory)
+	_lncrna(ctx, genomeName, suffixName, runner, installationDirectory)
+	remove_all("input")   # the copy and its BLAST databases
 	_deliver(ctx, suffixName, outputFolder)
 
 def annotate_genome(genome, settings, log=print):

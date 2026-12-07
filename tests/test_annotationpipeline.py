@@ -18,6 +18,8 @@ sys.path.insert(0, UTILS)
 
 import batch  # noqa: E402
 import annotationpipeline as ap  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_toolrunner import FakeInstall  # noqa: E402
 
 
 class Batch(unittest.TestCase):
@@ -100,10 +102,11 @@ class ABatch(Batch):
         self.run_batch([self.missing("g.fasta")])
         self.assertEqual(os.getcwd(), self.caller)
         self.assertEqual(os.listdir(self.caller), [])
-        # The gene-model files are opened where the pipeline works; a failed genome's stay there.
+        # The gene-model files are opened where the pipeline works; a failed genome's stay there, with
+        # input/, where its copy goes (#160; empty: the genome isn't there to copy).
         self.assertEqual(sorted(os.listdir(self.scratch)),
                          ["g.fasta_annotation.gff", "g.fasta_annotationWarnings.txt", "g.fasta_cds.fasta",
-                          "g.fasta_proteins.fasta"])
+                          "g.fasta_proteins.fasta", "input"])
 
     def test_the_callers_folder_is_given_back_when_the_batch_raises(self):
         def stop(genome):   # Ctrl-C still stops the run: the batch catches only Exception
@@ -156,6 +159,16 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertEqual(self.lines, [])
 
 
+class Runner:
+    """Records the tools it's asked to run, and runs none."""
+
+    def __init__(self):
+        self.calls = []
+
+    def run(self, *args, **kwargs):
+        self.calls.append(args)
+
+
 class OneLocusCanStopTheRest(Batch):
     """Today's loop over the loci ends early when a negative-strand gene's downstream start-codon search
     meets a stop codon: that `break` (master's annotationQt.py line 453) sits outside the search's own
@@ -177,14 +190,15 @@ class OneLocusCanStopTheRest(Batch):
             seen.append(f)
             return True if f == order[1] else None
         self.patch_locus(locus)
-        ap._gene_models(batch.SampleContext("g.fasta"), genome, [], "g.fasta", None, None, None, None, None,
-                        install, self.lines.append)
+        ap._gene_models(batch.SampleContext("g.fasta"), genome, [], "g.fasta", None, None, None, None,
+                        Runner(), install, self.lines.append)
         self.assertEqual(seen, order[:2])
 
     def test_a_genome_with_no_fasta_records_still_reaches_its_first_tool(self):
         # Master read the sequence only inside the locus, after makeblastdb had rejected the file: the
         # failure is makeblastdb's, in stage "gene models" (the smoke test's broken.fasta), not an
-        # UnboundLocalError from passing the sequence in.
+        # UnboundLocalError from passing the sequence in. Since #160 makeblastdb runs once, before the
+        # loop; this runner doesn't reject the file, so the loop is reached.
         install = os.path.join(self.dir, "install") + "/"
         db = install + "src/scripts/annotation/proteinDB/"
         os.makedirs(db)
@@ -194,8 +208,10 @@ class OneLocusCanStopTheRest(Batch):
             fh.write("this is not a FASTA file\n")
         seen = []
         self.patch_locus(lambda f, *args: seen.append(f))
+        runner = Runner()
         ap._gene_models(batch.SampleContext("broken.fasta"), genome, [], "broken.fasta", None, None, None, None,
-                        None, install, self.lines.append)
+                        runner, install, self.lines.append)
+        self.assertEqual(runner.calls, [("makeblastdb", "-dbtype", "nucl", "-in", genome)])
         self.assertEqual(seen, ["UL1_models.fasta"])
 
     def patch_locus(self, fake):
@@ -206,6 +222,65 @@ class OneLocusCanStopTheRest(Batch):
     def test_only_that_one_place_stops_the_loop(self):
         with open(os.path.join(UTILS, "annotationpipeline.py")) as fh:
             self.assertEqual(fh.read().count("return True"), 1)
+
+
+class TheGenomeIsUsedAsACopy(Batch):
+    """#160: makeblastdb wrote its BLAST database beside the user's genome (failing every genome if that
+    folder is read-only), once per locus. Every tool now gets a copy in the scratch folder's input/
+    subfolder, and the database is built once per genome. With a fake installation whose tools record
+    their arguments, and the loci replaced by a recorder (their work needs the real tools)."""
+
+    LOCI = ("UL1_models.fasta", "UL2_models.fasta")
+
+    def setUp(self):
+        super().setUp()
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        self.calls = os.path.join(self.dir, "calls.txt")
+        record = 'echo "$(basename "$0") $*" >> %s' % self.calls
+        for tool in ("makeblastdb", "tblastn", "exonerate"):
+            self.inst.tool("conda", tool, record)
+        # The lncRNA step (python3 lncRNA_annotation.py) writes its two outputs where it runs.
+        self.inst.tool("conda", "python", record + "\ntouch lncRNA140875_lncrna_seqs.fasta lncRNA140875_lncrna_gff3.gff")
+        db = os.path.join(self.inst.root, "src", "scripts", "annotation", "proteinDB")
+        os.makedirs(db)
+        for name in self.LOCI + ("lncRNAs.fasta",):
+            open(os.path.join(db, name), "w").close()
+        self.genome = os.path.join(self.genomes, "g.fasta")
+        with open(self.genome, "w") as fh:
+            fh.write(">g\nACGT\n")
+        self.loci = []
+
+        def locus(f, genomeName, *args):
+            self.loci.append((f, genomeName, os.path.isfile(genomeName)))
+        old = ap._annotate_locus
+        ap._annotate_locus = locus
+        self.addCleanup(setattr, ap, "_annotate_locus", old)
+
+    def run_it(self):
+        results = self.run_batch([self.genome], installation_directory=self.inst.dir)
+        self.assertEqual([(r.name, r.ok) for r in results], [("g.fasta", True)], self.lines)
+        with open(self.calls) as fh:
+            return [line.split() for line in fh]
+
+    def test_no_tool_gets_the_users_genome(self):
+        calls = self.run_it()
+        copy = os.path.join("input", "g.fasta")
+        self.assertEqual([c for c in calls if c[0] == "makeblastdb"], [["makeblastdb", "-dbtype", "nucl", "-in", copy]])
+        lncrna = [c for c in calls if c[0] == "python"]
+        self.assertEqual(len(lncrna), 1)
+        self.assertEqual(lncrna[0][lncrna[0].index("-i") + 1], copy)
+        self.assertEqual(sorted(self.loci), [(f, copy, True) for f in self.LOCI])   # tblastn -db, exonerate
+        for c in calls:
+            self.assertNotIn(self.genome, c)
+        self.assertEqual(os.listdir(self.genomes), ["g.fasta"])
+
+    def test_the_outputs_are_named_after_the_users_file(self):
+        self.run_it()
+        self.assertEqual(sorted(n for n in os.listdir(self.batch_dir) if not n.endswith(("_logFile.txt", "_tools.log"))),
+                         [batch.SUMMARY_NAME, "g.fasta_annotation.gff", "g.fasta_annotationWarnings.txt",
+                          "g.fasta_cds.fasta", "g.fasta_proteins.fasta"])
+        self.assertFalse(os.path.exists(os.path.join(self.scratch, "input")))   # the copy goes when the genome is done
 
 
 class ReverseComplement(unittest.TestCase):

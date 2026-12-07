@@ -22,6 +22,14 @@ from toolpath import ensure_tool_path
 import uiscale
 # The pipeline runs headless in utils/dbsubmissionpipeline.py (#137, ADR-0007); this window is a thin layer over it.
 import dbsubmissionpipeline
+# The batch runs off the GUI thread (#142, as #126 does for assembly).
+import qtbatch
+from toolrunner import HIDDEN
+
+# Closing mid-batch is refused (#142 decision 3); for ENA, say what stopping would leave behind (#173).
+CLOSE_REFUSED = qtbatch.CLOSE_REFUSED + (
+	"\n\nAnything already sent to ENA (a new project, samples, reads) stays there. If you stop it now, "
+	"accessionNumbersTable.txt isn't written: copy the accessions from the log first.")
 from readpairs import get_prefix
 import batch
 
@@ -129,6 +137,9 @@ class Ui_Form(object):
 		self.readsInfoButton.clicked.connect(self.selectReadsInfo)
 		self.sampleToSubmitButton.clicked.connect(self.selectFiles)
 		self.pushButton_6.clicked.connect(self.submitSamples)
+		self.batch = None
+		self.batchPassword = ""
+		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running, message=CLOSE_REFUSED)
 
 
 	onlyfiles = []
@@ -239,27 +250,55 @@ class Ui_Form(object):
 			msg.exec_()
 			return
 
-		def log(line):
-			print(line)
-			self.logArea.append(line)
-			self.logArea.repaint()   # the window is blocked while the batch runs (#142)
+		# The pre-loop stops are expected (#137): the job hands them back rather than raising, so they
+		# get today's Warning, not the crash report (#142 decision 1).
+		def job(log, on_sample):
+			try:
+				return dbsubmissionpipeline.submit_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+			except dbsubmissionpipeline.SubmissionStopped as exc:
+				return exc
 
-		def on_sample(pair):
-			self.refreshTextArea(get_prefix((pair[0].split("/"))[-1], gz=True))
+		self.batchPassword = settings.password
+		self.batch = qtbatch.Batch(job)
+		self.batch.line.connect(self.showLine)
+		self.batch.sample.connect(lambda pair: self.refreshTextArea(get_prefix((pair[0].split("/"))[-1], gz=True)))
+		self.batch.finished.connect(self.batchFinished)
+		self.batch.crashed.connect(self.batchCrashed)
+		self.setRunning(True)
+		self.batch.start()
 
-		try:
-			results = dbsubmissionpipeline.submit_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
-		except dbsubmissionpipeline.SubmissionStopped as exc:
-			self.stopAction(exc.text, exc.detail)
+	def setRunning(self, running):
+		"""While a batch runs, nothing that would change it can be touched (#142)."""
+		for widget in (self.pushButton_6, self.sampleToSubmitButton, self.projectInfoButton, self.sampleInfoButton,
+		               self.readsInfoButton, self.projectInfoEntry, self.sampleInfoEntry, self.readsInfoEntry,
+		               self.usernameEntry, self.passwordEntry, self.testSubmissionCombo, self.newProjectCombo,
+		               self.newSampleCombo):
+			widget.setEnabled(not running)
+		self.pushButton_6.setText("Running\u2026" if running else "Submit")
+
+	def hidePassword(self, text):
+		"""The run's password as <hidden>, as the tool runner shows it (#50): before anything is shown (#142)."""
+		return text.replace(self.batchPassword, HIDDEN) if self.batchPassword else text
+
+	def showLine(self, line):
+		print(line)
+		self.logArea.append(line)
+
+	def batchFinished(self, results):
+		self.setRunning(False)
+		if isinstance(results, dbsubmissionpipeline.SubmissionStopped):
+			self.stopAction(self.hidePassword(results.text), self.hidePassword(results.detail))
 			return
-		summary = batch.format_summary(results)
 		msg = QMessageBox()
 		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
 		msg.setWindowTitle("ENA submission finished")
-		msg.setText(summary)
+		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
 
+	def batchCrashed(self, error, trace):
+		self.setRunning(False)
+		qtbatch.report_crash(self.showLine, "ENA submission", self.hidePassword(error), self.hidePassword(trace))
 
 	def retranslateUi(self, Form):
 		_translate = QtCore.QCoreApplication.translate
@@ -289,6 +328,9 @@ class Ui_Form(object):
 
 if __name__ == "__main__":
 	import sys
+	import signal
+	# Ctrl-C in the terminal ends GRACy even mid-batch, when the window refuses to close (#142).
+	signal.signal(signal.SIGINT, signal.SIG_DFL)
 	uiscale.apply_qt_scaling()   # before the QApplication: Qt reads it at start-up (#108)
 	app = QtWidgets.QApplication(sys.argv)
 	Form = QtWidgets.QWidget()

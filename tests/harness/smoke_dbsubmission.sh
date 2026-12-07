@@ -4,6 +4,7 @@
 # under `unshare -rn` (a private network namespace with nothing in it), with an empty stdin (#90).
 # curl and webin-cli are recording stubs; this never contacts ENA. ~30 s per run.
 # Usage: bash tests/harness/smoke_dbsubmission.sh [--twice] [--golden M] [--record M] [--outputs DIR]
+#        [--with-failing-sample [--via-window]]
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$REPO/src/conda/bin/python"

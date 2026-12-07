@@ -75,6 +75,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **ID card**: a sample's genotyping result (`<sample>_1_IDCard.txt`): for each of the 13
   hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
   the matching reads. The genotyping Plot action draws one ring per ID card.
+- **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
+  which genotyping looks for in a sample's reads. GRACy ships two (filtered, the default, and
+  unfiltered); a user may choose their own.
 - **Accession**: the identifier ENA gives an object it accepts: a project (`PRJEB…`), a sample
   (`ERS…`), a run (`ERR…`) or an experiment (`ERX…`). ENA submission lists each sample's in
   `accessionNumbersTable.txt`.

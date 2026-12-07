@@ -138,8 +138,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   one quality line cut short) first: the input check rejects it (#86; before, bowtie2 did at its first run),
   so it must fail alone in stage "input check", with `broken_FAILED` and no reads, plots or summaryTable column, the summary must say 2 of
   3, and sampleA/sampleB must still match the golden. `--with-failing-sample --via-window` (#138) runs
-  that batch through the real reads filtering window offscreen, with the same settings set in its widgets;
-  it also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the GUI thread kept
+  that batch through the real reads filtering window offscreen: the files are picked in its file dialog
+  (in reverse order) and the window pairs them (#145), so the batch runs in the window's order, with
+  `broken` last and sampleB before sampleA; `summaryTable.txt` is fingerprinted with its sample
+  columns in name order, which leaves a table already in that order (every golden) as it is. The same
+  settings are set in its widgets. It also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the GUI thread kept
   ticking (no gap over 2 s). Run is pressed from a folder of decoys (`keep.bam`, `keep.sam`,
   `sampleA_notes.txt`, `coverage.txt`): every one must still be there afterwards, unchanged, and no
   `.scratch_readsfiltering_*` folder may be left in the output (#144). Run it whenever the window or
@@ -297,7 +300,10 @@ stub `curl` and `java` scripts that answer as the drop box and webin-cli do, or 
 the password is in no `repr`, file or log line after a failed project creation; both
 `SubmissionStopped` cases (no summary, no table); per-sample failover; fresh accessions on a second
 run; selection order and `on_sample`; the batch folder; and `check_inputs()`'s six checks.
-`test_readpairs.py` covers `get_prefix(gz=True)`. `test_dbsubmission_window.py` drives the window
+`test_readpairs.py` covers `get_prefix(gz=True)`, and `pair_reads()` for every read module (#145): each
+accepted style, plain and gzipped, mates in different folders, and each problem that refuses a
+selection. Each read window's tests choose files through its patched file dialog (the shared
+`tests/selectingfiles.py`): a shuffled selection pairs by name, and a stray read 1 refuses the selection. `test_dbsubmission_window.py` drives the window
 offscreen with `submit_batch` replaced by fakes, which run on the window's worker thread (#142). It checks
 the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 13 inputs
 are disabled while the batch runs, and that closing is refused with ENA's longer message. It also checks

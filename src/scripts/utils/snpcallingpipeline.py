@@ -36,6 +36,22 @@ def listFiles(pattern, dest):
 		fh.write("".join(path+"\n" for path in sorted(glob.glob(pattern))))
 
 
+def restore_reference(vcf_path, used, original):
+	"""Put the user's reference back in lofreq's VCF header (#155). lofreq names the FASTA it was given,
+	a copy in the temp folder, in ##reference= and in the -f of ##source=; only those lines change."""
+	with open(vcf_path) as fh:
+		lines = fh.readlines()
+	for i, line in enumerate(lines):
+		if not line.startswith("#"):
+			break
+		if line == "##reference=%s\n" % used:
+			lines[i] = "##reference=%s\n" % original
+		elif line.startswith("##source="):
+			lines[i] = line.replace(" -f %s " % used, " -f %s " % original)
+	with open(vcf_path, "w") as fh:
+		fh.writelines(lines)
+
+
 @dataclass(frozen=True)
 class RunSettings:
 	"""How a batch runs: what the window's fields set (#135). The pairs are the batch's other input."""
@@ -208,25 +224,21 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	print("Calling snps with lofreq")
 	#Analyze snps with lowfreq
 	ctx.stage = "SNP calling"
-	runner.run("samtools", "faidx", referenceFile)
+	# faidx writes <fasta>.fai beside the FASTA, and lofreq reads it from there: both get a copy in the
+	# temp folder, so nothing is written beside the user's reference, whose folder may be read-only (#155).
+	referenceCopy = sampleTempFolder+"/"+os.path.basename(referenceFile)
+	shutil.copyfile(referenceFile, referenceCopy)
+	runner.run("samtools", "faidx", referenceCopy)
 	
 	log("*  Calling SNPs with lofreq")
 	
 	
 	
 
-	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), "-q", str(settings.base_quality), "-Q", str(settings.base_quality), "-f", referenceFile, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), "-q", str(settings.base_quality), "-Q", str(settings.base_quality), "-f", referenceCopy, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+	restore_reference(sampleTempFolder+"/"+sampleName+"_SNPs.vcf", referenceCopy, referenceFile)
 	print("Lofreq terminated")
 	#sys.stdin.read(1)
-
-	#Analyze indes using the GATK pipeline
-
-	
-
-
-	runner.run("samtools", "faidx", referenceFile)
-
-
 
 
 	# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be

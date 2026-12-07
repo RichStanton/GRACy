@@ -163,3 +163,35 @@ class chdir:
 
     def __exit__(self, *exc):
         os.chdir(self.prev)
+
+
+# --- The folder a window is started from (#144; shared in #152) --------------------------------
+# A module's --via-window run starts from a folder of decoys: files of the kinds its pipeline used to
+# delete or move when it worked in the folder GRACy was started from. Every one must survive.
+def write_decoys(folder, decoys):
+    """Write `decoys` ({name: bytes}) into `folder`."""
+    for name, data in decoys.items():
+        (Path(folder) / name).write_bytes(data)
+
+
+def check_start_folder(start, out, decoys, module, absent=()):
+    """Problems if a decoy in `start` was deleted, moved into `out` or changed; if a name in `absent`
+    (e.g. a failed sample's partial ID card) was left in `start`; or if `module`'s scratch folder
+    (`.scratch_<module>_*`) was left in `out`."""
+    start, out = Path(start), Path(out)
+    problems = []
+    for name, data in sorted(decoys.items()):
+        here = start / name
+        if (out / name).exists() and not here.exists():
+            problems.append("%s was moved into the output folder from the start folder" % name)
+        elif not here.exists():
+            problems.append("%s was deleted from the start folder" % name)
+        elif here.read_bytes() != data:
+            problems.append("%s in the start folder was changed" % name)
+    for name in absent:
+        if (start / name).exists():
+            problems.append("%s was left in the start folder" % name)
+    left = sorted(p.name for p in out.glob(".scratch_%s_*" % module))
+    if left:
+        problems.append("scratch folder(s) left in the output folder: %s" % ", ".join(left))
+    return problems

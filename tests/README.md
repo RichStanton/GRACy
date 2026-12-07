@@ -172,7 +172,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   --via-window` (#139) runs that batch through the real genotyping window offscreen, with the same
   settings typed into its fields; it also checks the end-of-batch dialog (a Warning saying 2 of 3) and
   that a timer on the GUI thread kept ticking (no gap over 2 s). **It fails today:** the worker's
-  pure-Python k-mer loading starves the GUI thread of the GIL for 1–5 s at a time (#175). Run it
+  pure-Python k-mer loading starves the GUI thread of the GIL for 1–5 s at a time (#175). Genotype! is
+  pressed from a folder of decoys (`mine.jf`, `counts.txt`, `null`, `alignmenthsbfy43223.bam`,
+  `merlin_notes.txt`), reported on its own `start` line: every one must survive, unchanged, no
+  `broken_1_IDCard.txt` may be left there and no `.scratch_genotyping_*` in the output (#152; the
+  decoy helpers are `module_smoke.py`'s, shared with reads filtering). Run it
   whenever the window or `utils/qtbatch.py` changes. **On the dev box** stock `-s 6G` was OOM-killed on both tries for #134: until #149,
   every mode runs through a scratch wrapper (not in the repo) that patches `ToolRunner.run` to give
   jellyfish `-s 100M`; the goldens match byte for byte at ~367 MB (#134, #139).

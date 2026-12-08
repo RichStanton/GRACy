@@ -120,6 +120,27 @@ def _codon_at(genomeSeq, start, end, reverse=False):
 	return reverse_complement(codon) if reverse else codon
 
 
+# Known non-ATG starts (#216). Merlin's GenBank record (NC_006273.2) has one among its 169 CDSs:
+# UL30A, complement(37894..38133), starting ACG ("exception: alternative start codon", transl_except
+# Met, from ribosome profiling). It replaces an RL6 TTG special case that never ran (its condition was
+# always true) and wasn't needed: GenBank's RL6 starts ATG, at GRACy's coordinates.
+ALTERNATIVE_STARTS = {"UL30A": "ACG"}
+
+
+def is_start(codon, locus):
+	"""Whether `codon` starts the locus's gene: ATG, or the locus's known alternative start (#216)."""
+	return codon == "ATG" or codon == ALTERNATIVE_STARTS.get(locus)
+
+
+def translate_cds(cds, locus):
+	"""The CDS's protein; a gene starting with its alternative start codon begins with Met, as GenBank's
+	transl_except gives it (plain translation would give ACG's T; #216)."""
+	protein = str(Seq(cds).translate())
+	if locus in ALTERNATIVE_STARTS and cds[:3] == ALTERNATIVE_STARTS[locus]:
+		protein = "M" + protein[1:]
+	return protein
+
+
 class _CheckedGff:
 	"""The GFF file, refusing a feature outside 1..genome length (#212): after the bounded searches only
 	a bug can write one, so it fails the genome loudly (ADR-0004) rather than write invalid GFF."""
@@ -295,14 +316,14 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	# Check CDS integrity *********************************************************
 	foundStartCodon = True
 	foundStopCodon = True
-	if not  cdsSeq[:3]=="ATG" or not (cdsSeq[-3:]=="TGA" or cdsSeq[-3:]=="TAA" or cdsSeq[-3:]=="TAG" ):
+	if not is_start(cdsSeq[:3], locus) or not (cdsSeq[-3:]=="TGA" or cdsSeq[-3:]=="TAA" or cdsSeq[-3:]=="TAG" ):
 
 		notes = "\n"+locus+"\n"
 		notes += "Either the start or the stop codon was not found. Searching nearby....\n"
 
 		# Look for ATG at the beginning of the sequence or closely ********************
 		if exon[locus][0][2]=="+":   #************* Positive strand
-			if not cdsSeq[:3]=="ATG":
+			if not is_start(cdsSeq[:3], locus):
 				foundStartCodon = False
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 					newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
@@ -310,7 +331,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						foundStartCodon = False
 						notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
 						break
-					if newStart == "ATG":
+					if is_start(newStart, locus):
 						notes += "Valid start codon found upstream!\n"
 						exon[locus][0]=(int(exon[locus][0][0])-a*3-3,exon[locus][0][1],exon[locus][0][2])
 						gene[locus] = (int(exon[locus][0][0])-a*3-3,int(gene[locus][1]),gene[locus][2])
@@ -334,7 +355,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 							break
-						if newStart == "ATG":
+						if is_start(newStart, locus):
 							notes += "Valid start codon found downstream!\n"
 							exon[locus][0]=(int(exon[locus][0][0])+a*3,exon[locus][0][1],exon[locus][0][2])
 							gene[locus] = (int(exon[locus][0][0])+a*3,int(gene[locus][1]),gene[locus][2])
@@ -353,7 +374,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						notes += "Start codon could not be found at this stage\n"
 
 		else: # *********************** Negative Strand
-			if not cdsSeq[:3]=="ATG" or not (cdsSeq[:3] =="TTG" and locus=="RL6"): #RL6 start with alternative start codon
+			# As the positive strand: search only if the start isn't one (#216: `not ATG or not (TTG and
+			# RL6)` was always true, so every negative-strand gene's start was searched for).
+			if not is_start(cdsSeq[:3], locus):
 				foundStartCodon = False
 				notes += "- Looking for start codon upstream....\n"
 				for a in range(len(sequence)-int(int(len(cdsSeq)/3))+30):
@@ -362,7 +385,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						foundStartCodon = False
 						notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
 						break
-					if newStart == "ATG":
+					if is_start(newStart, locus):
 						notes += "Valid start codon found upstream!\n"
 						exon[locus][-1]=(int(exon[locus][-1][0]),int(exon[locus][-1][1])+a*3+3,exon[locus][-1][2])
 						gene[locus] = (int(gene[locus][0]),int(exon[locus][-1][1])+a*3+3,gene[locus][2])
@@ -388,7 +411,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 							break
 
-						if newStart == "ATG":
+						if is_start(newStart, locus):
 							notes += "Valid start codon found downstream!\n"
 							exon[locus][-1]=(int(exon[locus][-1][0]),int(exon[locus][-1][1])-a*3,exon[locus][-1][2])
 							gene[locus] = (int(gene[locus][0]),int(exon[locus][-1][1])-a*3,gene[locus][2])
@@ -466,7 +489,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				# Check if the shorter sequence is compatible with one of the models
 				newProtLen = float(a)/3.0
 				plausablePrediction = False
-				newProt = Seq(cdsSeq[:a+3]).translate()
+				newProt = translate_cds(cdsSeq[:a+3], locus)
 				for protein in protSeqs:
 					score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
 					if score / float(len(protSeqs[protein].seq)) >= 0.8:
@@ -657,13 +680,13 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		# Check CDS integrity *********************************************************
 		foundStartCodon = True
 		foundStopCodon = True
-		if not cdsSeq[:3] == "ATG" or not (cdsSeq[-3:] == "TGA" or cdsSeq[-3:] == "TAA" or cdsSeq[-3:] == "TAG"):
+		if not is_start(cdsSeq[:3], locus) or not (cdsSeq[-3:] == "TGA" or cdsSeq[-3:] == "TAA" or cdsSeq[-3:] == "TAG"):
 
 			notes += "Either the start or the stop codon was not found. Searching nearby....\n"
 
 			# Look for ATG at the beginning of the sequence or closely ********************
 			if exon[locus][0][2] == "+":  # ************* Positive strand
-				if not cdsSeq[:3] == "ATG":
+				if not is_start(cdsSeq[:3], locus):
 					foundStartCodon = False
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 						newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
@@ -671,7 +694,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
 							break
-						if newStart == "ATG":
+						if is_start(newStart, locus):
 							notes += "Valid start codon found upstream!\n"
 							exon[locus][0] = (
 								int(exon[locus][0][0])-a*3-3, exon[locus][0][1], exon[locus][0][2])
@@ -699,7 +722,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = False
 								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
-							if newStart == "ATG":
+							if is_start(newStart, locus):
 								notes += "Valid start codon found downstream!\n"
 								exon[locus][0] = (
 									int(exon[locus][0][0])+a*3+3, exon[locus][0][1], exon[locus][0][2])
@@ -721,8 +744,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								break
 
 			else:  # *********************** Negative Strand
-				# RL6 start with alternative start codon
-				if not cdsSeq[:3] == "ATG" or not (cdsSeq[:3] == "TTG" and locus == "RL6"):
+				# As the positive strand: search only if the start isn't one (#216; was always true).
+				if not is_start(cdsSeq[:3], locus):
 					foundStartCodon = False
 					notes += "- Looking for start codon upstream....\n"
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
@@ -731,7 +754,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
 							break
-						if newStart == "ATG":
+						if is_start(newStart, locus):
 							notes += "Valid start codon found upstrean!\n"
 							exon[locus][-1] = (int(exon[locus][-1][0]), int(
 								exon[locus][-1][1])+a*3+3, exon[locus][-1][2])
@@ -759,7 +782,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = False
 								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
-							if newStart == "ATG":
+							if is_start(newStart, locus):
 								notes += "Valid start codon found dowstream!\n"
 								exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])-a*3, exon[locus][-1][2])
 								gene[locus] = (int(gene[locus][0]), int(
@@ -856,7 +879,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					# Check if the shorter sequence is compatible with one of the models
 					newProtLen = float(a)/3.0
 					plausablePrediction = False
-					newProt = Seq(cdsSeq[:a+3]).translate()
+					newProt = translate_cds(cdsSeq[:a+3], locus)
 					for protein in protSeqs:
 						score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
 						if score / float(len(protSeqs[protein].seq)) >= 0.8:
@@ -984,7 +1007,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					# Check if the shorter sequence is compatible with one of the models
 					newProtLen = float(a)/3.0
 					plausablePrediction = False
-					newProt = Seq(cdsSeq[:a+3]).translate()
+					newProt = translate_cds(cdsSeq[:a+3], locus)
 					for protein in protSeqs:
 						score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
 						if score / float(len(protSeqs[protein].seq)) >= 0.8:
@@ -1164,7 +1187,7 @@ def _proteins(ctx, suffixName, gffFile, warnFile, cdsFile, protFile):
 
 	for seq in sequences:
 		if not "pseudo" in str(sequences[seq].description):
-			protSeq = (sequences[seq].seq).translate()
+			protSeq = translate_cds(str(sequences[seq].seq), sequences[seq].id)   # Met for a known alternative start (#216)
 			protFile.write(">"+str(sequences[seq].description)+"\n"+str(protSeq)+"\n")
 
 	protFile.close()

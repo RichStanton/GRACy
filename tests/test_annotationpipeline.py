@@ -520,6 +520,96 @@ class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
                       "Start codon could not be found downstream\n", read["warn"])
 
 
+def strand_genome(strand, a_read, a_length=30):
+    """#216: B a plain gene, then A, both on `strand`; `a_read` is A as read from its start (its first
+    `a_length` bases are the model's span), then on. The same reading on either strand."""
+    if strand == "+":
+        head = "CCC" + "ATG" + "GCT" * 9 + "TAA" + "CCC"
+        return head + a_read + "CCC", {"A": (len(head) + 1, len(head) + a_length), "B": (4, 33)}
+    head = "CCC" + "TTA" + "AGC" * 9 + "CAT" + "CCC"
+    end = len(head) + len(a_read)
+    return head + reverse_complement(a_read) + "CCC", {"A": (end - a_length + 1, end), "B": (7, 36)}
+
+
+def block(warnings, locus):
+    """A locus's block of the warnings file: from its name line to the next blank line."""
+    lines = warnings.split("\n")
+    start = lines.index(locus)
+    return lines[start:lines.index("", start)]
+
+
+class AlternativeStartCodons(AMissingGene):
+    """#216: a table of known non-ATG starts (UL30A's ACG, per Merlin's GenBank record) replaces the RL6
+    TTG special case, which never ran; such a gene is translated with Met first. The negative strand's
+    always-true condition (`not ATG or not (TTG and RL6)`) searched every gene's start: now both
+    strands search only when the start isn't one."""
+
+    def setUp(self):
+        super().setUp()
+        table = dict(ap.ALTERNATIVE_STARTS) if hasattr(ap, "ALTERNATIVE_STARTS") else {}
+        self.addCleanup(setattr, ap, "ALTERNATIVE_STARTS", table)
+
+    def test_the_table(self):
+        self.assertEqual(ap.ALTERNATIVE_STARTS, {"UL30A": "ACG"})
+        self.assertTrue(ap.is_start("ATG", "UL1"))
+        self.assertTrue(ap.is_start("ACG", "UL30A"))
+        self.assertFalse(ap.is_start("ACG", "UL1"))
+        self.assertFalse(ap.is_start("TTG", "RL6"))
+
+    def test_an_alternative_start_is_translated_as_met(self):
+        cds = "ACG" + "GCT" * 9 + "TAA"
+        self.assertEqual(ap.translate_cds(cds, "UL30A"), "M" + "A" * 9 + "*")
+        self.assertEqual(ap.translate_cds(cds, "UL1"), "T" + "A" * 9 + "*")
+        self.assertEqual(ap.translate_cds("ATG" + "GCT" * 9 + "TAA", "UL30A"), "M" + "A" * 9 + "*")
+
+    def test_the_proteins_file_has_met_first(self):
+        os.chdir(self.scratch)
+        with open("g_cds.fasta", "w") as fh:
+            fh.write(">UL30A -\nACG%sTAA\n>UL1 +\nATG%sTAA\n" % ("GCT" * 9, "GCT" * 9))
+        files = [open(name, "w") for name in ("gff", "warn", "cds", "proteins")]
+        ap._proteins(batch.SampleContext("g.fasta"), "g", *files)
+        with open("proteins") as fh:
+            self.assertEqual(fh.read(), ">UL30A -\nM%s*\n>UL1 +\nM%s*\n" % ("A" * 9, "A" * 9))
+
+    def test_a_model_missing_its_acg_finds_it_upstream(self):
+        # As UL30A on Merlin: exonerate's model starts one codon in (it can't align M to ACG), so the
+        # upstream search must take the ACG; with ATG only it ran on and the gene was an incomplete ORF.
+        ap.ALTERNATIVE_STARTS["A"] = "ACG"
+        genome, span = strand_genome("-", "ACG" + "GCT" * 9 + "TAA" + "GCT" * 30, a_length=30)
+        span["A"] = (span["A"][0], span["A"][1] - 3)
+        ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
+        self.assertIn("Valid start codon found upstream!\n- Start codon refined  0 codons upstream\n", read["warn"])
+        self.assertIn("A valid ORF has been found for gene A!", read["warn"])
+        # The CDS runs from the stop codon to the ACG, 3 bases past the model's end.
+        self.assertIn("\tCDS\t%d\t%d\t" % (span["A"][0] - 3, span["A"][1] + 3), read["gff"])
+
+    def test_the_same_gene_under_another_name_is_incomplete(self):
+        genome, span = strand_genome("-", "ACG" + "GCT" * 9 + "TAA" + "GCT" * 30, a_length=30)
+        span["A"] = (span["A"][0], span["A"][1] - 3)
+        ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
+        self.assertNotIn("A valid ORF has been found for gene A!", read["warn"])
+
+    def test_a_negative_strand_atg_gene_with_a_bad_stop_has_no_start_search(self):
+        genome, span = strand_genome("-", "ATG" + "GCT" * 15 + "TAA" + "GCT" * 20)
+        ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
+        notes = block(read["warn"], "A")
+        self.assertNotIn("- Looking for start codon upstream....", notes)
+        self.assertIn("- Looking for stop codon downstream....", notes)
+        self.assertIn("A valid ORF has been found for gene A!", notes)
+
+    def test_both_strands_search_alike(self):
+        found = {}
+        for strand in "+-":
+            shutil.rmtree(self.scratch)
+            os.makedirs(self.scratch)
+            shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+            genome, span = strand_genome(strand, "ATG" + "GCT" * 15 + "TAA" + "GCT" * 20)
+            ctx, read = self.annotate("found", sequence=genome, span=span, strand=strand)
+            # The negative strand's stop note says "codon(s)", the positive "codon": left as it is.
+            found[strand] = [line.replace("codon(s)", "codon") for line in block(read["warn"], "A")]
+        self.assertEqual(found["+"], found["-"])
+
+
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"
 
 

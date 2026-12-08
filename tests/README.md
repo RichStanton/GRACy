@@ -355,7 +355,11 @@ gene next to position 1 (whose start search wrapped round to an ATG at the genom
 refuses a feature outside the genome. `TheNegativeStrandsDownstreamStartSearch` (#167), on two
 constructed negative-strand genomes: a stop before the first ATG stops pass 1's downstream start search
 (it used to take the ATG past it), and a window with no ATG ending on a stop no longer ends the loop
-(A and B are both annotated; the GFF was empty). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
+(A and B are both annotated; the GFF was empty). `AlternativeStartCodons` (#216): the table holds UL30A's ACG only, translated
+with Met first (also in the proteins file); a negative-strand model one codon short of an ACG finds
+it upstream when the locus is in the table and stays incomplete when it isn't; a negative-strand ATG
+gene with a bad stop has no start search; a positive and a negative copy of one gene get the same
+notes (apart from the existing "codon(s)" wording). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 

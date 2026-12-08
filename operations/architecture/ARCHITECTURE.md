@@ -408,6 +408,10 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   genome's edges (`_codon_at`; reaching one counts as not found, with a note): unbounded, negative
   slice indices wrapped round to the genome's end (UL29 at -297). `_CheckedGff` refuses any feature
   outside 1..genome length, failing the genome loudly.
+  A gene's start is ATG or its known alternative (`ALTERNATIVE_STARTS`, `is_start`; #216): UL30A's ACG,
+  from Merlin's GenBank record, translated with Met first (`translate_cds`). Both strands search for a
+  start only when the CDS doesn't begin with one; the negative strand's condition (`not ATG or not
+  (TTG and RL6)`) was always true, and its RL6 TTG exception never ran.
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

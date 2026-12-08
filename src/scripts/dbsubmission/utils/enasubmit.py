@@ -63,17 +63,3 @@ def clean_webin_receipt(path):
     kept = [l for l in lines if b"Processed" not in l and l.rstrip(b"\n") != b""]
     with open(path, "wb") as fh:
         fh.write(b"".join(kept))
-
-
-def symlink_input(folder, name):
-    """`ln -s folder/name` into the current folder (a link to a missing file is made, as ln does).
-    Unlike ln, a link left by an earlier run is replaced, so a re-run can't submit the old run's
-    files; a real file of that name is kept, as ln keeps it."""
-    target = folder + "/" + name
-    link = os.path.basename(name)
-    if os.path.islink(link):
-        os.remove(link)
-    elif os.path.exists(link):
-        print("Not linking %s: a file of that name is already here" % link)
-        return
-    os.symlink(target, link)

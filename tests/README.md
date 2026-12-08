@@ -194,8 +194,12 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   (not a test: `www.ebi.ac.uk`, `-submit`) and `existing` (accessions from the reads table). It
   fingerprints every file in each mode's working folder plus the call log. Sanity: no dialog; the
   expected files; the XMLs parse and carry the table values; the manifests carry the right study and
-  sample, with FASTQs symlinked to the inputs; the exact expected calls (URL, `-test`, user, masked
-  password); `accessionNumbersTable.txt`. **#91** (found by this test, fixed): in `existing` mode every
+  sample; the exact expected calls (URL, `-test`, user, masked password, `-inputDir`);
+  `accessionNumbersTable.txt`. Since #163 the working folder (`work/`) is the output folder, made by the
+  pipeline, the batch runs from an empty `start/` folder that must stay empty, the stub webin-cli finds
+  the FASTQs through `-inputDir` (no links in the working folder), and each sample's receipts are its
+  own; the golden was re-recorded: the links and the two shared receipts gone, the per-sample receipts
+  added (sampleB's hash as the old shared ones did), and the call logs changed only by `-inputDir`. **#91** (found by this test, fixed): in `existing` mode every
   sample got the reads table's last sample accession. The table must now hold each sample's own; the
   golden was re-recorded for the fix, and only `existing/accessionNumbersTable.txt` changed.
   Since the command-runner migration (#50), curl and webin-cli run from the install tree
@@ -212,8 +216,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   Since #137 the harness calls `dbsubmissionpipeline.submit_batch` directly, with no window: the
   batch's results stand in for the end-of-batch dialog, and a `SubmissionStopped` is a failure.
   `--with-failing-sample --via-window` (#142) runs each mode's batch through the real ENA submission
-  window offscreen (its three dropdowns set per mode, the tables and credentials entered, Submit pressed
-  from the batch folder). It checks each mode's end-of-batch dialog (a Warning saying 2 of 3), that the
+  window offscreen (its three dropdowns set per mode, the tables and credentials entered, the output
+  folder chosen through its folder dialog, Submit pressed from the start folder). It checks each mode's end-of-batch dialog (a Warning saying 2 of 3), that the
   GUI thread never went more than 2 s without a tick, measured from Submit to the dialog because
   `existing` finishes within a tick, and that the sentinel password is in nothing the window showed:
   terminal output or dialog text. Still no network. Run it whenever the window or `utils/qtbatch.py`
@@ -301,17 +305,19 @@ with no Qt and no network, so it runs in CI: a fake installation holds the submi
 stub `curl` and `java` scripts that answer as the drop box and webin-cli do, or fail. It checks that
 the password is in no `repr`, file or log line after a failed project creation; both
 `SubmissionStopped` cases (no summary, no table); per-sample failover; fresh accessions on a second
-run; selection order and `on_sample`; the batch folder; and `check_inputs()`'s six checks.
+run; selection order and `on_sample`; the batch folder, which it makes (#163); webin-cli's `-inputDir`
+and no FASTQ links; each sample's own receipts; and `check_inputs()`'s eight checks, among them the
+output folder (blank is no folder) and a folder that already holds a submission's records (#163).
 `test_readpairs.py` covers `get_prefix(gz=True)`, and `pair_reads()` for every read module (#145): each
 accepted style, plain and gzipped, mates in different folders, and each problem that refuses a
 selection. Each read window's tests choose files through its patched file dialog (the shared
 `tests/selectingfiles.py`): a shuffled selection pairs by name, and a stray read 1 refuses the selection.
-Genotyping's, SNP calling's and annotation's window tests share `tests/outputfolder.py` (#150): the
+Genotyping's, SNP calling's, annotation's and ENA submission's (#163) window tests share `tests/outputfolder.py` (#150): the
 output-folder entry starts empty with a placeholder, Run without a folder warns and creates nothing (a
 blank entry too), and a cancelled folder dialog keeps the chosen folder; each pipeline's `check_inputs`
 treats a blank `batch_dir` as no folder. `test_dbsubmission_window.py` drives the window
 offscreen with `submit_batch` replaced by fakes, which run on the window's worker thread (#142). It checks
-the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 13 inputs
+the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 15 inputs
 are disabled while the batch runs, and that closing is refused with ENA's longer message. It also checks
 that the password shows as `<hidden>` in a stop or crash, in the log, on the terminal and in the dialog.
 `test_qtbatch.py` covers `guard_close`'s optional message (#142) and its default, `CLOSE_REFUSED`.

@@ -21,9 +21,14 @@ in three modes, each in its own folder with a freshly loaded module:
 
 Fingerprinted per mode: every file the module writes in its working folder and the stubs' call log.
 Sanity (fixed before the first real run): every sample completes (no stop); the expected files; the XMLs parse and
-carry the table values; each manifest names its study, sample and FASTQ files (symlinks to the
-inputs); accessionNumbersTable.txt holds the expected accessions; the calls are exactly the expected
-ones (URL, -test flag, user, masked password); the sentinel is in no file.
+carry the table values; each manifest names its study, sample and FASTQ files; accessionNumbersTable.txt
+holds the expected accessions; the calls are exactly the expected ones (URL, -test flag, user, masked
+password); the sentinel is in no file.
+#163: the working folder is the output folder, which the pipeline makes (`work/`, not made beforehand);
+the batch runs from a `start/` folder (the folder GRACy was started from), which must stay empty.
+webin-cli reads the FASTQs from the input folder (-inputDir; the stub looks them up there), so the
+working folder holds no FASTQ links; each sample's receipts are its own (<sample>_sampleReceipt.txt,
+<sample>_fastqReceipt.txt; before, one name for all, which kept only the last sample's).
 #91 (found by this test, fixed): in `existing` mode every sample got the reads table's last sample
 accession in accessionNumbersTable.txt; the table must now hold each sample's own (golden re-recorded).
 
@@ -37,7 +42,8 @@ sample accession in the table, and leave the others matching the golden.
 
 --via-window (with --with-failing-sample) runs each mode's batch through the real ENA submission window
 instead, offscreen, on its worker thread (#142): the mode's three dropdowns set, the tables, username
-and password entered, Submit pressed from the batch folder, and Qt's event loop run until the
+and password entered, the output folder chosen through its folder dialog, Submit pressed from the
+start folder, and Qt's event loop run until the
 end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on the GUI thread kept ticking.
 The sentinel password must also be in nothing the window showed: no terminal output, no dialog text.
 """
@@ -194,8 +200,9 @@ def stub_main(tool, argv):
         accession = FAKE_PROJECT if kind == "PROJECT" else fake_accession("ERS", sample_number(alias))
         sys.stdout.write(curl_receipt(kind, alias, accession, url == TEST_URL))
         return 0
-    # java -Xmx2048m -jar <jar> -context reads ... -manifest M [-test] -submit
+    # java -Xmx2048m -jar <jar> -context reads ... -manifest M -inputDir D [-test] -submit
     jar, manifest = _option(argv, "-jar"), _option(argv, "-manifest")
+    input_dir = _option(argv, "-inputDir") or "."   # webin-cli reads the manifest's files from here (#163)
     if not jar or not os.path.isfile(jar):
         sys.stdout.write("Error: Unable to access jarfile %s\n" % jar)
         return 1
@@ -203,13 +210,14 @@ def stub_main(tool, argv):
         sys.stdout.write(webin_error("manifest file not found: %s" % manifest))
         return 3
     fastqs = [l.split("\t", 1)[1] for l in Path(manifest).read_text().splitlines() if l.startswith("FASTQ\t")]
-    missing = [f for f in fastqs if not os.path.isfile(f)]
+    missing = [f for f in fastqs if not os.path.isfile(os.path.join(input_dir, f))]
     if len(fastqs) != 2 or missing:
         sys.stdout.write(webin_error("FASTQ file(s) not found: %s" % ", ".join(missing or fastqs)))
         return 3
     names = [l.split("\t", 1)[1] for l in Path(manifest).read_text().splitlines() if l.startswith("NAME\t")]
     n = sample_number(names[0] if names else "")
-    sys.stdout.write(webin_output(fastqs, [_count_reads_gz(f) for f in fastqs], n, "-test" in argv))
+    sys.stdout.write(webin_output(fastqs, [_count_reads_gz(os.path.join(input_dir, f)) for f in fastqs], n,
+                                  "-test" in argv))
     return 0
 
 
@@ -258,7 +266,8 @@ def expected_calls(mode, run_placeholder=ms.RUN_PLACEHOLDER):
         if m["newSampleCombo"] == "Yes":
             calls.append(["curl", "-u", user, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@%s_sample.xml" % s, url])
         calls.append(["java", "-Xmx2048m", "-jar", jar, "-context", "reads", "-userName", USERNAME,
-                      "-password", MASK, "-manifest", s + "_manifestFile.txt"] + (["-test"] if test else []) + ["-submit"])
+                      "-password", MASK, "-manifest", s + "_manifestFile.txt", "-inputDir", run_placeholder + "/inputs"]
+                     + (["-test"] if test else []) + ["-submit"])
     return calls
 
 
@@ -312,15 +321,15 @@ def expected_files(mode, failing=False):
     """Every file the working folder should hold (runner files included)."""
     m = MODES[mode]
     samples = ([BROKEN] if failing else []) + list(SAMPLES)
-    files = {"submission.xml", "fastqReceipt", "accessionNumbersTable.txt", "batch_summary.txt"}
-    files |= {s + x for s in samples for x in ("_manifestFile.txt", "_1.fastq.gz", "_2.fastq.gz",
-                                                 "_logFile.txt", "_tools.log")}
+    files = {"submission.xml", "accessionNumbersTable.txt", "batch_summary.txt"}
+    files |= {s + x for s in samples for x in ("_manifestFile.txt", "_fastqReceipt.txt", "_logFile.txt",
+                                                 "_tools.log")}
     if failing:
         files.add(BROKEN + "_FAILED")
     if m["newProjectCombo"] == "Yes":
         files |= {"project.xml", "projectReceipt", "project_logFile.txt", "project_tools.log"}
     if m["newSampleCombo"] == "Yes":
-        files |= {"sampleReceipt.txt"} | {s + "_sample.xml" for s in samples}
+        files |= {s + x for s in samples for x in ("_sample.xml", "_sampleReceipt.txt")}
     return files
 
 
@@ -346,12 +355,18 @@ def check_batch(work, ok, failed):
             problems.append("%s: no FAILED marker" % s)
         elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
             problems.append("%s: marker doesn't name stage %r and tool %s" % (s, FAILED_STAGE, FAILED_TOOL))
-        elif "ERROR : " not in text:   # webin-cli reports on stdout (fastqReceipt): the marker must show it
+        elif "ERROR : " not in text:   # webin-cli reports on stdout (its receipt): the marker must show it
             problems.append("%s: marker doesn't show webin-cli's ERROR lines" % s)
     for s in ok:
         if (work / (s + "_FAILED")).exists():
             problems.append("%s: has a FAILED marker" % s)
     return problems
+
+
+def check_start_folder(start):
+    """The folder GRACy was started from gets nothing: the output folder is chosen (#163)."""
+    left = sorted(p.name for p in Path(start).iterdir()) if Path(start).is_dir() else []
+    return ["the start folder holds %s: everything belongs in the output folder" % ", ".join(left)] if left else []
 
 
 def write_failing_tables(folder):
@@ -468,8 +483,9 @@ def run_mode(mode_dir, mode, failing=False, window=None):
         pairs.insert(0, tuple(str(mode_dir / "inputs" / ("%s_%d.fastq.gz" % (BROKEN, m))) for m in (1, 2)))
     install = make_install_tree(mode_dir / "install")
     write_stub(mode_dir / "stubs" / "curl", "curl")
-    work = mode_dir / "work"
-    work.mkdir()
+    work = mode_dir / "work"     # the output folder: the pipeline makes it (#163)
+    start = mode_dir / "start"   # the folder GRACy was started from: it must get nothing (#163)
+    start.mkdir()
     calls = mode_dir / "calls.log"
     calls.write_text("")
 
@@ -488,6 +504,8 @@ def run_mode(mode_dir, mode, failing=False, window=None):
     assert shutil.which("curl") == str(mode_dir / "stubs" / "curl"), shutil.which("curl")
 
     stdin, sys.stdin = sys.stdin, io.StringIO("")   # the receipt loop read stdin before #90
+    here = os.getcwd()
+    os.chdir(str(start))
     started = time.time()
     exited = None
     results = []
@@ -501,6 +519,7 @@ def run_mode(mode_dir, mode, failing=False, window=None):
     except dbsubmissionpipeline.SubmissionStopped as e:
         exited = "the submission stopped: %s" % e.text
     finally:
+        os.chdir(here)   # the harness's own paths (--golden) are relative to where it was started
         sys.stdin = stdin
         for k, v in saved.items():
             if v is None:
@@ -562,10 +581,11 @@ class _Tee(io.TextIOBase):
 
 def _batch_through_window(pairs, combos, settings, window):
     """Run the batch as a user would: the pairs picked in the real window, its dropdowns set to
-    `combos`, the tables, username and password entered, Submit pressed from the batch folder (the
-    window submits from the folder GRACy was started from), and Qt's event loop running until the
-    end-of-batch dialog. Fills `window` with that dialog (icon name, title, text), how steadily the GUI
-    thread ticked, and everything it showed (terminal output, every dialog's text and detail)."""
+    `combos`, the tables, username and password entered, the batch folder chosen as the output folder
+    through its folder dialog (#163), Submit pressed (from the start folder, run_mode's current one), and
+    Qt's event loop running until the end-of-batch dialog. Fills `window` with that dialog (icon name,
+    title, text), the output folder entry, how steadily the GUI thread ticked, and everything it showed
+    (terminal output, every dialog's text and detail)."""
     import importlib.util
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     spec = importlib.util.spec_from_file_location("dbsubmissionQt", str(WINDOW))
@@ -599,6 +619,9 @@ def _batch_through_window(pairs, combos, settings, window):
                         (ui.readsInfoEntry, settings.reads_table), (ui.usernameEntry, settings.username),
                         (ui.passwordEntry, settings.password)):
         entry.setText(text)
+    qt.QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: settings.batch_dir)
+    ui.outputFolderButton.click()
+    window["output_folder"] = ui.outputFolderEntry.text()
     ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked
     ui.ifolder = settings.input_dir
     for a, _ in pairs:
@@ -613,15 +636,12 @@ def _batch_through_window(pairs, combos, settings, window):
         marks.append(time.monotonic())
         ui.pushButton_6.click()
     qt.QtCore.QTimer.singleShot(0, submit)
-    here = os.getcwd()
-    os.chdir(settings.batch_dir)
     out, err = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = _Tee(out, shown), _Tee(err, shown)
     try:
         app.exec_()
     finally:
         sys.stdout, sys.stderr = out, err
-        os.chdir(here)   # the harness's own paths (--golden) are relative to where it was started
     timer.stop()
     # Gaps from Submit to the dialog, not only between ticks: `existing` finishes within a tick or two,
     # which is no freeze (#142).
@@ -646,11 +666,7 @@ def check_mode(mode_dir, mode, failing=False):
         manifest = work / (s + "_manifestFile.txt")
         if manifest.is_file():
             problems += check_manifest(manifest.read_text(), s, expected[s])
-        for mate in (1, 2):
-            link = work / ("%s_%d.fastq.gz" % (s, mate))
-            target = mode_dir / "inputs" / link.name
-            if not link.is_symlink() or Path(os.path.realpath(str(link))) != target.resolve():
-                problems.append("%s is not a symlink to %s" % (link.name, target))
+    problems += check_start_folder(mode_dir / "start")
     table = work / "accessionNumbersTable.txt"
     lines = table.read_text().splitlines(True) if table.is_file() else []
     if failing:

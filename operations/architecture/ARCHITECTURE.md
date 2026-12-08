@@ -394,7 +394,11 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
 runs without a window (#137, ADR-0007's shape). The window pairs the selected gzipped FASTQs and builds
 the run settings (the three Yes/No choices, the three tables, the Webin username and password, which is
 a `repr=False` field and never logged, the batch folder and the reads' folder); `check_inputs()` holds
-today's six checks. A failure before any sample (the template, or the new project) raises
+eight checks. Since #163 the batch folder is the window's **Output folder** (a blank entry is no
+folder, as #150), which `submit_batch()` makes; a folder that already holds a submission's records
+(`accessionNumbersTable.txt`, or a file with `Receipt` in its name) is refused, as a re-run would
+overwrite them. webin-cli reads the FASTQs from the reads' folder (`-inputDir`); before, they were
+symlinked into the batch folder. A failure before any sample (the template, or the new project) raises
 `SubmissionStopped`, which the window shows as its "ENA submission stopped" dialog. The accession
 dictionaries are fresh each run. Since #142 the window runs the batch on a worker thread
 (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. A `SubmissionStopped` comes
@@ -413,8 +417,10 @@ webin-cli (`<sample>_manifestFile.txt`). "Test submission" = Yes uses ENA's test
 
 **Inputs:** paired gzipped FASTQs; project, sample (14 columns) and reads (10 columns) tables; Webin
 username and password  
-**Outputs (the batch folder: today the folder GRACy was started from, #163):** XMLs, receipts, manifests, `accessionNumbersTable.txt`, plus the runner's
-per-sample logs, `<sample>_FAILED` markers and `batch_summary.txt` (#50). Guarded by the #70 smoke
+**Outputs (the batch folder, the output folder the user chose, #163; before, the folder GRACy was started
+from):** XMLs, receipts (`projectReceipt`, and per sample `<sample>_sampleReceipt.txt` and
+`<sample>_fastqReceipt.txt`; before #163 the last two were one file each, which kept only the last
+sample's), manifests, `accessionNumbersTable.txt`, plus the runner's per-sample logs, `<sample>_FAILED` markers and `batch_summary.txt` (#50). Guarded by the #70 smoke
 test, which never contacts ENA.
 
 ---

@@ -1,4 +1,4 @@
-"""The output folder in genotyping's, SNP calling's and annotation's windows (#150): the same tests for
+"""The output folder in genotyping's, SNP calling's, annotation's and ENA submission's (#163) windows (#150): the same tests for
 each.
 
 Each window's test file mixes `ChoosingTheOutputFolder` into its own `WindowTestCase` (whose current

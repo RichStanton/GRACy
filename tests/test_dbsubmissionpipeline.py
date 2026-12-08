@@ -37,6 +37,12 @@ exit 2
 """
 
 JAVA = r"""#!/bin/sh
+# Only the -inputDir value is written down (#163): every argument would put the password in a file.
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-inputDir" ] && [ -n "$STUB_INPUTDIR" ]; then echo "$a" >> "$STUB_INPUTDIR"; fi
+  prev="$a"
+done
 case "$STUB_JAVA" in
   fail) echo "ERROR: Invalid submission"; exit 1 ;;
 esac
@@ -73,7 +79,7 @@ class Install(unittest.TestCase):
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
         os.chdir(self.caller)
-        for var in ("PATH", "STUB_CURL", "STUB_JAVA"):
+        for var in ("PATH", "STUB_CURL", "STUB_JAVA", "STUB_INPUTDIR"):
             self.addCleanup(self.restore, var, os.environ.get(var))
         self.lines = []
         self.reads = self.table("reads.tsv", READS_HEADER)
@@ -211,13 +217,16 @@ class ABatch(Install):
 
     def test_each_run_starts_with_no_accessions(self):
         # Today the accessions were class attributes of the window: a later run showed an earlier one's.
+        # The second run goes to a folder of its own: one holding a submission is refused (#163).
         self.reads_row("s1")
         self.run_batch([self.pair("s1")])
         self.assertIn("s1\tERS9\tERR0001\tERX0001\n", self.read("accessionNumbersTable.txt"))
         os.environ["STUB_JAVA"] = "fail"
-        results = self.run_batch([self.pair("s1")])
+        again = os.path.join(self.dir, "again")
+        results = self.run_batch([self.pair("s1")], batch_dir=again)
         self.assertFalse(results[0].ok)
-        self.assertIn("s1\tERS9\t\t\n", self.read("accessionNumbersTable.txt"))
+        with open(os.path.join(again, "accessionNumbersTable.txt")) as fh:
+            self.assertIn("s1\tERS9\t\t\n", fh.read())
 
     def test_samples_run_in_selection_order_each_announced_first(self):
         seen = []
@@ -233,8 +242,31 @@ class ABatch(Install):
         self.assertEqual(os.getcwd(), self.caller)
         self.assertEqual(os.listdir(self.caller), [])
         self.assertIn("submission.xml", os.listdir(self.batch_dir))
-        self.assertTrue(os.path.islink(self.out("s1_1.fastq.gz")))
-        self.assertEqual(os.readlink(self.out("s1_1.fastq.gz")), self.inputs + "/s1_1.fastq.gz")
+
+    def test_webin_cli_reads_the_fastqs_from_the_input_folder_with_no_links(self):
+        # #163: the FASTQs were symlinked into the folder it worked in, as webin-cli read the manifest's
+        # names from there; -inputDir names their folder instead.
+        self.reads_row("s1")
+        os.environ["STUB_INPUTDIR"] = os.path.join(self.dir, "inputdir.txt")
+        self.run_batch([self.pair("s1")])
+        with open(os.environ["STUB_INPUTDIR"]) as fh:
+            self.assertEqual(fh.read(), self.inputs + "\n")
+        self.assertIn("FASTQ\ts1_1.fastq.gz\nFASTQ\ts1_2.fastq.gz\n", self.read("s1_manifestFile.txt"))
+        self.assertEqual([f for f in os.listdir(self.batch_dir) if os.path.islink(self.out(f))], [])
+
+    def test_each_samples_receipts_are_its_own(self):
+        # #163: sampleReceipt.txt and fastqReceipt had one name for every sample, so only the last
+        # sample's were kept.
+        with open(self.samples, "a") as fh:
+            for name in ("s1", "s2"):
+                self.reads_row(name)
+                fh.write(name + "\tC\tT\t10359\tHCMV\tUK\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\n")
+        self.run_batch([self.pair("s1"), self.pair("s2")], new_project=True, new_samples=True)
+        receipts = sorted(f for f in os.listdir(self.batch_dir) if "Receipt" in f)
+        self.assertEqual(receipts, ["projectReceipt", "s1_fastqReceipt.txt", "s1_sampleReceipt.txt",
+                                    "s2_fastqReceipt.txt", "s2_sampleReceipt.txt"])
+        self.assertIn("ERS0001", self.read("s2_sampleReceipt.txt"))
+        self.assertIn("ERR0001", self.read("s2_fastqReceipt.txt"))
 
 
 class TheInputsAreCheckedFirst(Install):
@@ -248,14 +280,39 @@ class TheInputsAreCheckedFirst(Install):
         self.assertEqual(self.problems(), [])
 
     def test_each_check_in_order(self):
-        self.assertEqual(self.problems(pairs=[], new_project=True, project_table="", new_samples=True,
+        self.assertEqual(self.problems(pairs=[], batch_dir="", new_project=True, project_table="", new_samples=True,
                                        sample_table="", reads_table="", username="", password=""), [
             "No fastq files has been selected.",
+            "An output folder should be selected.",
             "A valid project info table should be provided",
             "A valid sample info table should be provided",
             "A valid reads info table should be provided",
             "A valid ENA username was not provided",
             "A valid ENA password was not provided"])
+
+    def test_a_blank_output_folder_is_no_folder(self):
+        # #163: the window wrote into the folder GRACy was started from; now a folder must be chosen.
+        for blank in ("", "   "):
+            with self.subTest(batch_dir=blank):
+                self.assertEqual(self.problems(batch_dir=blank), ["An output folder should be selected."])
+        self.assertEqual(dp.check_inputs([self.pair("s1")], self.settings(batch_dir=""))[0].detail,
+                         "You should open the folder where all the produced output files will be saved")
+
+    def test_a_folder_that_already_holds_a_submission_is_refused(self):
+        # #163: a re-run overwrote the last submission's table and receipts, which can't be made again.
+        for name in ("accessionNumbersTable.txt", "projectReceipt", "s1_sampleReceipt.txt", "s1_fastqReceipt.txt",
+                     "sampleReceipt.txt", "fastqReceipt"):
+            with self.subTest(name=name):
+                folder = os.path.join(self.dir, "held_" + name)
+                os.mkdir(folder)
+                open(os.path.join(folder, name), "w").close()
+                problems = dp.check_inputs([self.pair("s1")], self.settings(batch_dir=folder))
+                self.assertEqual([(p.text, p.detail) for p in problems], [(
+                    "This folder already holds an ENA submission's records.",
+                    "%s holds %s.\nChoose an empty folder, or move them first." % (folder, name))])
+        for ok in (self.batch_dir, os.path.join(self.dir, "not_made_yet")):   # empty, or made by the run
+            with self.subTest(batch_dir=ok):
+                self.assertEqual(self.problems(batch_dir=ok), [])
 
     def test_the_tables_are_needed_only_for_what_is_created(self):
         self.assertEqual(self.problems(new_project=False, project_table="", new_samples=False, sample_table=""), [])

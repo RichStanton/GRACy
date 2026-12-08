@@ -7,12 +7,15 @@ report progress through a `log` callable (default `print`), and `submit_batch` r
 the smoke harness and scripts call them directly. Nothing here imports Qt.
 
 The pipeline was moved here from the window's `submitSamples` without changing its logic (#137). It
-works in the **batch folder** (`settings.batch_dir`), which it changes into and gives back: the XMLs,
-receipts, manifests, logs, FASTQ links, `accessionNumbersTable.txt` and `batch_summary.txt` all go
-there (a separate output folder is #163). The ENA password is a run setting that never shows in the
+works in the **batch folder** (`settings.batch_dir`, the window's output folder since #163), which it
+makes, changes into and gives back: the XMLs, receipts, manifests, logs, `accessionNumbersTable.txt`
+and `batch_summary.txt` all go there, as the record of what was sent to ENA and what it answered. A
+folder that already holds a submission's records is refused (`check_inputs`): they can't be made
+again. webin-cli reads the FASTQs from `settings.input_dir` (`-inputDir`). The ENA password is a run setting that never shows in the
 settings' repr, a log line or a file: the runner hides it as `<hidden>` (#50).
 """
 
+import glob
 import os
 import shutil
 import sys
@@ -42,8 +45,8 @@ class RunSettings:
 	reads_table: str
 	username: str
 	password: str = field(repr=False)   # never in repr() or str(): nothing may print it
-	batch_dir: str              # the batch folder: the pipeline works here (the window: the start folder)
-	input_dir: str              # the folder the reads table's FASTQ names are linked from
+	batch_dir: str              # the batch folder: the pipeline works here ("Output folder", #163)
+	input_dir: str              # the folder the reads table's FASTQ names are in (webin-cli -inputDir)
 	installation_directory: str
 
 
@@ -67,6 +70,14 @@ def check_inputs(pairs, settings):
 	if not pairs:
 		problems.append(Problem("No fastq files has been selected.",
 		                        "You should select at least one paired end reads dataset to submit to ENA\n "))
+	if settings.batch_dir.strip() == "":   # a blank entry: no folder chosen (#163, as #150)
+		problems.append(Problem("An output folder should be selected.",
+		                        "You should open the folder where all the produced output files will be saved"))
+	else:
+		held = _submission_records(settings.batch_dir)
+		if held:   # a re-run would overwrite records ENA can't give again (#163)
+			problems.append(Problem("This folder already holds an ENA submission's records.",
+			                        "%s holds %s.\nChoose an empty folder, or move them first." % (settings.batch_dir, ", ".join(held))))
 	if settings.project_table == "" and settings.new_project:
 		problems.append(Problem("A valid project info table should be provided",
 		                        "It seems like you chose to create a new project (aka study) on the ENA database. You should provide a table reporting the project information to do so (see manual) "))
@@ -83,6 +94,12 @@ def check_inputs(pairs, settings):
 		problems.append(Problem("A valid ENA password was not provided",
 		                        "You should insert your ENA username and password (see manual) "))
 	return problems
+
+
+def _submission_records(folder):
+	"""The names of an earlier submission's records in `folder` (its accession table, its receipts)."""
+	return sorted(os.path.basename(p) for p in glob.glob(os.path.join(glob.escape(folder), "*"))
+	              if os.path.basename(p) == "accessionNumbersTable.txt" or "Receipt" in os.path.basename(p))
 
 
 def _create_new_project(projectFile, runner, settings):
@@ -153,10 +170,10 @@ def _create_new_sample(sampleName, runner, settings, sampleAccession):
 				xmlfile.write("<TAG>collecting institution</TAG>\n<VALUE>"+collectingInstitution+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
 				xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+isolate+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
 				xmlfile.close()
-				runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(settings.test_submission), stdout="sampleReceipt.txt")
-				accession = enasubmit.receipt_accession("sampleReceipt.txt", ["ERS", "SRS", "DRS"])
+				runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(settings.test_submission), stdout=sampleName+"_sampleReceipt.txt")
+				accession = enasubmit.receipt_accession(sampleName+"_sampleReceipt.txt", ["ERS", "SRS", "DRS"])
 				if accession is None:
-					raise ValueError("ENA's receipt has no sample accession for "+sampleName+": see sampleReceipt.txt")
+					raise ValueError("ENA's receipt has no sample accession for "+sampleName+": see "+sampleName+"_sampleReceipt.txt")
 				return accession
 	finally:
 		infile.close()
@@ -259,9 +276,6 @@ def _submit_batch(pairs, settings, log, on_sample):
 				# Only from this sample's own row (#91: it was set on every row, so the last row won).
 				sampleAccession[sampleName] = sampleAccessionField
 
-				enasubmit.symlink_input(inputFolder, fq1)
-				enasubmit.symlink_input(inputFolder, fq2)
-
 				manifest = open(sampleName+"_manifestFile.txt","w")
 				manifest.write("INSTRUMENT\t"+instrument+"\nINSERT_SIZE\t"+insertSize+"\nLIBRARY_SOURCE\t"+librarySource+"\nLIBRARY_SELECTION\t"+librarySelection+"\n")
 				manifest.write("STUDY\t"+projectAccessionField+"\nSAMPLE\t"+sampleAccessionField+"\nNAME\t"+sampleName+"\n")
@@ -272,17 +286,20 @@ def _submit_batch(pairs, settings, log, on_sample):
 
 				# webin-cli exits non-zero when validation or submission fails: the sample then FAILS
 				# (before #50 the batch carried on and the accessions were left blank).
+				# The manifest's FASTQ names are read from the input folder (-inputDir, #163: they were
+				# symlinked into the batch folder). The receipt is named per sample (#163: one name for all).
 				testFlag = ["-test"] if settings.test_submission else []
+				fastqReceipt = sampleName+"_fastqReceipt.txt"
 				try:
-					runner.run("java", "-Xmx2048m", "-jar", installationDirectory+"src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar", "-context", "reads", "-userName", username, "-password", password, "-manifest", sampleName+"_manifestFile.txt", *testFlag, "-submit", stdout="fastqReceipt")
+					runner.run("java", "-Xmx2048m", "-jar", installationDirectory+"src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar", "-context", "reads", "-userName", username, "-password", password, "-manifest", sampleName+"_manifestFile.txt", "-inputDir", inputFolder, *testFlag, "-submit", stdout=fastqReceipt)
 				except ToolError as exc:
-					# webin-cli reports what went wrong on stdout, i.e. in fastqReceipt: show it in the marker.
-					exc.stderr_tail = (exc.stderr_tail+"\n--- fastqReceipt (webin-cli's output):\n"+enasubmit.receipt_tail("fastqReceipt", password)).strip("\n")
+					# webin-cli reports what went wrong on stdout, i.e. in the receipt: show it in the marker.
+					exc.stderr_tail = (exc.stderr_tail+"\n--- "+fastqReceipt+" (webin-cli's output):\n"+enasubmit.receipt_tail(fastqReceipt, password)).strip("\n")
 					raise
-				enasubmit.clean_webin_receipt("fastqReceipt")
-				with open("fastqReceipt") as receipt:
+				enasubmit.clean_webin_receipt(fastqReceipt)
+				with open(fastqReceipt) as receipt:
 					print(receipt.read())
-				run, experiment = enasubmit.webin_accessions("fastqReceipt")
+				run, experiment = enasubmit.webin_accessions(fastqReceipt)
 				if run:
 					runAccession[sampleName] = run
 				if experiment:
@@ -353,6 +370,7 @@ def submit_batch(pairs, settings, log=print, on_sample=None):
 	if problems:
 		raise ValueError("\n".join(p.text for p in problems))
 	ensure_tool_path(settings.installation_directory)
+	os.makedirs(settings.batch_dir, exist_ok=True)
 	here = os.getcwd()
 	try:
 		os.chdir(settings.batch_dir)

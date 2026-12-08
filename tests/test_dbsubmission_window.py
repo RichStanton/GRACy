@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from outputfolder import ChoosingTheOutputFolder  # noqa: E402
 from selectingfiles import SelectingFiles  # noqa: E402
 
 
@@ -42,7 +43,8 @@ except Exception as exc:  # PyQt5 absent outside the bundled env (CI)
 
 INPUTS = ("pushButton_6", "sampleToSubmitButton", "projectInfoButton", "sampleInfoButton", "readsInfoButton",
           "projectInfoEntry", "sampleInfoEntry", "readsInfoEntry", "usernameEntry", "passwordEntry",
-          "testSubmissionCombo", "newProjectCombo", "newSampleCombo")
+          "testSubmissionCombo", "newProjectCombo", "newSampleCombo", "outputFolderEntry", "outputFolderButton")
+OUTPUT = "/t/results"
 PASSWORD = "s3cret-Pw"
 
 
@@ -99,6 +101,7 @@ class WindowTestCase(unittest.TestCase):
         self.ui.readsInfoEntry.setText("/t/reads.tsv")
         self.ui.usernameEntry.setText("Webin-1")
         self.ui.passwordEntry.setText(PASSWORD)
+        self.ui.outputFolderEntry.setText(OUTPUT)
 
     def wait_until(self, condition, timeout=10):
         """Run the GUI's event loop until `condition()` holds; fail after `timeout` seconds."""
@@ -126,6 +129,19 @@ class ChoosingTheReads(SelectingFiles, WindowTestCase):
     GZ = True
 
 
+class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
+    """#163: the batch folder is chosen, as in #150's windows; it was the folder GRACy started from."""
+    window = window
+
+    def pick_inputs(self):
+        self.select("a")
+        self.fill()
+        self.ui.outputFolderEntry.setText("")
+
+    def press_run_button(self):
+        self.press_submit()
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields(self):
@@ -140,7 +156,7 @@ class TheWindowDelegates(WindowTestCase):
         self.assertEqual(settings, window.dbsubmissionpipeline.RunSettings(
             test_submission=False, new_project=True, new_samples=False, project_table="/t/project.tsv",
             sample_table="/t/samples.tsv", reads_table="/t/reads.tsv", username="Webin-1", password=PASSWORD,
-            batch_dir=self.dir, input_dir="/r", installation_directory=REPO + "/"))
+            batch_dir=OUTPUT, input_dir="/r", installation_directory=REPO + "/"))
 
     def test_a_missing_input_shows_the_first_problem_and_runs_nothing(self):
         self.select("a")
@@ -289,7 +305,7 @@ class DuringABatch(WindowTestCase):
         self.release.set()
         self.wait_until(lambda: self.dialogs)
 
-    def test_the_13_inputs_are_disabled_and_submit_says_running(self):
+    def test_the_15_inputs_are_disabled_and_submit_says_running(self):
         self.assertEqual(self.inputs(), dict.fromkeys(INPUTS, False))
         self.assertEqual(self.ui.pushButton_6.text(), "Running…")
         self.finish()

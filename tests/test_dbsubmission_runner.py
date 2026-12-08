@@ -95,32 +95,6 @@ class CleanReceiptMatchesSed(TempDir):
                     self.assertEqual(a.read(), b.read())
 
 
-class SymlinkInput(TempDir):
-
-    def test_links_like_ln_s_even_to_a_missing_file(self):
-        cwd = os.getcwd()
-        self.addCleanup(os.chdir, cwd)
-        os.makedirs(os.path.join(self.d, "in"))
-        os.makedirs(os.path.join(self.d, "work"))
-        open(os.path.join(self.d, "in", "a_1.fastq.gz"), "w").close()
-        os.chdir(os.path.join(self.d, "work"))
-        enasubmit.symlink_input(os.path.join(self.d, "in"), "a_1.fastq.gz")
-        enasubmit.symlink_input(os.path.join(self.d, "in"), "missing_1.fastq.gz")   # ln -s makes it dangling
-        self.assertEqual(os.readlink("a_1.fastq.gz"), os.path.join(self.d, "in") + "/a_1.fastq.gz")
-        self.assertTrue(os.path.islink("missing_1.fastq.gz"))
-
-    def test_an_old_link_is_replaced_a_real_file_is_kept(self):
-        cwd = os.getcwd()
-        self.addCleanup(os.chdir, cwd)
-        os.chdir(self.d)
-        os.symlink("/old/place/a_1.fastq.gz", "a_1.fastq.gz")
-        enasubmit.symlink_input("/new/place", "a_1.fastq.gz")
-        self.assertEqual(os.readlink("a_1.fastq.gz"), "/new/place/a_1.fastq.gz")
-        self.write("b_1.fastq.gz", "real reads")
-        enasubmit.symlink_input("/new/place", "b_1.fastq.gz")
-        self.assertFalse(os.path.islink("b_1.fastq.gz"))
-
-
 class ReceiptTail(TempDir):
 
     def test_last_lines_with_the_secret_hidden(self):

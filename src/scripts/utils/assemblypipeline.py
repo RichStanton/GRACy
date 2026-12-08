@@ -30,6 +30,7 @@ import qualityfilter
 import genomeends
 import intermediates
 import gapreport
+import endrebuild
 from alignment import bowtie2_index, align_pe
 import batch
 
@@ -525,6 +526,23 @@ def _refine_assembly(s):
 			raise FileNotFoundError("refine assembly is off but ./5_refineAssembly/finalScaffold.fasta is not there")
 
 
+def _complete_genome_command(installationDirectory, config):
+	"""Stage 6's end rebuild (completeGenome2.py, run in 6_createConsensus/): the quality-filtered
+	assembly reads and 8 threads it had hard-coded, and the fill reads for its retry, "none" without
+	(#122)."""
+	fill = (config.read1_to_fill, config.read2_to_fill) if config.read1_to_fill else ("none", "none")
+	return ["python3", "completeGenome2.py", installationDirectory, "finalScaffold.fasta", "0",
+	        "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", fill[0], fill[1], "8"]
+
+
+def _log_ends_from_fill(logFile):
+	"""An end rebuilt from the fill reads gets a logFile.log line, so a strange end can be traced (#122)."""
+	if os.path.isfile(endrebuild.FROM_FILL):
+		with open(endrebuild.FROM_FILL) as fh:
+			for end in fh.read().split():
+				logFile.write(end+" end rebuilt from the fill reads (the assembly reads didn't reach it)\n")
+
+
 def _final_consensus(s):
 	config, ctx, log, runner, logFile, projectName, installationDirectory, threads, batch_dir = s.config, s.ctx, s.log, s.runner, s.logFile, s.projectName, s.installationDirectory, s.threads, s.batch_dir
 	#***************************************************************
@@ -547,7 +565,8 @@ def _final_consensus(s):
 		os.chdir("6_createConsensus")
 
 		#Attempts five and three prime ends reconstruction
-		runner.run("python3", "completeGenome2.py", installationDirectory, "finalScaffold.fasta", "0")
+		runner.run(*_complete_genome_command(installationDirectory, config))
+		_log_ends_from_fill(logFile)
 		if os.path.isfile("newGenome2.fasta") == True:
 			for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 				newGenome2seq = str(seq_record.seq)

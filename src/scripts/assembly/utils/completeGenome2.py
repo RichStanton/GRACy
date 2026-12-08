@@ -39,126 +39,110 @@ def fuseSequences2(s1, s2):
 
 genomeToComplete = sys.argv[2]
 installationDirectory =  sys.argv[1]
+# The reads and threads stage 6 passes (#122; were `../1_cleanReads/qualityFiltered_*.fq` and "8"):
+# the assembly reads for the first attempt, the fill reads ("none" for none) for the retry.
+assemblyReads = (sys.argv[4], sys.argv[5])
+fillReads = None if sys.argv[6] == "none" else (sys.argv[6], sys.argv[7])
+numThreads = sys.argv[8]
 
 # Copied into 6_createConsensus/ and run from there: find the command runner through the
 # installation directory (#45, ADR-0004). A failing tool now stops this script with exit 1.
 sys.path.insert(0, installationDirectory + "src/scripts/utils")
 from toolrunner import ToolRunner  # noqa: E402
+import endrebuild  # noqa: E402
 runner = ToolRunner(installationDirectory)
+if os.path.exists(endrebuild.FROM_FILL):
+	os.remove(endrebuild.FROM_FILL)
+
+
+def bestAlignment():
+	"""The best lastz alignment's target start and end, from outputLastz."""
+	infile = open("outputLastz")
+	bestScore = 0
+	bestPos1 = 0
+	bestPos2 = 0
+	infile.readline()
+	while True:
+		line = infile.readline().rstrip()
+		if not line:
+			break
+		fields = line.split("\t")
+		if int(fields[0]) > bestScore:
+			bestScore = int(fields[0])
+			bestPos1 = fields[4]
+			bestPos2 = fields[5]
+	infile.close()
+	return str(bestPos1), str(bestPos2)
+
+
+def joiner(sequenceToElong, elongOrientation, sequenceToReach, reachOrientation, reverse):
+	"""join(reads) for endrebuild.rebuild_end: the joined piece (reverse-complemented for the 5' end),
+	or None if the joiner wrote none."""
+	joined = "joined_"+sequenceToElong+"_"+sequenceToReach
+
+	def join(reads):
+		if os.path.exists(joined):   # a retry's check must not see the attempt before's piece
+			os.remove(joined)
+		# End reconstruction is best-effort: a crash is logged (stderr -> tools.log) and the
+		# 'not reconstructed' branch runs, as before (#45).
+		runner.run_best_effort(sys.stderr, "end reconstruction (joinScaffolds_careful.py)", "python3", "joinScaffolds_careful.py", "join", reads[0], reads[1], sequenceToElong, elongOrientation, sequenceToReach, reachOrientation, installationDirectory, numThreads)
+		if not os.path.isfile(joined):
+			return None
+		for seq_record in SeqIO.parse(joined, "fasta"):
+			piece = str(seq_record.seq)
+		return bm.reverseComplement(piece) if reverse else piece
+	return join
+
+
+def recordFromFill(end, which):
+	if which == "fill":
+		with open(endrebuild.FROM_FILL, "a") as fh:
+			fh.write(end+"\n")
+
 
 #attempt reconstruction 5' end
 runner.run("lastz", genomeToComplete, installationDirectory+"/data/merlinReference/sequence_trl.fasta", "--format=general", stdout="outputLastz")
 
 #get coordinates of best lastz alignment
-infile = open("outputLastz")
-bestScore = 0
-bestPos1 = 0
-bestPos2 = 0
-
-infile.readline()
-while True:
-	line = infile.readline().rstrip()
-	if not line:
-		break
-	fields = line.split("\t")
-	if int(fields[0]) > bestScore:
-		bestScore = int(fields[0])
-		bestPos1 = fields[4]
-		bestPos2 = fields[5]
-
+bestPos1, bestPos2 = bestAlignment()
 
 #cutting the best alignment sequence from the genome to complete
-runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", genomeToComplete, "finalScaffold", str(bestPos1), str(bestPos2), "r")
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", genomeToComplete, "finalScaffold", bestPos1, bestPos2, "r")
 shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py", ".")
 runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", genomeToComplete, "finalScaffold", "1", "2000", "f")
 
-
-# End reconstruction is best-effort: a crash is logged (stderr -> tools.log) and the
-# 'not reconstructed' branch below runs, as before (#45).
-runner.run_best_effort(sys.stderr, "end reconstruction (joinScaffolds_careful.py)", "python3", "joinScaffolds_careful.py", "join", "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", "finalScaffold_1_2000_f.txt", "r", "finalScaffold_"+str(bestPos1)+"_"+str(bestPos2)+"_r.txt", "r", installationDirectory, "8")
 for seq_record in SeqIO.parse(genomeToComplete, "fasta"):
 	genomeToCompleteSeq = str(seq_record.seq)
-if os.path.isfile("joined_finalScaffold_1_2000_f.txt_finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt") == True:
-	print("5' end successfully reconstructed!")
-	
-	for seq_record in SeqIO.parse("joined_finalScaffold_1_2000_f.txt_finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt", "fasta"):
-		firstPortion = str(seq_record.seq)
-		firstPortion = bm.reverseComplement(firstPortion)
-
-	firtPortionReconstructed = fuseSequences2(firstPortion, genomeToCompleteSeq)
-	if len(firtPortionReconstructed)>10:
-		print("firstPortion successuffly joined!")
-		genomeToCompleteSeq = firtPortionReconstructed
-		outfile = open("newGenome1.fasta","w")
-		outfile.write(">finalScaffold\n"+firtPortionReconstructed+"\n")
-		outfile.close()
-
-	else:
-		print("firstPortion not joined")
-		outfile = open("newGenome1.fasta", "w")
-		outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
-		outfile.close()
-	
-else:
-	print("5' end not reconstructed")
-	outfile = open("newGenome1.fasta", "w")
-	outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
-	outfile.close()
+genomeToCompleteSeq, which = endrebuild.rebuild_end(
+	"5'", genomeToCompleteSeq,
+	joiner("finalScaffold_1_2000_f.txt", "r", "finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt", "r", True),
+	lambda piece: fuseSequences2(piece, genomeToCompleteSeq), assemblyReads, fillReads)
+recordFromFill("5'", which)
+outfile = open("newGenome1.fasta","w")
+outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
+outfile.close()
 
 
 #attempt reconstruction of 3'end
 runner.run("lastz", "newGenome1.fasta", installationDirectory+"data/merlinReference/sequence_irs.fasta", "--format=general", stdout="outputLastz")
 
 #get coordinates of best lastz alignment
-infile = open("outputLastz")
-bestScore = 0
-bestPos1 = 0
-bestPos2 = 0
-
-infile.readline()
-while True:
-	line = infile.readline().rstrip()
-	if not line:
-		break
-	fields = line.split("\t")
-	if int(fields[0]) > bestScore:
-		bestScore = int(fields[0])
-		bestPos1 = fields[4]
-		bestPos2 = fields[5]
-
+bestPos1, bestPos2 = bestAlignment()
 
 #cutting the best alignment sequence from the genome to complete
 runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newGenome1.fasta", "finalScaffold", bestPos1, bestPos2, "r")
 shutil.copy(installationDirectory+"src/scripts/assembly/utils/joinScaffolds_careful.py", ".")
-runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newGenome1.fasta", "finalScaffold", str(len(genomeToCompleteSeq)-2000), str(len(genomeToCompleteSeq)), "f")
+endStart = str(len(genomeToCompleteSeq)-2000)
+endEnd = str(len(genomeToCompleteSeq))
+runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "newGenome1.fasta", "finalScaffold", endStart, endEnd, "f")
 
 for seq_record in SeqIO.parse("newGenome1.fasta", "fasta"):
 	genomeToCompleteSeq = str(seq_record.seq)
-# End reconstruction is best-effort: a crash is logged (stderr -> tools.log) and the
-# 'not reconstructed' branch below runs, as before (#45).
-runner.run_best_effort(sys.stderr, "end reconstruction (joinScaffolds_careful.py)", "python3", "joinScaffolds_careful.py", "join", "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", "finalScaffold_"+str(len(genomeToCompleteSeq)-2000)+"_"+str(len(genomeToCompleteSeq))+"_f.txt", "f", "finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt", "f", installationDirectory, "8")
-if os.path.isfile("joined_finalScaffold_"+str(len(genomeToCompleteSeq)-2000) + "_" + str(len(genomeToCompleteSeq))+"_f.txt_finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt") == True:
-	print("3' end successfully reconstructed!")
-	
-	for seq_record in SeqIO.parse("joined_finalScaffold_"+str(len(genomeToCompleteSeq)-2000) + "_" + str(len(genomeToCompleteSeq))+"_f.txt_finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt","fasta"):
-		lastPortion = str(seq_record.seq)
-
-	lastPortionReconstructed = fuseSequences2(genomeToCompleteSeq, lastPortion)
-	if len(lastPortionReconstructed) > 10:
-		print("last portion successuffly joined!")
-		genomeToCompleteSeq = lastPortionReconstructed
-		outfile = open("newGenome2.fasta", "w")
-		outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
-		outfile.close()
-
-	else:
-		print("firstPortion not joined")
-		outfile = open("newGenome2.fasta", "w")
-		outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
-		outfile.close()
-	
-else:
-	print("5' end not reconstructed")
-	outfile = open("newGenome2.fasta", "w")
-	outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
-	outfile.close()
+genomeToCompleteSeq, which = endrebuild.rebuild_end(
+	"3'", genomeToCompleteSeq,
+	joiner("finalScaffold_"+endStart+"_"+endEnd+"_f.txt", "f", "finalScaffold_"+bestPos1+"_"+bestPos2+"_r.txt", "f", False),
+	lambda piece: fuseSequences2(genomeToCompleteSeq, piece), assemblyReads, fillReads)
+recordFromFill("3'", which)
+outfile = open("newGenome2.fasta", "w")
+outfile.write(">finalScaffold\n"+genomeToCompleteSeq+"\n")
+outfile.close()

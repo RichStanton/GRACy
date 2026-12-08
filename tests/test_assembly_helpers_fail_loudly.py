@@ -194,7 +194,8 @@ class TestStage6Helpers(HelperTestCase):
         self.write("finalScaffold.fasta", ">finalScaffold\n" + "ACGT" * 2000 + "\n")
         # ...and runs its own copy from there (python3 completeGenome2.py ...), so do the same
         shutil.copy(os.path.join(UTILS, "completeGenome2.py"), self.work)
-        proc = subprocess.run([sys.executable, "completeGenome2.py", self.inst + "/", "finalScaffold.fasta", "0"],
+        proc = subprocess.run([sys.executable, "completeGenome2.py", self.inst + "/", "finalScaffold.fasta", "0",
+                               "r_1.fq", "r_2.fq", "none", "none", "8"],
                               cwd=self.work, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               universal_newlines=True)
         self.assertNotEqual(proc.returncode, 0, "lastz failed but the helper reported success")

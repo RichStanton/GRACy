@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "utils")
@@ -295,10 +296,11 @@ class CannedTools:
     """tblastn and exonerate as a stub: canned outputs per locus (A's from `a`), no tool run. Each locus's
     hit and model span `span[locus]` on `strand`; A's tblastn hit has e-value `a_evalue`."""
 
-    def __init__(self, a, attributes=None, span=None, strand="+", a_evalue="1e-30"):
+    def __init__(self, a, attributes=None, span=None, strand="+", a_evalue="1e-30", a_hits=()):
         # attributes: {(locus, refining): [one exon's exonerate attributes, ...]}, else one plain exon
+        # a_hits: more of A's models with a (weaker, 90% identity) hit, after A1's (#221)
         self.a, self.calls, self.attributes = a, [], attributes or {}
-        self.span, self.strand, self.a_evalue = span or SPAN, strand, a_evalue
+        self.span, self.strand, self.a_evalue, self.a_hits = span or SPAN, strand, a_evalue, a_hits
 
     def run(self, tool, *args, stdout=None, **kwargs):
         self.calls.append((tool,) + args)
@@ -307,6 +309,9 @@ class CannedTools:
             evalue = self.a_evalue if locus == "A" else "1e-30"
             text = "" if (locus == "A" and self.a == "no hit") else \
                 "%s1\tg\t100.0\t10\t0\t0\t1\t10\t%d\t%d\t%s\t50\n" % ((locus,) + self.span[locus] + (evalue,))
+            if locus == "A" and text:
+                text += "".join("%s\tg\t90.0\t10\t1\t0\t1\t10\t%d\t%d\t1e-20\t40\n" % ((model,) + self.span["A"])
+                                for model in self.a_hits)
         elif tool == "exonerate":
             with open("tempFasta.fasta") as fh:
                 locus = fh.readline()[1:].strip()
@@ -330,13 +335,16 @@ class AMissingGene(Batch):
     and the genome completed. No hit failed the genome (IndexError); no exonerate alignment hung it
     forever (`readline()` gives "" at the end of a file, never the None the guards waited for)."""
 
-    def annotate(self, a, a_model_length=10, attributes=None, sequence=MISSING_GENOME, **tools):
+    def annotate(self, a, a_model_length=10, attributes=None, sequence=MISSING_GENOME, a_models=None, **tools):
+        # a_models: A's other models in proteinDB, {id: length}, after A1 (#221)
         install = os.path.join(self.dir, "install") + "/"
         db = install + "src/scripts/annotation/proteinDB/"
         os.makedirs(db)
         for locus, length in (("A", a_model_length), ("B", 10)):
             with open(db + locus + "_models.fasta", "w") as fh:
                 fh.write(">%s1\n%s\n" % (locus, "M" + "A" * (length - 1)))
+                if locus == "A":
+                    fh.write("".join(">%s\n%s\n" % (model, "M" + "A" * (n - 1)) for model, n in (a_models or {}).items()))
         os.chdir(self.scratch)
         genome = os.path.join(self.scratch, "g.fasta")
         with open(genome, "w") as fh:
@@ -608,6 +616,59 @@ class AlternativeStartCodons(AMissingGene):
             # The negative strand's stop note says "codon(s)", the positive "codon": left as it is.
             found[strand] = [line.replace("codon(s)", "codon") for line in block(read["warn"], "A")]
         self.assertEqual(found["+"], found["-"])
+
+
+class ALongerPickedModel(AMissingGene):
+    """#221: the length check compared a gene with the picked model only (the first tblastn hit above
+    99.8% identity), so a correct gene was written as an incomplete ORF when that model was an outlier:
+    RL5A (95 aa) against a 111-aa model, UL32 (1049 aa) against a 1294-aa one, on Merlin. A gene within
+    10 aa of any model among the tblastn hits is complete; the picked model is unchanged."""
+
+    def test_another_hit_model_of_the_genes_length_makes_it_complete(self):
+        ctx, read = self.annotate("found", a_model_length=50, a_models={"A2": 10}, a_hits=("A2",))
+        self.assertIn("A valid ORF has been found for gene A!", read["warn"])
+        self.assertNotIn("gene A after prediction refinement", read["warn"])
+        self.assertIn("\tCDS\t43\t75\t", read["gff"])   # the model, and its stop codon
+        self.assertIn(">A +\nATG" + "GCT" * 9 + "TAA", read["cds"])
+
+    def test_the_picked_model_is_still_the_one_aligned(self):
+        tools = []
+        original = CannedTools.run
+
+        def run(self_, tool, *args, **kwargs):
+            if tool == "exonerate":
+                with open("tempFasta.fasta") as fh:
+                    tools.append(fh.read())
+            return original(self_, tool, *args, **kwargs)
+        with mock.patch.object(CannedTools, "run", run):
+            self.annotate("found", a_model_length=50, a_models={"A2": 10}, a_hits=("A2",))
+        self.assertIn(">A\nM" + "A" * 49 + "\n", tools)
+
+    def late_start(self, **models):
+        # As RL5A on Merlin (negative strand): the model starts 6 codons before the ATG, so the start
+        # moves 6 codons downstream, too many for pass 1 whatever the lengths; pass 2 decides.
+        genome, span = strand_genome("-", "GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, a_length=48)
+        ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span, strand="-", **models)
+        self.assertIn("- Start codon refined  6 codons downstream\n", read["warn"])
+        return span["A"], read
+
+    def test_in_the_refinement_too(self):
+        (start, end), read = self.late_start(a_models={"A2": 10}, a_hits=("A2",))
+        self.assertIn("A valid ORF for gene A after prediction refinement!", read["warn"])
+        self.assertIn("\tCDS\t%d\t%d\t.\t-\t" % (start - 3, end - 18), read["gff"])   # ATG to the stop
+
+    def test_no_hit_model_within_10_aa_is_still_incomplete(self):
+        ctx, read = self.annotate("found", a_model_length=50, a_models={"A2": 40}, a_hits=("A2",))
+        self.assertIn("An incomplete ORF for gene A after prediction refinement!", read["warn"])
+        self.assertIn("\tmisc_feature\t", read["gff"])
+
+    def test_a_model_without_a_hit_doesnt_count(self):
+        ctx, read = self.annotate("found", a_model_length=50, a_models={"A2": 10})
+        self.assertIn("An incomplete ORF for gene A after prediction refinement!", read["warn"])
+
+    def test_in_the_refinement_without_a_fitting_model_still_incomplete(self):
+        (start, end), read = self.late_start(a_models={"A2": 40}, a_hits=("A2",))
+        self.assertIn("An incomplete ORF for gene A after prediction refinement!", read["warn"])
 
 
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"

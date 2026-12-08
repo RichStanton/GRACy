@@ -412,6 +412,11 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   from Merlin's GenBank record, translated with Met first (`translate_cds`). Both strands search for a
   start only when the CDS doesn't begin with one; the negative strand's condition (`not ATG or not
   (TTG and RL6)`) was always true, and its RL6 TTG exception never ran.
+  A gene is complete (CDS, not `misc_feature`) when its start and stop are found and its length is
+  within 10 aa of **any distinct model among the locus's tblastn hits** (`_fits_a_model`; #221), not
+  only the picked one, which can be an outlier (Merlin's RL5A against a 111-aa model, UL32 against a
+  1294-aa one). The picked model, the one exonerate aligns, is unchanged. Pass 1 also refuses a start
+  moved 5 codons or more; pass 2 doesn't.
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

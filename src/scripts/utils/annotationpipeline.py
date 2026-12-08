@@ -110,6 +110,19 @@ def _best_evalue(path):
 	return min(values) if values else None
 
 
+def _hit_model_lengths(path, protSeqs):
+	"""The lengths of the distinct models among the hits in a tblastn outfmt 6 file (#221)."""
+	names = {line.split("\t")[0] for line in open(path).read().splitlines() if line.strip()}
+	return {len(protSeqs[name].seq) for name in names if name in protSeqs}
+
+
+def _fits_a_model(cdsSeq, modelLengths):
+	"""A gene's length is within 10 aa of one of the models (#221: of any model among the tblastn hits,
+	not only the picked one, which can be an outlier: 111 aa for Merlin's 95-aa RL5A, 1294 for its
+	1049-aa UL32)."""
+	return any(abs(int(len(cdsSeq)/3) - length) < 10 for length in modelLengths)
+
+
 def _codon_at(genomeSeq, start, end, reverse=False):
 	"""genomeSeq[start:end] (reverse-complemented with `reverse`), or None where the slice passes the
 	genome's edge (#212): a codon search reaching either end has found nothing. Unbounded, a negative
@@ -213,6 +226,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		blastFile.close()
 		raise MissingLocus(locus)
 	bestEvalue = _best_evalue("outputBlast.txt")
+	modelLengths = _hit_model_lengths("outputBlast.txt", protSeqs)   # the length check's models (#221)
 	if bestEvalue > MAX_EVALUE:   # noise, not the gene: it was annotated wherever the hit landed (#212)
 		blastFile.close()
 		raise MissingLocus(locus, "Missing gene: locus %s's best tblastn hit is too weak (e-value %s, above %s)"
@@ -475,7 +489,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							str(a)+" codon(s) downstream\n"
 						break
 
-	if foundStartCodon == True and foundStopCodon == True and numCodonRefines <5 and abs(int(len(cdsSeq)/3) - len(sequence)) <10 : # Write gff and cds file ********************
+	if foundStartCodon == True and foundStopCodon == True and numCodonRefines <5 and _fits_a_model(cdsSeq, modelLengths) : # Write gff and cds file ********************
 		if  notes == "":
 			notes = "A valid ORF has been found for gene "+locus+"!\n"
 		else:
@@ -861,7 +875,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			warnFile.write(notes)#+"\n")
 
 		# Write gff and cds file ********************
-		if foundStartCodon == True and foundStopCodon == True and abs(int(len(cdsSeq)/3) - len(sequence)) <10:
+		if foundStartCodon == True and foundStopCodon == True and _fits_a_model(cdsSeq, modelLengths):
 
 			warnFile.write("A valid ORF for gene "+locus+" after prediction refinement!\n")
 			if notes == "":

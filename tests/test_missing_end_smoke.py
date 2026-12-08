@@ -3,8 +3,9 @@ assembly smoke run reports a missing end.
 
 `--missing-end` is the coverage-gap run (#58) with one more window removed from the assembly reads
 only: window C, Merlin 1,501-2,500, near the 5' end. No assembled sequence reaches past it, so the
-genome starts later than Merlin's (glossary: *missing end*), and stage 6 must report a 5' missing
-end of about 2.5 kb in logFile.log while the sample still completes. These tests cover what doesn't
+genome started later than Merlin's (glossary: *missing end*), and stage 6 reported a 5' missing end
+of about 2.5 kb. Since #122 stage 6 retries the end with the fill reads, which cover window C, so the
+run expects the 5' end rebuilt from them and no missing end. These tests cover what doesn't
 need the toolchain: the generator's extra list, the committed list, the conf, the mode's
 exclusivity, and the checks on synthetic run folders.
 """
@@ -93,28 +94,26 @@ class Checks(unittest.TestCase):
     def log(self, text):
         (self.run_dir / h.PROJECT_NAME / "logFile.log").write_text("Second consensus calling started\n" + text)
 
-    def test_the_expected_report_passes(self):
-        self.log(HEADER + "5' end: missing end, about 2,500 bp (genome starts at Merlin ~2,510)\n")
+    REBUILT = "5' end rebuilt from the fill reads (the assembly reads didn't reach it)\n"
+
+    def test_the_end_rebuilt_from_the_fill_reads_passes(self):
+        self.log(self.REBUILT)
         problems, notes = h.check_missing_end(self.run_dir)
         self.assertEqual(problems, [])
-        self.assertTrue(any("about 2,500 bp" in n for n in notes), notes)
+        self.assertEqual(notes, ["logFile.log: " + self.REBUILT.strip()])
 
-    def test_no_report_fails(self):
-        self.log("")
-        problems, _ = h.check_missing_end(self.run_dir)
-        self.assertTrue(any("no 5' missing end" in p for p in problems), problems)
+    def test_the_116_report_now_fails(self):
+        # Before #122 this was the expected result: the end missing, about 2.5 kb.
+        self.log(HEADER + "5' end: missing end, about 2,500 bp (genome starts at Merlin ~2,510)\n")
+        problems = "\n".join(h.check_missing_end(self.run_dir)[0])
+        self.assertIn("no line '5' end rebuilt from the fill reads", problems)
+        self.assertIn("reports 5' end: missing end, about 2,500 bp", problems)
 
-    def test_a_size_far_from_window_c_fails(self):
-        self.log(HEADER + "5' end: missing end, about 9,000 bp (genome starts at Merlin ~9,010)\n")
-        problems, _ = h.check_missing_end(self.run_dir)
-        self.assertTrue(any("9,000" in p for p in problems), problems)
-
-    def test_a_3_prime_report_or_failed_marker_fails(self):
-        self.log(HEADER + "5' end: missing end, about 2,500 bp (genome starts at Merlin ~2,510)\n"
-                 "3' end: could not check (no reference anchor found within 10 kb of the end)\n")
+    def test_a_3_prime_end_from_the_fill_reads_or_failed_marker_fails(self):
+        self.log(self.REBUILT + self.REBUILT.replace("5'", "3'"))
         (self.run_dir / h.PROJECT_NAME / "FAILED").write_text("stage: 6\n")
         problems = " ".join(h.check_missing_end(self.run_dir)[0])
-        self.assertIn("3' end", problems)
+        self.assertIn("3' end rebuilt from the fill reads", problems)
         self.assertIn("FAILED", problems)
 
     def test_other_runs_must_not_report_a_missing_end(self):
@@ -127,12 +126,12 @@ class Checks(unittest.TestCase):
 
 class Golden(unittest.TestCase):
 
-    def test_missing_end_golden_is_committed_and_pins_a_short_genome(self):
-        # blessed after two identical runs (#116): the 5' end is ~2.5 kb short of Merlin's
-        # 235,645-bp assembly, and B's 1,020 N stay as in the coverage-gap run
+    def test_missing_end_golden_is_committed_and_pins_the_rebuilt_genome(self):
+        # #116 blessed a genome ~2.5 kb short (233,137 bp); since #122 the 5' end is rebuilt from the
+        # fill reads, so it is as long as the coverage-gap run's (235,645 bp), and B's 1,020 N stay
         text = (REPO / "tests" / "expected" / "smoke_assembly_missing_end.fingerprint").read_text()
         self.assertIn("sha256=", text)
-        self.assertIn("length=233137 bp  N=1020 ", text)
+        self.assertIn("length=235645 bp  N=1020 ", text)
 
 
 if __name__ == "__main__":

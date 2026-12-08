@@ -126,6 +126,7 @@ GRACy/
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
+│       │   ├── endrebuild.py       # stage 6: an end's rebuild, retried with the fill reads (#122)
 │       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
 │       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
 │       │   └── uiscale.py          # GUI scale factor for high-DPI displays (#108)
@@ -163,7 +164,7 @@ GRACy/
 | File | Purpose |
 |------|---------|
 | `scaffold_builder.py` | Needleman-Wunsch reference-guided scaffolding |
-| `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6), with the assembly reads only (using the fill reads too is #122); the old `completeGenome.py` was dead code, deleted in #60. The delivered genome's ends are then checked by `src/scripts/utils/genomeends.py` (#116) |
+| `completeGenome2.py` | Reconstructs the genome's 5′/3′ ends (stage 6): each end with the quality-filtered assembly reads, then, if that fails (no joined piece, or one that can't be fused on), the raw fill reads (`utils/endrebuild.py`, #122; an end from the fill reads gets a `logFile.log` line); the old `completeGenome.py` was dead code, deleted in #60. The delivered genome's ends are then checked by `src/scripts/utils/genomeends.py` (#116) |
 | `joinScaffolds.py` / `joinScaffolds_careful.py` | Scaffold joining (stage 5); the unused `joinScaffolds_trivial.py` was deleted in #60. A gap stage 5 leaves open (both joiners failed, #99; the joined piece is 1,600 bp or less, #102, or doesn't start and end in its flanks, #112; or it lies within 3 kb of a genome end and isn't tried, #103) is listed in `notRefined.txt` and `logFile.log`'s "not closed" warning; the lines come from `src/scripts/utils/gapreport.py` |
 | `cleanSoftAndUnmapped.py` | SAM/BAM filtering (remove soft-clipped + unmapped) |
 | `getBestAssembly.py` | Rank assemblies by N50 metric |
@@ -681,7 +682,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | ~~No test suite~~ | Repo root | — | Done: unittest suite in CI (#11) + two end-to-end goldens (Merlin, merlinVar), failover mode (`tests/README.md`) |
 | ~~`>null` redirects write a literal file `null`~~ | Throughout | — | Done (#10) |
 | prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break is caught by the input FASTQ check (#86, ADR-0006) |
-| ~~A genome missing sequence at an end is shorter, with no report~~ | assembly stages 2–3, 6 | — | **Fixed** (#116): stage 6 reports a **missing end** over 1,000 bp in `logFile.log` (`utils/genomeends.py`). Rebuilding it from the fill reads → #122; showing it in the batch summary → #123 |
+| ~~A genome missing sequence at an end is shorter, with no report~~ | assembly stages 2–3, 6 | — | **Fixed** (#116): stage 6 reports a **missing end** over 1,000 bp in `logFile.log` (`utils/genomeends.py`). Rebuilt from the fill reads when the assembly reads fail (#122); showing it in the batch summary → #123 |
 | ~~Annotation writes BLAST databases beside the user's genome; every genome fails if that folder is read-only~~ | `utils/annotationpipeline.py` | — | **Fixed** (#160): every tool gets a copy in the scratch folder's `input/`; the smoke harness runs with the genomes' folder read-only |
 | ~~SNP calling writes `<reference>.fai` beside the user's reference; every sample fails if that folder is read-only~~ | `utils/snpcallingpipeline.py` | — | **Fixed** (#155): a copy in the sample's temp folder is indexed; the smoke harness runs with its inputs read-only |
 | ~~SNP calling: lofreq `call-parallel` threshold depends on thread count~~ | `snpCallingQt.py` | — | Closed, not reproducible (#63; ADR-0005 addendum) |

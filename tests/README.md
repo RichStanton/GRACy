@@ -272,10 +272,15 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
 
 `--missing-end` (#116) is the coverage-gap run with **window C** (Merlin 1,501–2,500) also removed
 from the assembly reads only (`tests/fixtures/coverage_gap/merlin_missing_end_remove.txt`, a separate
-list, so the coverage-gap golden is unaffected). No assembled sequence reaches past C, so the genome
-starts later than Merlin's, a **missing end** (glossary). Checks: the sample completes; `logFile.log`
-reports a 5' missing end of 2,000–3,000 bp under "WARNING! Genome ends shorter than the reference";
-the 3' end isn't reported. Golden: `tests/expected/smoke_assembly_missing_end.fingerprint`. ~8 min,
+list, so the coverage-gap golden is unaffected). No assembled sequence reaches past C, so before
+#122 the genome started later than Merlin's, a **missing end** (glossary), reported at about 2.5 kb.
+Since #122 stage 6 retries the end with the fill reads, which cover C, so the 5' end is rebuilt.
+Checks: the sample completes; `logFile.log` says `5' end rebuilt from the fill reads (the assembly
+reads didn't reach it)`, not the 3' one, and reports no missing end; the batch summary has only
+`1 gap left open`. **By the fixture's design the fill reads are merlinVar's,** so the rebuilt end
+carries merlinVar's SNPs in Merlin 1,501–2,500 (where the assembly reads can't correct them), and
+merlinVar's G at 2,514, at the edge where the assembly reads were too thin to rebuild the end. Golden:
+`tests/expected/smoke_assembly_missing_end.fingerprint` (re-recorded in #122: 235,645 bp). ~8 min,
 ~9 GB, run it alone; **required for any change to stage 6's end handling (`completeGenome2.py`) or
 `genomeends.py`**:
 `bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.

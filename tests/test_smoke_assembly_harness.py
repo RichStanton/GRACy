@@ -224,6 +224,8 @@ DRIVE_HEADLESS = r"""
 import json, sys
 sys.path.insert(0, %(utils)r)
 import importlib.util
+import shutil
+import tempfile
 spec = importlib.util.spec_from_file_location("smoke_assembly", %(harness)r)
 h = importlib.util.module_from_spec(spec); spec.loader.exec_module(h)
 import assemblypipeline, batch

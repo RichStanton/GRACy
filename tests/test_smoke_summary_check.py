@@ -1,7 +1,7 @@
 """#123: every assembly smoke run checks what batch_summary.txt says about the sample's warnings.
 
 The coverage-gap run leaves window B open, so merlin completes "with warnings: 1 gap left open"; the
---missing-end run also has a 5' missing end. The plain, variant and failover runs have no warnings,
+--missing-end run has the same since #122 (its 5' end is rebuilt from the fill reads). The plain, variant and failover runs have no warnings,
 so their summary must read as before #123 (no "with warnings").
 """
 
@@ -50,9 +50,10 @@ class SummaryCheck(unittest.TestCase):
     def test_the_coverage_gap_run_with_a_missing_end_too_fails(self):
         self.assertTrue(self.check(MISSING, h.SUMMARY_GAP))
 
-    def test_the_missing_end_run_expects_a_gap_and_a_5_prime_missing_end(self):
-        self.assertEqual(self.check(MISSING, h.SUMMARY_MISSING_END), [])
-        self.assertTrue(self.check(GAP, h.SUMMARY_MISSING_END))
+    def test_the_missing_end_run_expects_one_gap_and_no_missing_end(self):
+        # #122: the 5' end is rebuilt from the fill reads, so only window B's gap is left.
+        self.assertEqual(self.check(GAP, h.SUMMARY_MISSING_END), [])
+        self.assertTrue(self.check(MISSING, h.SUMMARY_MISSING_END))
 
     def test_a_failover_run_keeps_its_failed_section_and_has_no_warnings(self):
         text = ("1 of 2 samples completed.\nFailed:\n"

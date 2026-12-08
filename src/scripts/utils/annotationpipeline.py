@@ -399,10 +399,13 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							notes += "- Start codon refined  "+str(a)+" codons downstream\n"
 							numCodonRefines = a
 							break
-					if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
-						foundStartCodon = False
-						notes += "- Found a stop codon while searching for start codon downstream! \nStart codon could not be found downstream\n"
-						return True   # was `break`: stops the loop over the loci (see _gene_models; a bug, #167)
+						# Inside the search's loop, as in the other three start searches (#167): it stops at the
+						# first stop codon. It sat after the loop, so the search ran past stops (taking an ATG
+						# beyond one), and a window ending on a stop returned True, ending the loop over the loci.
+						if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
+							foundStartCodon = False
+							notes += "- Found a stop codon while searching for start codon downstream! \nStart codon could not be found downstream\n"
+							break
 
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
@@ -1129,14 +1132,10 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 	# The BLAST database every locus's tblastn searches: built once per genome, beside the copy (#160).
 	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
 	missing, frameshifted = [], []
-	for f in prot2map:
-		# The locus returns True where its body used to `break` out of this loop (a negative-strand gene
-		# whose downstream start-codon search meets a stop codon): the remaining loci are skipped, as before
-		# (#167: the `break` was meant for the search's own loop).
+	for f in prot2map:   # every locus: none ends the loop (#167)
 		try:
-			if _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
-			                   logFile, runner, installationDirectory, log, frameshifted):
-				break
+			_annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
+			                logFile, runner, installationDirectory, log, frameshifted)
 		except MissingLocus as gone:   # a missing gene: skipped, the others annotated (#186)
 			message = gone.message
 			warnFile.write(message+"\n")

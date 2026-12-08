@@ -246,5 +246,47 @@ class MovedHelpers(unittest.TestCase):
         self.assertEqual(gp.collectKmers("ABCDE", 3), ["ABC", "BCD", "CDE"])
 
 
+class TheReadsKmers(unittest.TestCase):
+    """#175: every k-mer of every read, both orientations, was kept with its reads: millions of keys
+    the garbage collector walked (the window's stalls), though only the database's are looked up. Now
+    only the wanted k-mers are kept, with the same reads in the same order."""
+
+    READS = {"r1.fq": [("a", "ACGTACGGTTCA"), ("b", "TTTTACGTACGG")], "r2.fq": [("c", "CCGTACGTAAAC"), ("a", "TGAACCGTACGT")]}
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        self.files = []
+        for name, reads in self.READS.items():
+            self.files.append(os.path.join(self.dir, name))
+            with open(self.files[-1], "w") as fh:
+                fh.write("".join("@%s\n%s\n+\n%s\n" % (rid, seq, "I" * len(seq)) for rid, seq in reads))
+
+    def full_index(self, k):
+        """Today's dict: every k-mer of every read and of its reverse complement, with its reads."""
+        from Bio import SeqIO
+        index = {}
+        for path in self.files:
+            for record in SeqIO.parse(path, "fastq"):
+                for seq in (str(record.seq), str(record.seq.reverse_complement())):
+                    for kmer in gp.collectKmers(seq, k):
+                        index.setdefault(kmer, []).append(str(record.id))
+        return index
+
+    def test_only_the_wanted_kmers_are_kept_with_the_same_reads_in_order(self):
+        full = self.full_index(5)
+        wanted = {"ACGTA", "TACGT", "CGTAC", "GTACG", "AAAAA", "GGTTC", "GAACC"}
+        got = gp._reads_kmers(self.files, wanted, 5)
+        self.assertEqual(got, {k: v for k, v in full.items() if k in wanted})
+        self.assertNotIn("AAAAA", got)   # wanted but in no read
+        self.assertGreater(len(full), len(got))
+        self.assertEqual(got["ACGTA"], full["ACGTA"])
+        self.assertGreater(len(got["ACGTA"]), 2)   # several reads, both files, both orientations
+
+    def test_the_database_and_its_reverse_complements_are_wanted(self):
+        db = {("ul1", "G1"): ["ACGTT", "GGGCC"], ("ul9", "G2"): ["AACCG"]}
+        self.assertEqual(gp._wanted_kmers(db), {"ACGTT", "AACGT", "GGGCC", "GGCCC", "AACCG", "CGGTT"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -90,7 +90,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `--with-failing-sample --via-window` (#141) runs that batch through the real annotation window
   offscreen; it also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the
   GUI thread never went more than 2 s without a tick, and reports the longest gap: annotation's
-  in-process work (pairwise2, GFF refinement) holds the GIL on the worker thread (#175 is the same
+  in-process work (pairwise2, GFF refinement) holds the GIL on the worker thread (#175 was the same
   question for genotyping). Run it whenever the window or `utils/qtbatch.py` changes.
 
 - **SNP calling** (#68): `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`
@@ -170,8 +170,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   summary must say 2 of 3, and the other two must still match the golden. `--with-failing-sample
   --via-window` (#139) runs that batch through the real genotyping window offscreen, with the same
   settings typed into its fields; it also checks the end-of-batch dialog (a Warning saying 2 of 3) and
-  that a timer on the GUI thread kept ticking (no gap over 2 s). **It fails today:** the worker's
-  pure-Python k-mer loading starves the GUI thread of the GIL for 1–5 s at a time (#175). Genotype! is
+  that a timer on the GUI thread kept ticking (no gap over 2 s). Before #175 it failed: the worker's
+  k-mer loading, which kept every k-mer of every read, starved the GUI thread of the GIL for 1–5 s at a
+  time; with only the database's k-mers kept it passes (longest gap 1.1–1.5 s on the dev box). Genotype! is
   pressed from a folder of decoys (`mine.jf`, `counts.txt`, `null`, `alignmenthsbfy43223.bam`,
   `merlin_notes.txt`), reported on its own `start` line: every one must survive, unchanged, no
   `broken_1_IDCard.txt` may be left there and no `.scratch_genotyping_*` in the output (#152; the
@@ -294,7 +295,9 @@ with no "Now exiting" or "ERROR!" lines (CI, no tools).
 **The headless genotyping pipeline** (#134). `test_genotypingpipeline.py` runs `genotype_batch()` with no
 Qt, numpy, matplotlib or toolchain, so it runs in CI: samples whose reads fail the input check drive the
 batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch folder) and each of
-`check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib),
+`check_inputs()`'s checks, and `_reads_kmers` (#175): on a tiny FASTQ its dict equals the full k-mer
+index (built by the test) cut down to the wanted k-mers, the same reads in the same order, and the
+wanted set is the database's k-mers plus their reverse complements. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib),
 and 15 and 50 cards (#168: every name inside the name panel, none overlapping, every radius positive);
 `test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
 recorders, including the three number checks and Plot's cancels and drawing error (#168: no abort); the fake batch runs on the window's worker thread (#139):

@@ -13,6 +13,12 @@ and `batch_summary.txt` all go there, as the record of what was sent to ENA and 
 folder that already holds a submission's records is refused (`check_inputs`): they can't be made
 again. webin-cli reads the FASTQs from `settings.input_dir` (`-inputDir`). The ENA password is a run setting that never shows in the
 settings' repr, a log line or a file: the runner hides it as `<hidden>` (#50).
+
+`accessionNumbersTable.txt` is kept up to date as the batch runs (#173): rewritten whole each time an
+accession arrives (a sample's, before its upload; its run and experiment, when it finishes), through
+a `.tmp` file `os.replace`d over it, so a stop or a kill leaves the last complete table. It lists the
+samples started so far, in batch order. A new project's accession is in `projectReceipt` (the table
+has no project column).
 """
 
 import glob
@@ -241,6 +247,7 @@ def _submit_batch(pairs, settings, log, on_sample):
 			log("Creating a new sample for dataset "+sampleName+"....\n")
 			sampleAccessionNumber = _create_new_sample(sampleName, runner, settings, sampleAccession)
 			log("Sample created for dataset "+sampleName+" with accession number: "+sampleAccessionNumber+"\n")
+			writeTable()   # registered at ENA: on disk at once (#173)
 			# A pause for ENA to make the new sample visible before webin-cli checks the manifest's
 			# SAMPLE. Not confirmed to be needed, and the smoke tests (no network) can't tell: remove it
 			# only once a test submission with new samples shows it isn't (#165).
@@ -278,6 +285,7 @@ def _submit_batch(pairs, settings, log, on_sample):
 				foundRecord = 1
 				# Only from this sample's own row (#91: it was set on every row, so the last row won).
 				sampleAccession[sampleName] = sampleAccessionField
+				writeTable()   # on disk before the upload, the longest step (#173)
 
 				manifest = open(sampleName+"_manifestFile.txt","w")
 				manifest.write("INSTRUMENT\t"+instrument+"\nINSERT_SIZE\t"+insertSize+"\nLIBRARY_SOURCE\t"+librarySource+"\nLIBRARY_SELECTION\t"+librarySelection+"\n")
@@ -316,6 +324,17 @@ def _submit_batch(pairs, settings, log, on_sample):
 	# A sample that fails after its registration keeps the accession ENA gave it in
 	# accessionNumbersTable.txt (with no run/experiment), so its reads can be submitted again
 	# with "New sample" = No. ENA test submissions are discarded within 24 hours anyway.
+	started = []   # the samples begun so far, in batch order: the table's rows
+
+	def writeTable():
+		# The whole table, rewritten: a kill mid-write leaves the previous complete one (#173).
+		table = os.path.join(workingDirectory, "accessionNumbersTable.txt")
+		with open(table+".tmp", "w") as outfile:
+			outfile.write("SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n")
+			for name in started:
+				outfile.write(name+"\t"+sampleAccession.get(name,"")+"\t"+runAccession.get(name,"")+"\t"+experimentAccession.get(name,"")+"\n")
+		os.replace(table+".tmp", table)
+
 	results = []
 	for dataset in pairs:
 		# Every sample starts from the batch's folder, and one failed sample never stops the batch.
@@ -327,6 +346,7 @@ def _submit_batch(pairs, settings, log, on_sample):
 		if not sampleName in runAccession:
 			runAccession[sampleName] = ""
 		ctx = batch.SampleContext(sampleName)
+		started.append(sampleName)
 		try:
 			processSample(sampleName, ctx)
 			results.append(batch.record_success(ctx))
@@ -335,14 +355,10 @@ def _submit_batch(pairs, settings, log, on_sample):
 			log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
 		finally:
 			ctx.close()
+			writeTable()   # finished, failed or stopped (a KeyboardInterrupt too): its accessions so far
 	os.chdir(workingDirectory)
-
-	outfile = open("accessionNumbersTable.txt","w")
-	outfile.write("SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n")
-	for item in pairs:
-		item2 = get_prefix((item[0].split("/"))[-1], gz=True)
-		outfile.write(item2+"\t"+sampleAccession.get(item2,"")+"\t"+runAccession.get(item2,"")+"\t"+experimentAccession.get(item2,"")+"\n")
-	outfile.close()
+	if createProject == "Yes":
+		log("The new project's accession number is in projectReceipt; the samples' are in accessionNumbersTable.txt.\n")
 
 	summary = batch.format_summary(results)
 	batch.write_summary(workingDirectory, results)
@@ -359,7 +375,8 @@ def submit_batch(pairs, settings, log=print, on_sample=None):
 	nothing runs or is written. The submission template and, if asked for, the new project come
 	before any sample: if either fails, SubmissionStopped is raised and no summary or accession table
 	is written. A sample that fails gets a <sample>_FAILED marker and an ok=False result, and the batch
-	moves on. At the end accessionNumbersTable.txt and batch_summary.txt are written. `on_sample(pair)`
+	moves on. accessionNumbersTable.txt is kept up to date as accessions arrive (#173); at the end
+	batch_summary.txt is written. `on_sample(pair)`
 	is called as each sample starts. The accessions are this run's only. Works in settings.batch_dir
 	and gives the caller's working directory back.
 	"""

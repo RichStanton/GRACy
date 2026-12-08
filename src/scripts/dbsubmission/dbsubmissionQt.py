@@ -28,7 +28,8 @@ from toolrunner import HIDDEN
 # Closing mid-batch is refused (#142 decision 3); for ENA, say what stopping would leave behind (#173).
 CLOSE_REFUSED = qtbatch.CLOSE_REFUSED + (
 	"\n\nAnything already sent to ENA (a new project, samples, reads) stays there. If you stop it now, "
-	"accessionNumbersTable.txt isn't written: copy the accessions from the log first.")
+	"accessionNumbersTable.txt in the output folder lists the accessions so far (a sample stopped during "
+	"its upload has only its sample accession), and a new project's accession is in projectReceipt.")
 from readpairs import accepted_names, get_prefix, pair_reads
 import batch
 

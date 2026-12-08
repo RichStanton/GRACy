@@ -43,6 +43,8 @@ for a in "$@"; do
   if [ "$prev" = "-inputDir" ] && [ -n "$STUB_INPUTDIR" ]; then echo "$a" >> "$STUB_INPUTDIR"; fi
   prev="$a"
 done
+# What the batch folder's accession table holds while the upload runs (#173).
+if [ -n "$STUB_TABLE" ]; then cat accessionNumbersTable.txt >> "$STUB_TABLE" 2>/dev/null || echo "(no table)" >> "$STUB_TABLE"; fi
 case "$STUB_JAVA" in
   fail) echo "ERROR: Invalid submission"; exit 1 ;;
 esac
@@ -79,7 +81,7 @@ class Install(unittest.TestCase):
         here = os.getcwd()
         self.addCleanup(os.chdir, here)
         os.chdir(self.caller)
-        for var in ("PATH", "STUB_CURL", "STUB_JAVA", "STUB_INPUTDIR"):
+        for var in ("PATH", "STUB_CURL", "STUB_JAVA", "STUB_INPUTDIR", "STUB_TABLE"):
             self.addCleanup(self.restore, var, os.environ.get(var))
         self.lines = []
         self.reads = self.table("reads.tsv", READS_HEADER)
@@ -283,6 +285,52 @@ class ABatch(Install):
                                     "s2_fastqReceipt.txt", "s2_sampleReceipt.txt"])
         self.assertIn("ERS0001", self.read("s2_sampleReceipt.txt"))
         self.assertIn("ERR0001", self.read("s2_fastqReceipt.txt"))
+
+
+class TheAccessionTableAsTheBatchRuns(Install):
+    """#173: the table was written only after the last sample, so a stopped batch (Ctrl-C, a kill, a
+    crash) left the accessions ENA had given only in the log. It is now rewritten whole (a .tmp, then
+    os.replace) as each accession arrives."""
+
+    HEADER = "SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n"
+
+    def test_a_stop_during_an_upload_keeps_the_accessions_so_far(self):
+        for name in ("s1", "s2", "s3"):
+            self.reads_row(name)
+
+        class Interrupted(dp.ToolRunner):
+            def run(self, *args, **kwargs):
+                if "s2_manifestFile.txt" in args:
+                    raise KeyboardInterrupt
+                return super().run(*args, **kwargs)
+        old = dp.ToolRunner
+        dp.ToolRunner = Interrupted
+        self.addCleanup(setattr, dp, "ToolRunner", old)
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_batch([self.pair("s1"), self.pair("s2"), self.pair("s3")])
+        self.assertEqual(self.read("accessionNumbersTable.txt"),
+                         self.HEADER + "s1\tERS9\tERR0001\tERX0001\ns2\tERS9\t\t\n")
+
+    def test_the_sample_accession_is_on_disk_before_its_upload(self):
+        self.reads_row("s1")
+        os.environ["STUB_TABLE"] = os.path.join(self.dir, "seen.txt")
+        self.run_batch([self.pair("s1")])
+        with open(os.environ["STUB_TABLE"]) as fh:
+            self.assertEqual(fh.read(), self.HEADER + "s1\tERS9\t\t\n")
+
+    def test_a_registered_sample_is_on_disk_before_its_upload(self):
+        self.reads_row("s1")
+        with open(self.samples, "a") as fh:
+            fh.write("s1\tC\tT\t10359\tHCMV\tUK\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\n")
+        os.environ["STUB_TABLE"] = os.path.join(self.dir, "seen.txt")
+        self.run_batch([self.pair("s1")], new_samples=True)
+        with open(os.environ["STUB_TABLE"]) as fh:
+            self.assertEqual(fh.read(), self.HEADER + "s1\tERS0001\t\t\n")
+
+    def test_a_finished_batch_leaves_no_tmp(self):
+        self.reads_row("s1")
+        self.run_batch([self.pair("s1")])
+        self.assertEqual([f for f in os.listdir(self.batch_dir) if f.endswith(".tmp")], [])
 
 
 class TheInputsAreCheckedFirst(Install):

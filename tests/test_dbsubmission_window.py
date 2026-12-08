@@ -355,8 +355,11 @@ class DuringABatch(WindowTestCase):
         icon, _, text, _ = self.dialogs[0]
         self.assertEqual(icon, window.QMessageBox.Information)
         self.assertTrue(text.startswith(window.qtbatch.CLOSE_REFUSED))
+        # #173: the table is kept up to date as the batch runs; it was written only at the end.
         self.assertIn("Anything already sent to ENA (a new project, samples, reads) stays there. If you stop it "
-                      "now, accessionNumbersTable.txt isn't written: copy the accessions from the log first.", text)
+                      "now, accessionNumbersTable.txt in the output folder lists the accessions so far (a sample "
+                      "stopped during its upload has only its sample accession), and a new project's accession "
+                      "is in projectReceipt.", text)
         self.release.set()
         self.wait_until(lambda: len(self.dialogs) == 2)
         self.assertTrue(self.form.close())

@@ -406,7 +406,11 @@ dictionaries are fresh each run. Since #142 the window runs the batch on a worke
 (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. A `SubmissionStopped` comes
 back from the worker as a result, so it still gets the Warning, not the crash report. The window shows
 the run's password as `<hidden>` in a stop or crash report. Its close refusal adds that anything sent
-to ENA stays there and that the accessions are only in the log until the batch ends (#173). The smoke
+to ENA stays there, and that `accessionNumbersTable.txt` lists the accessions so far (#173: the table
+is rewritten whole, through a `.tmp` and `os.replace`, after each sample's registration or reads-table
+accession and when each sample ends, so a Ctrl-C or kill leaves the last complete table; a new
+project's accession is in `projectReceipt`). Before #173 the table was written only after the last
+sample. The smoke
 harness calls `submit_batch()` directly, or through the window with `--via-window`. (Helpers:
 `dbsubmission/utils/enasubmit.py`; that folder also holds the `submission.xml` template and
 `webin-cli-4.2.0.jar`.) *(Corrected 2026-12-05: this section described a `dbsubmission.py`

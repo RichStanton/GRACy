@@ -5,8 +5,10 @@ Driven offscreen with `genotype_batch` and `plot_genotypes` replaced by recorder
 on the window's worker thread. Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
 """
 
+import contextlib
 import dataclasses
 import importlib.util
+import io
 import os
 import shutil
 import sys
@@ -468,6 +470,47 @@ class Plot(WindowTestCase):
         self.assertEqual(self.plots, [(cards, out + "/rings.png")])
         self.assertTrue(os.path.isdir(out))
         self.assertEqual(self.ui.logArea.toPlainText(), "Preparing plot....\nPlot ready!\n")
+
+    def choose(self, cards, name=("rings", True)):
+        self.ui.outputFolderEntry.setText(os.path.join(self.dir, "out"))
+        self.patch(window.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: (cards, "")))
+        asked = []
+        self.patch(window.QInputDialog, "getText", staticmethod(lambda *a, **k: asked.append(1) or name))
+        return asked
+
+    def test_a_cancelled_file_dialog_draws_nothing_and_asks_no_name(self):
+        # #168: it drew an empty plot and still asked for a name.
+        asked = self.choose([])
+        self.ui.plotGenotypes()
+        self.assertEqual((self.plots, asked, self.dialogs), ([], [], []))
+        self.assertEqual(self.ui.logArea.toPlainText(), "")
+
+    def test_a_cancelled_or_blank_name_draws_nothing(self):
+        # #168: it saved <folder>/.png.
+        for name in (("rings", False), ("", True), ("   ", True)):
+            with self.subTest(name=name):
+                self.plots.clear()
+                self.choose(["/o/a_1_IDCard.txt"], name)
+                self.ui.plotGenotypes()
+                self.assertEqual((self.plots, self.dialogs), ([], []))
+                self.assertEqual(self.ui.logArea.toPlainText(), "")
+
+    def test_a_drawing_error_is_a_warning_not_an_abort(self):
+        # #168: a slot that raises aborts the window under PyQt 5.9 (15+ cards, a file that isn't a card).
+        def broken(cards, path):
+            raise KeyError("ul139")
+        self.patch(window.genotypeplot, "plot_genotypes", broken)
+        self.choose(["/o/notacard.txt"])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.ui.plotGenotypes()
+        self.assertEqual(self.dialogs, [(window.QMessageBox.Warning, "Plot", "The plot could not be drawn.",
+                                         "KeyError: 'ul139'")])
+        log = self.ui.logArea.toPlainText()
+        self.assertTrue(log.startswith("Preparing plot....\nTraceback (most recent call last):"), log)
+        self.assertTrue(log.endswith("KeyError: 'ul139'\n\nPlot failed\n"), log)
+        self.assertNotIn("Plot ready!", log)
+        self.assertIn("Traceback (most recent call last):", out.getvalue())
 
     def test_plot_needs_an_output_folder(self):
         self.ui.outputFolderEntry.setText("")

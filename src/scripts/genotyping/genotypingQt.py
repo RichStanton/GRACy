@@ -14,6 +14,7 @@ from PyQt5.QtWidgets import QMessageBox
 import sys
 import os
 import dataclasses
+import traceback
 
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
@@ -288,15 +289,34 @@ class Ui_Form(object):
 
 		os.makedirs(outputFolder, exist_ok=True)
 		numberOfPlots,__ = QFileDialog.getOpenFileNames(None,"Select IDcard file(s)","./")
+		if not numberOfPlots:   # a cancel changes nothing (#168: it drew an empty plot)
+			return
 
-		outputFileName, __ = QInputDialog.getText(None, 'Text Input Dialog', 'Enter plot name:')
+		outputFileName, ok = QInputDialog.getText(None, 'Text Input Dialog', 'Enter plot name:')
+		if not ok or outputFileName.strip() == "":   # a cancel or no name (#168: it saved <folder>/.png)
+			return
 
 		outputFileName = outputFileName+".png"
 
 		self.logArea.append("Preparing plot....")
 
-		# The drawing runs without a window (#134): utils/genotypeplot.py.
-		genotypeplot.plot_genotypes(numberOfPlots, self.outputFolderEntry.text()+"/"+outputFileName)
+		# The drawing runs without a window (#134): utils/genotypeplot.py. A slot that raises aborts
+		# the window under PyQt 5.9, so a drawing error (a file that isn't an ID card, say) is a
+		# Warning (#168): a user's wrong choice, not a batch crash.
+		try:
+			genotypeplot.plot_genotypes(numberOfPlots, self.outputFolderEntry.text()+"/"+outputFileName)
+		except Exception as exc:   # not KeyboardInterrupt / SystemExit
+			trace = traceback.format_exc()
+			print(trace)
+			self.logArea.append(trace+"\nPlot failed\n")
+			msg = QMessageBox()
+			msg.setIcon(QMessageBox.Warning)
+			msg.setWindowTitle("Plot")
+			msg.setText("The plot could not be drawn.")
+			msg.setDetailedText(batch.short_reason(exc))
+			msg.setStandardButtons(QMessageBox.Ok)
+			msg.exec_()
+			return
 
 		self.logArea.append("Plot ready!\n")
 

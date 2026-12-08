@@ -294,9 +294,10 @@ with no "Now exiting" or "ERROR!" lines (CI, no tools).
 **The headless genotyping pipeline** (#134). `test_genotypingpipeline.py` runs `genotype_batch()` with no
 Qt, numpy, matplotlib or toolchain, so it runs in CI: samples whose reads fail the input check drive the
 batch (markers, `batch_summary.txt`, sorted order, `on_sample`, the scratch folder) and each of
-`check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib);
+`check_inputs()`'s checks. `test_genotypeplot.py` draws a plot with no Qt (skipped without matplotlib),
+and 15 and 50 cards (#168: every name inside the name panel, none overlapping, every radius positive);
 `test_genotyping_window.py` drives the window offscreen with the pipeline and the plot replaced by
-recorders, including the three number checks; the fake batch runs on the window's worker thread (#139):
+recorders, including the three number checks and Plot's cancels and drawing error (#168: no abort); the fake batch runs on the window's worker thread (#139):
 the window keeps answering, its inputs and Plot are disabled and closing is refused while the batch runs,
 and a crash is reported.
 

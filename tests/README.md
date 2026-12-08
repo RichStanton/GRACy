@@ -307,7 +307,9 @@ the password is in no `repr`, file or log line after a failed project creation; 
 `SubmissionStopped` cases (no summary, no table); per-sample failover; fresh accessions on a second
 run; selection order and `on_sample`; the batch folder, which it makes (#163); webin-cli's `-inputDir`
 and no FASTQ links; each sample's own receipts; a completed sample's result carrying its log, and only
-the summary printed to the terminal (#165); and `check_inputs()`'s eight checks, among them the
+the summary printed to the terminal (#165); the accession table kept up to date as the batch runs
+(#173: a `KeyboardInterrupt` during sample 2's upload leaves sample 1's full row and sample 2's sample
+accession, the stub webin-cli finds the sample's accession on disk before its upload, no `.tmp` left); and `check_inputs()`'s eight checks, among them the
 output folder (blank is no folder) and a folder that already holds a submission's records (#163).
 `test_readpairs.py` covers `get_prefix(gz=True)`, and `pair_reads()` for every read module (#145): each
 accepted style, plain and gzipped, mates in different folders, and each problem that refuses a

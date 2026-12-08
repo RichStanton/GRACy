@@ -16,7 +16,8 @@ FILES = ("src/scripts/assembly/assemblyQt.py", "src/scripts/utils/assemblypipeli
          "src/scripts/genotyping/genotypingQt.py", "src/scripts/utils/genotypingpipeline.py",
          "src/scripts/utils/genotypeplot.py",
          "src/scripts/snpCalling/snpCallingQt.py", "src/scripts/utils/snpcallingpipeline.py",
-         "src/scripts/annotation/annotationQt.py", "src/scripts/utils/annotationpipeline.py")
+         "src/scripts/annotation/annotationQt.py", "src/scripts/utils/annotationpipeline.py",
+         "src/scripts/dbsubmission/dbsubmissionQt.py", "src/scripts/utils/dbsubmissionpipeline.py")
 
 
 def unused_imports(path):

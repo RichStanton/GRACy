@@ -121,7 +121,7 @@ GRACy/
 │       ├── utils/                  # Shared helpers (see Shared Utilities), e.g.
 │       │   ├── biomodule.py        # reverseComplement(), ambiguityCode()
 │       │   ├── toolrunner.py       # command runner (ADR-0004); batch.py: per-sample failover
-│       │   ├── assemblyconf.py     # assembly .conf loader (#15)
+│       │   ├── assemblyconf.py     # assembly .conf loader (#15); confs from reads (#191)
 │       │   ├── assemblypipeline.py # the assembly pipeline, headless (#14, ADR-0007)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
@@ -540,6 +540,16 @@ resolve against the conf's own folder. The filter settings are required only wit
 full rules are on #15. Stage 1 passes the config to `utils/qualityfilter.py`'s `quality_filter()`
 in-process (#106; it replaced `runQualityFiltering.py` and the `qualityFiltering.conf` it read by
 position). Example: `data/assembly.conf`.
+
+A batch's confs can be created from read files (#191): `assemblyconf.plan_confs()` pairs the assembly
+reads (`readpairs.pair_reads`), names each sample after its prefix without reads filtering codes,
+matches the fill reads by stem (equal, or one is the other plus `_something`; the longest shared stem
+wins, then an exact match; a tie or no match is a problem), or defaults them (the `_dd` pair's sibling,
+else the assembly reads, or none with `Refine_assembly no`), and checks the **template conf** with
+`load()` on placeholder reads. `confs_from_reads()` writes `<out>/<name>.conf` only if there is no
+problem, never over an existing file. The assembly window's "Create samples from reads…" dialog
+(`CreateSamplesDialog`, a preview and the problems) and `src/scripts/assembly/make_confs.py` are thin
+layers over them.
 
 ### Shared Utilities
 

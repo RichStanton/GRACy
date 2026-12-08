@@ -379,6 +379,19 @@ conf runs nothing and the dialog shows the results; one test runs a real batch w
 input check. The stage-level wiring guards (`test_assembly_migrated_stages.py`, `test_gapreport.py`,
 `test_genomeends.py`, …) read `src/scripts/utils/assemblypipeline.py`.
 
+**Confs from read files** (#191). `test_confs_from_reads.py` runs `assemblyconf.plan_confs()` /
+`confs_from_reads()` on temporary folders of small FASTQs, Qt-free, so it runs in CI: fill-read
+matching (same stem, either name longer, the longest wins, a tie and no match are problems, unused fill
+pairs only noted), the default fill (`_dd` sibling, else the assembly reads, or none), names (codes
+removed, a lab suffix kept, duplicates and spaces refused), the template (copied with its comments,
+name and paths replaced, a bad or missing one reported), the output folder (blank refused, an existing
+conf never overwritten, an existing sample folder marked), a round trip (every conf passes `load_all`;
+the bundled template gives the hand-written smoke conf's `AssemblyConfig`, its fill reads renamed
+`merlin_original_*` since `merlinVar` doesn't match `merlin` by stem), and `make_confs.py` (exit codes,
+files). `test_assembly_window.py`'s `CreatingSamplesFromReads` drives the dialog offscreen with its
+`exec_` replaced: the preview, problems disabling Create, "No fill reads", Create loading the confs as
+the selection, Cancel writing nothing; the button is disabled during a batch.
+
 **Intermediate files** (#129). `test_intermediates.py` builds a fake sample folder from the real file
 list a plain smoke run left before #129 (`tests/fixtures/intermediates/plain_smoke_merlin_files.txt`,
 175 files) and checks exactly the keep-list survives. `test_assemblypipeline.py`'s `IntermediateFiles`

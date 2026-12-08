@@ -105,6 +105,41 @@ Second_consensus_call   yes
 - Every selected conf is checked before anything runs. If any has a problem (a missing or misspelt
   key, a bad value, a read file that doesn't exist), GRACy lists every problem and runs nothing.
 
+### Creating the confs from read files
+
+Instead of writing each conf by hand, press **Create samples from reads…** in the assembly window.
+It makes one conf per read pair:
+
+- **Assembly reads:** select both mates of every sample. Each pair becomes a sample named after its
+  prefix, with reads filtering's codes (`_nh`, `_tr`, `_dd`) removed: `S12_nh_tr_dd_1.fastq` gives
+  `S12`. A lab's own suffix stays (`S1_rep2_nh_tr` gives `S1_rep2`). Gzipped reads aren't taken:
+  decompress them first.
+- **Fill reads (optional):** matched to the assembly reads by name. A fill pair matches when the
+  names are equal or one is the other plus `_something` (`S12` with `S12_nh_tr`, `sample134` with
+  `sample134_original`); the longest shared name wins. With none selected, a `_dd` pair's fill reads
+  are its sibling without `_dd` in the same folder (`S12_nh_tr` for `S12_nh_tr_dd`), and otherwise
+  the assembly reads themselves. For a full reads filtering run, select the `_nh_tr_dd` files as the
+  assembly reads. **No fill reads** turns Refine assembly off.
+- **Template conf:** the conf whose settings (filtering and stage switches, with their comments) are
+  copied into every conf; its name and read paths are replaced. It starts as the bundled
+  `src/scripts/assembly/assembly.conf`; pick your lab's own conf to use its settings.
+- **Output folder:** where the confs are written, as `<name>.conf`. It becomes the batch folder.
+  An existing conf there is never overwritten. A sample that already has an output folder there is
+  marked: its stages that are switched on will run again.
+
+The preview lists each sample and where its fill reads came from. **Create** is available only when
+there are no problems; the confs then become the window's selection, ready to Run, and can still be
+edited by hand first. The same is available without the window, for HPC and scripts:
+
+```
+src/conda/bin/python src/scripts/assembly/make_confs.py --reads clean/*_nh_tr_dd_[12].fastq --out batch/
+src/conda/bin/python src/scripts/assembly/make_confs.py --reads clean/*.fastq --fill raw/*.fastq \
+    --template lab.conf --out batch/
+```
+
+It prints the preview, and exits 1 without writing anything if there is any problem (`--no-fill`
+turns Refine assembly off).
+
 ### Assembly output and intermediate files
 
 Each sample's genome is written to the batch folder (the folder of the first `.conf` selected) as

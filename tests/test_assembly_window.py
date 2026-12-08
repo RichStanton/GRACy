@@ -200,11 +200,11 @@ class DuringABatch(WindowTestCase):
 
     def inputs(self):
         ui = self.ui
-        return [w.isEnabled() for w in (ui.runButton, ui.inputFileButton, ui.numThreadsCombo, ui.memoryCombo,
-                                        ui.intermediateFilesCombo)]
+        return [w.isEnabled() for w in (ui.runButton, ui.inputFileButton, ui.createSamplesButton,
+                                        ui.numThreadsCombo, ui.memoryCombo, ui.intermediateFilesCombo)]
 
     def test_the_inputs_are_disabled_and_run_says_running(self):
-        self.assertEqual(self.inputs(), [False] * 5)
+        self.assertEqual(self.inputs(), [False] * 6)
         self.assertEqual(self.ui.runButton.text(), "Running\u2026")
         self.finish()
 
@@ -223,7 +223,7 @@ class DuringABatch(WindowTestCase):
 
     def test_the_inputs_come_back_when_it_finishes(self):
         self.finish()
-        self.assertEqual(self.inputs(), [True] * 5)
+        self.assertEqual(self.inputs(), [True] * 6)
         self.assertEqual(self.ui.runButton.text(), "Run")
         self.assertEqual(os.getcwd(), self.batch_dir)
         self.assertEqual(self.dialogs[0][:2], (assemblyQt.QMessageBox.Information, "Assembly finished"))
@@ -317,6 +317,128 @@ class TheWindowDelegates(WindowTestCase):
         self.select(self.conf("a"))
         self.run_batch()
         self.assertEqual(self.dialogs[0][0], assemblyQt.QMessageBox.Information)
+
+
+class CreatingSamplesFromReads(WindowTestCase):
+    """#191: "Create samples from reads…" opens a dialog over assemblyconf.plan_confs; Create writes the
+    confs into the chosen folder and loads them as the window's selection, Cancel writes nothing."""
+
+    def setUp(self):
+        super().setUp()
+        self.reads = []
+        folder = os.path.join(self.dir, "reads")
+        os.mkdir(folder)
+        for prefix in ("S1_nh_tr", "S1_nh_tr_dd", "S2_nh_tr", "S2_nh_tr_dd"):
+            for mate in ("1", "2"):
+                path = os.path.join(folder, "%s_%s.fastq" % (prefix, mate))
+                with open(path, "w") as fh:
+                    fh.write(GOOD_RECORD)
+                if prefix.endswith("_dd"):
+                    self.reads.append(path)
+        self.opened = []
+
+    def drive(self, steps):
+        """Replace the dialog's exec_ with `steps(dialog)`, which returns its result."""
+        def exec_(dialog):
+            self.opened.append(dialog)
+            return steps(dialog)
+        real = assemblyQt.CreateSamplesDialog.exec_
+        assemblyQt.CreateSamplesDialog.exec_ = exec_
+        self.addCleanup(setattr, assemblyQt.CreateSamplesDialog, "exec_", real)
+        self.ui.createSamplesButton.click()
+
+    def fill_in(self, dialog):
+        dialog.setAssemblyReads(self.reads)
+        dialog.outputEntry.setText(self.batch_dir)
+
+    def test_the_button(self):
+        self.assertEqual(self.ui.createSamplesButton.text(), "Create samples\nfrom reads\u2026")
+        self.drive(lambda dialog: assemblyQt.QtWidgets.QDialog.Rejected)
+        self.assertEqual(len(self.opened), 1)
+
+    def test_the_dialog_starts_empty_with_the_bundled_template(self):
+        def check(dialog):
+            self.assertEqual(dialog.templateEntry.text(),
+                             os.path.join(REPO, "src", "scripts", "assembly", "assembly.conf"))
+            self.assertEqual(dialog.outputEntry.text(), "")
+            self.assertEqual(dialog.outputEntry.placeholderText(), "No folder selected")
+            self.assertFalse(dialog.createButton.isEnabled())
+            self.assertIn("No assembly reads selected", dialog.problemsArea.toPlainText())
+            self.assertIn("No output folder selected", dialog.problemsArea.toPlainText())
+            return assemblyQt.QtWidgets.QDialog.Rejected
+        self.drive(check)
+
+    def test_the_preview(self):
+        os.mkdir(os.path.join(self.batch_dir, "S2"))
+
+        def check(dialog):
+            self.fill_in(dialog)
+            self.assertTrue(dialog.createButton.isEnabled())
+            self.assertEqual(dialog.problemsArea.toPlainText(), "")
+            table = dialog.preview
+            self.assertEqual(table.rowCount(), 2)
+            rows = [[table.item(r, c).text() for c in range(table.columnCount())] for r in range(2)]
+            self.assertEqual(rows[0][0], "S1")
+            self.assertIn("S1_nh_tr_dd_1.fastq", rows[0][1])
+            self.assertIn("S1_nh_tr_1.fastq", rows[0][2])
+            self.assertIn("_dd sibling", rows[0][3])
+            self.assertIn("already has output; stages switched on will re-run", rows[1][4])
+            self.assertIn("2 pairs", dialog.assemblyLabel.text())
+            return assemblyQt.QtWidgets.QDialog.Rejected
+        self.drive(check)
+
+    def test_a_problem_disables_create(self):
+        def check(dialog):
+            self.fill_in(dialog)
+            dialog.setAssemblyReads(self.reads[:3])
+            self.assertFalse(dialog.createButton.isEnabled())
+            self.assertIn("a read 1 with no read 2", dialog.problemsArea.toPlainText())
+            return assemblyQt.QtWidgets.QDialog.Rejected
+        self.drive(check)
+
+    def test_no_fill_reads(self):
+        def check(dialog):
+            self.fill_in(dialog)
+            dialog.noFillBox.setChecked(True)
+            self.assertFalse(dialog.fillButton.isEnabled())
+            dialog.createButton.click()
+            return dialog.result()
+        self.drive(check)
+        with open(os.path.join(self.batch_dir, "S1.conf")) as fh:
+            text = fh.read()
+        self.assertIn("Refine_assembly\tno\n", text)
+        self.assertNotIn("toFill", text)
+
+    def test_create_writes_the_confs_and_loads_them(self):
+        def create(dialog):
+            self.fill_in(dialog)
+            dialog.createButton.click()
+            return dialog.result()
+        self.drive(create)
+        written = [os.path.join(self.batch_dir, "S1.conf"), os.path.join(self.batch_dir, "S2.conf")]
+        self.assertEqual(sorted(os.listdir(self.batch_dir)), ["S1.conf", "S2.conf"])
+        self.assertEqual(self.ui.confFiles, written)
+        self.assertEqual(self.ui.selectedFilesArea.toPlainText(), "S1.conf\nS2.conf")
+        log = self.ui.logArea.toPlainText()
+        for path in written:
+            self.assertIn(path, log)
+        self.assertIn("2 configuration files pass the check", log)
+        self.assertEqual(self.dialogs, [])
+        calls = self.record_batches()
+        self.run_batch()
+        self.assertEqual([c.project_name for c in calls[0][0]], ["S1", "S2"])
+        self.assertEqual(calls[0][1].batch_dir, self.batch_dir)
+
+    def test_cancel_writes_nothing(self):
+        self.select(self.conf("a"))
+        before = list(self.ui.confFiles)
+
+        def cancel(dialog):
+            self.fill_in(dialog)
+            return assemblyQt.QtWidgets.QDialog.Rejected
+        self.drive(cancel)
+        self.assertEqual(sorted(os.listdir(self.batch_dir)), ["a.conf"])
+        self.assertEqual(self.ui.confFiles, before)
 
 
 class TheWindowRunsARealBatch(WindowTestCase):

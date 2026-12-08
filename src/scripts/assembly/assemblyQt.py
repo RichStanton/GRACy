@@ -28,6 +28,138 @@ import assemblypipeline
 import qtbatch
 
 
+class CreateSamplesDialog(QtWidgets.QDialog):
+	"""Create a batch's confs from read files (#191): the assembly reads, optional fill reads, a template
+	conf and an output folder; a preview and the problems, from assemblyconf.plan_confs. Create writes
+	the confs (only with no problems) and accepts; `written` then lists them. Cancel writes nothing."""
+
+	COLUMNS = ("Sample", "Assembly reads", "Fill reads", "Fill reads from", "Note")
+
+	def __init__(self, parent=None):
+		super().__init__(parent)
+		self.setWindowTitle("Create samples from reads")
+		self.resize(820, 560)
+		self.assemblyReads, self.fillReads, self.written = [], [], []
+		layout = QtWidgets.QVBoxLayout(self)
+		grid = QtWidgets.QGridLayout()
+		layout.addLayout(grid)
+
+		self.assemblyLabel = QtWidgets.QLabel()
+		self.assemblyButton = QtWidgets.QPushButton("Select assembly reads\u2026")
+		grid.addWidget(QtWidgets.QLabel("Assembly reads"), 0, 0)
+		grid.addWidget(self.assemblyLabel, 0, 1)
+		grid.addWidget(self.assemblyButton, 0, 2)
+
+		self.fillLabel = QtWidgets.QLabel()
+		self.fillButton = QtWidgets.QPushButton("Select fill reads\u2026")
+		grid.addWidget(QtWidgets.QLabel("Fill reads (optional)"), 1, 0)
+		grid.addWidget(self.fillLabel, 1, 1)
+		grid.addWidget(self.fillButton, 1, 2)
+		self.noFillBox = QtWidgets.QCheckBox("No fill reads (turn off Refine assembly)")
+		grid.addWidget(self.noFillBox, 2, 1)
+
+		self.templateEntry = QtWidgets.QLineEdit(assemblyconf.DEFAULT_TEMPLATE)
+		self.templateButton = QtWidgets.QPushButton("Choose\u2026")
+		grid.addWidget(QtWidgets.QLabel("Template conf"), 3, 0)
+		grid.addWidget(self.templateEntry, 3, 1)
+		grid.addWidget(self.templateButton, 3, 2)
+
+		self.outputEntry = QtWidgets.QLineEdit()
+		self.outputEntry.setPlaceholderText("No folder selected")   # a hint, not text (#150)
+		self.outputButton = QtWidgets.QPushButton("Choose\u2026")
+		grid.addWidget(QtWidgets.QLabel("Output folder"), 4, 0)
+		grid.addWidget(self.outputEntry, 4, 1)
+		grid.addWidget(self.outputButton, 4, 2)
+		grid.addWidget(QtWidgets.QLabel("The confs are written here, and it becomes the batch folder: "
+		                                "each sample's output goes in a folder named after it."), 5, 1)
+
+		self.preview = QtWidgets.QTableWidget(0, len(self.COLUMNS))
+		self.preview.setHorizontalHeaderLabels(self.COLUMNS)
+		self.preview.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+		self.preview.horizontalHeader().setStretchLastSection(True)
+		layout.addWidget(self.preview)
+		layout.addWidget(QtWidgets.QLabel("Problems"))
+		self.problemsArea = QtWidgets.QPlainTextEdit()
+		self.problemsArea.setReadOnly(True)
+		self.problemsArea.setMaximumHeight(110)
+		layout.addWidget(self.problemsArea)
+
+		buttons = QtWidgets.QDialogButtonBox()
+		self.createButton = buttons.addButton("Create", QtWidgets.QDialogButtonBox.AcceptRole)
+		buttons.addButton(QtWidgets.QDialogButtonBox.Cancel)
+		layout.addWidget(buttons)
+
+		self.assemblyButton.clicked.connect(self.pickAssemblyReads)
+		self.fillButton.clicked.connect(self.pickFillReads)
+		self.templateButton.clicked.connect(self.pickTemplate)
+		self.outputButton.clicked.connect(self.pickOutput)
+		self.noFillBox.toggled.connect(self.refresh)
+		self.templateEntry.textChanged.connect(self.refresh)
+		self.outputEntry.textChanged.connect(self.refresh)
+		self.createButton.clicked.connect(self.create)
+		buttons.rejected.connect(self.reject)
+		self.refresh()
+
+	def pickAssemblyReads(self):
+		paths, __ = QFileDialog.getOpenFileNames(self, "Select the assembly reads (both mates)", "./")
+		if paths:
+			self.setAssemblyReads(paths)
+
+	def pickFillReads(self):
+		paths, __ = QFileDialog.getOpenFileNames(self, "Select the fill reads (both mates)", "./")
+		if paths:
+			self.setFillReads(paths)
+
+	def pickTemplate(self):
+		path, __ = QFileDialog.getOpenFileName(self, "Select the template conf", self.templateEntry.text())
+		if path:
+			self.templateEntry.setText(path)
+
+	def pickOutput(self):
+		folder = QFileDialog.getExistingDirectory(self, "Select the output folder (the batch folder)", "./")
+		if folder:
+			self.outputEntry.setText(folder)
+
+	def setAssemblyReads(self, paths):
+		self.assemblyReads = list(paths)
+		self.refresh()
+
+	def setFillReads(self, paths):
+		self.fillReads = list(paths)
+		self.refresh()
+
+	def options(self):
+		noFill = self.noFillBox.isChecked()
+		return dict(fill=[] if noFill else self.fillReads, no_fill=noFill,
+		            template=self.templateEntry.text().strip(), out=self.outputEntry.text().strip())
+
+	def refresh(self, *args):
+		"""The preview and the problems for what's chosen now; Create only with no problems."""
+		self.fillButton.setEnabled(not self.noFillBox.isChecked())
+		plan = assemblyconf.plan_confs(self.assemblyReads, **self.options())
+		self.assemblyLabel.setText("%d files, %d pairs" % (len(self.assemblyReads), len(plan.confs)))
+		self.fillLabel.setText("%d files" % len(self.fillReads) if self.fillReads else
+		                       "none selected: the _dd pair's sibling without _dd, else the assembly reads")
+		self.preview.setRowCount(len(plan.confs))
+		for row, conf in enumerate(plan.confs):
+			fill = ("%s  %s" % (os.path.basename(conf.fill1), os.path.basename(conf.fill2))) if conf.fill1 else "-"
+			cells = (conf.name, "%s  %s" % (os.path.basename(conf.read1), os.path.basename(conf.read2)), fill,
+			         conf.fill_from, assemblyconf.EXISTING_OUTPUT if conf.has_output else "")
+			for column, text in enumerate(cells):
+				self.preview.setItem(row, column, QtWidgets.QTableWidgetItem(text))
+		self.preview.resizeColumnsToContents()
+		self.problemsArea.setPlainText("\n".join(plan.problems + plan.unused_fill))
+		self.createButton.setEnabled(not plan.problems)
+
+	def create(self):
+		plan, self.written = assemblyconf.confs_from_reads(self.assemblyReads, **self.options())
+		if plan.problems:   # something changed on disk since the preview
+			self.problemsArea.setPlainText("\n".join(plan.problems))
+			self.createButton.setEnabled(False)
+			return
+		self.accept()
+
+
 class Ui_Form(object):
 	def setupUi(self, Form,installationDirectory):
 		ensure_tool_path(installationDirectory)
@@ -43,6 +175,9 @@ class Ui_Form(object):
 		self.inputFileButton = QtWidgets.QPushButton(Form)
 		self.inputFileButton.setGeometry(QtCore.QRect(410, 40, 112, 32))
 		self.inputFileButton.setObjectName("inputFileButton")
+		self.createSamplesButton = QtWidgets.QPushButton(Form)   # #191
+		self.createSamplesButton.setGeometry(QtCore.QRect(405, 80, 152, 50))
+		self.createSamplesButton.setObjectName("createSamplesButton")
 		self.numThreadsCombo = QtWidgets.QComboBox(Form)
 		self.numThreadsCombo.setGeometry(QtCore.QRect(560, 40, 81, 28))
 		self.numThreadsCombo.setObjectName("numThreadsCombo")
@@ -113,6 +248,8 @@ class Ui_Form(object):
 		 #Addition to GUI generated by Qt designer
 
 		self.inputFileButton.clicked.connect(self.selectFiles)
+		self.createSamplesButton.clicked.connect(self.createSamples)
+		self.form = Form
 		self.runButton.clicked.connect(self.performAssembly)
 		self.batch = None
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running)
@@ -124,6 +261,24 @@ class Ui_Form(object):
 		for filename in filenames:
 			self.selectedFilesArea.append((filename.split("/"))[-1])
 		self.confFiles = filenames
+
+	def createSamples(self):
+		"""#191: confs made from read files, by the dialog, replace the selection and are checked."""
+		dialog = CreateSamplesDialog(self.form)
+		if dialog.exec_() != QtWidgets.QDialog.Accepted or not dialog.written:
+			return
+		self.confFiles = list(dialog.written)
+		self.selectedFilesArea.clear()
+		for path in self.confFiles:
+			self.selectedFilesArea.append(os.path.basename(path))
+		self.showLine("\nCreated %d configuration files in %s:\n%s" % (
+			len(self.confFiles), os.path.dirname(self.confFiles[0]), "\n".join(self.confFiles)))
+		try:
+			assemblyconf.load_all(self.confFiles)
+		except assemblyconf.ConfigError as exc:
+			self.showLine("The configuration files have problems:\n" + "\n".join(exc.problems))
+			return
+		self.showLine("All %d configuration files pass the check." % len(self.confFiles))
 
 	def refreshTextArea(self,selected):
 		self.selectedFilesArea.clear()
@@ -183,7 +338,7 @@ class Ui_Form(object):
 
 	def setRunning(self, running):
 		"""While a batch runs, nothing that would change it can be touched (#126)."""
-		for widget in (self.runButton, self.inputFileButton, self.numThreadsCombo, self.memoryCombo,
+		for widget in (self.runButton, self.inputFileButton, self.createSamplesButton, self.numThreadsCombo, self.memoryCombo,
 		               self.intermediateFilesCombo):
 			widget.setEnabled(not running)
 		self.runButton.setText("Running\u2026" if running else "Run")
@@ -213,6 +368,7 @@ class Ui_Form(object):
 		Form.setWindowTitle(_translate("Form", "De novo assembly tool"))
 		self.label.setText(_translate("Form", "Configuration files"))
 		self.inputFileButton.setText(_translate("Form", "Select files"))
+		self.createSamplesButton.setText(_translate("Form", "Create samples\nfrom reads\u2026"))
 		self.numThreadsCombo.setCurrentText(_translate("Form", "1"))
 		self.numThreadsCombo.setItemText(0, _translate("Form", "1"))
 		self.numThreadsCombo.setItemText(1, _translate("Form", "2"))

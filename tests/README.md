@@ -359,7 +359,11 @@ constructed negative-strand genomes: a stop before the first ATG stops pass 1's 
 with Met first (also in the proteins file); a negative-strand model one codon short of an ACG finds
 it upstream when the locus is in the table and stays incomplete when it isn't; a negative-strand ATG
 gene with a bad stop has no start search; a positive and a negative copy of one gene get the same
-notes (apart from the existing "codon(s)" wording). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
+notes (apart from the existing "codon(s)" wording). `ALongerPickedModel` (#221): when the picked
+model is 50 aa and another model among the hits has the gene's 10, the gene is complete in pass 1, and
+in pass 2 for a negative-strand start moved 6 codons (as RL5A); the picked model is still the one
+aligned; with no model among the hits within 10 aa, or a fitting model in `proteinDB` without a hit,
+it stays incomplete. `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 

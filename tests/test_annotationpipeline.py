@@ -185,12 +185,13 @@ class Runner:
         self.calls.append(args)
 
 
-class OneLocusCanStopTheRest(Batch):
-    """Today's loop over the loci ends early when a negative-strand gene's downstream start-codon search
-    meets a stop codon: that `break` (master's annotationQt.py line 453) sits outside the search's own
-    loop. The move keeps it: the locus returns True and the loop stops (#136). Fixing it is #167."""
+class NoLocusStopsTheRest(Batch):
+    """#167: the loop over the loci used to end when a negative-strand gene's downstream start-codon
+    search ended on a stop codon: that check (master's annotationQt.py line 453) sat outside the search's
+    own loop, and the move (#136) kept it as `return True` from the locus. Now the check is inside the
+    loop, as in the other three searches, and every locus is annotated."""
 
-    def test_the_loci_after_the_one_that_stops_are_skipped(self):
+    def test_every_locus_is_annotated_whatever_one_returns(self):
         install = os.path.join(self.dir, "install") + "/"
         db = install + "src/scripts/annotation/proteinDB/"
         os.makedirs(db)
@@ -208,7 +209,7 @@ class OneLocusCanStopTheRest(Batch):
         self.patch_locus(locus)
         ap._gene_models(batch.SampleContext("g.fasta"), genome, [], "g.fasta", None, None, None, None,
                         Runner(), install, self.lines.append)
-        self.assertEqual(seen, order[:2])
+        self.assertEqual(seen, order)
 
     def test_a_genome_with_no_fasta_records_still_reaches_its_first_tool(self):
         # Master read the sequence only inside the locus, after makeblastdb had rejected the file: the
@@ -235,9 +236,9 @@ class OneLocusCanStopTheRest(Batch):
         ap._annotate_locus = fake
         self.addCleanup(setattr, ap, "_annotate_locus", old)
 
-    def test_only_that_one_place_stops_the_loop(self):
+    def test_no_locus_returns_true_any_more(self):
         with open(os.path.join(UTILS, "annotationpipeline.py")) as fh:
-            self.assertEqual(fh.read().count("return True"), 1)
+            self.assertEqual(fh.read().count("return True"), 0)
 
 
 # A genome with two loci, B a real one-exon gene (ATG, nine GCT, TAA at 4..36), A another at 43..75.
@@ -475,6 +476,48 @@ class WeakHitsAndTheGenomesEdges(AMissingGene):
                 self.assertIn("ID=A_gene", str(caught.exception))
         with open(path) as fh:
             self.assertEqual(fh.read(), "g\texonerate\tgene\t1\t100\t.\t+\t.\tID=A_gene\n")
+
+
+def negative_strand_genome(gene, downstream):
+    """#167: B a plain negative-strand gene at 7..36, then A on the negative strand: `gene` (its codons
+    as read, not starting ATG), TAA, then `downstream` (read on, past A's stop), with a stop codon just
+    before A's start, so its upstream search fails at once. Returns (genome, spans)."""
+    read = gene + "TAA" + downstream            # A as its downstream start search reads it
+    head = "CCC" + "TTA" + "AGC" * 9 + "CAT" + "CCC"
+    a_end = len(head) + len(read)
+    genome = head + reverse_complement(read) + "TTA" + "CCC"
+    return genome, {"A": (a_end - len(gene) + 1, a_end), "B": (7, 36)}
+
+
+def reverse_complement(seq):
+    return seq[::-1].translate(str.maketrans("ACGT", "TGCA"))
+
+
+class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
+    """#167: pass 1's negative-strand downstream start search now stops at the first stop codon, as the
+    other three start searches do, and the locus goes to refinement like any failed search."""
+
+    def test_a_stop_before_the_first_atg_stops_the_search(self):
+        # Read downstream: GCT, TAA, GCT, then ATG. It used to scan past the stop and take that ATG,
+        # three codons in (a "valid" ORF short of the reference protein's start).
+        genome, span = negative_strand_genome("GCT" + "TAA" + "GCT" + "ATG" + "GCT" * 6, "GCT" * 25)
+        ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
+        self.assertNotIn("Valid start codon found downstream!", read["warn"])
+        self.assertNotIn("A valid ORF has been found for gene A!", read["warn"])
+        self.assertIn("- Found a stop codon while searching for start codon downstream! \n"
+                      "Start codon could not be found downstream\n", read["warn"])
+        self.assertIn("incomplete ORF for gene A after prediction refinement!", read["warn"])
+        self.assertIn("ID=A_gene", read["gff"])
+
+    def test_a_window_with_no_atg_ending_on_a_stop_skips_nothing(self):
+        # No ATG in the 29 codons read, and the last one is TGA: the stray check fired on it and the
+        # locus returned True, so A was never written and every locus after it was skipped.
+        genome, span = negative_strand_genome("GCT" * 10, "GCT" * 17 + "TGA" + "GCT" * 5)
+        ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
+        self.assertIn("ID=A_gene", read["gff"])
+        self.assertIn("ID=B_gene", read["gff"])
+        self.assertIn("- Found a stop codon while searching for start codon downstream! \n"
+                      "Start codon could not be found downstream\n", read["warn"])
 
 
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"

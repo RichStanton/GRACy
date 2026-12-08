@@ -341,8 +341,8 @@ pairs, and that the current sample is marked `  <---` whatever its file name sty
 no Qt or toolchain (Biopython only), so it runs in CI: genomes whose FASTA isn't there fail in stage
 "gene models" before any tool runs and drive the batch (`<genome>_FAILED`, `batch_summary.txt`, selection
 order, `on_sample`, the scratch folder), plus `check_inputs()`'s two checks, `reverse_complement` and
-`check_cds` pinned as they are, and the early stop of the loop over the loci (master's `break` at line
-453). `AMissingGene` (#186) runs `_gene_models` on a two-locus fixture (B a real one-exon gene) with
+`check_cds` pinned as they are, and that no locus ends the loop over the loci any more (#167; master's
+`break` at line 453 did). `AMissingGene` (#186) runs `_gene_models` on a two-locus fixture (B a real one-exon gene) with
 canned tblastn and exonerate outputs: no tblastn hit, no exonerate alignment, and no alignment in the
 refinement each skip A with its warning and annotate B, in a thread with a 30 s timeout (two of them
 hung before); the batch summary names the missing loci. `AFrameshiftedModel` (#190) reuses it with
@@ -352,8 +352,10 @@ none, and the GFF and CDS are unchanged. `WeakHitsAndTheGenomesEdges` (#212): a 
 gene, 1.7e-16 and 1e-10 are annotated, the lowest e-value in the hits file decides; a positive-strand
 gene next to position 1 (whose start search wrapped round to an ATG at the genome's end, a start of
 -5) and a negative-strand gene ending at the genome's end stop their searches at the edge; the GFF
-refuses a feature outside the genome. The fixture is the per-locus one #167 can
-reuse. `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
+refuses a feature outside the genome. `TheNegativeStrandsDownstreamStartSearch` (#167), on two
+constructed negative-strand genomes: a stop before the first ATG stops pass 1's downstream start search
+(it used to take the ATG past it), and a window with no ATG ending on a stop no longer ends the loop
+(A and B are both annotated; the GFF was empty). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 

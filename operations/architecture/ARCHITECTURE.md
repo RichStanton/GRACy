@@ -387,9 +387,11 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   `exonerate` for its structure, then rebuilds the exons and CDS and searches for start and stop
   codons, with a second, refining pass (~990 lines in one function; splitting it is #158). The BLAST
   database is built once per genome, before the loop, beside the genome's copy (#160; it was rebuilt for
-  every locus, beside the user's genome). One path ends the loop
-  early: on the negative strand, a downstream start-codon search that meets a stop codon skips the
-  remaining loci (a `break` outside its own loop in the original; kept by the move, pinned by a test; #167).
+  every locus, beside the user's genome). Every locus is annotated: the
+  first pass's negative-strand downstream start search had its stop-codon check after its loop (in
+  the original, a `break` that ended the loop over the loci when the window ended on a stop, and a
+  search that ran past stops); since #167 the check is inside the loop, as in the other three start
+  searches, so that search stops at the first stop codon and the locus goes to refinement.
   A locus with no alignment (no tblastn hit, or no exonerate alignment in the first or the refining
   pass) is a **missing gene** (#186): `_annotate_locus` raises `MissingLocus`, `_gene_models` writes
   `Missing gene: locus <X> did not provide any alignment` to the warnings file and the log, skips it and

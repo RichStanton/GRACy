@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -237,6 +238,148 @@ class OneLocusCanStopTheRest(Batch):
     def test_only_that_one_place_stops_the_loop(self):
         with open(os.path.join(UTILS, "annotationpipeline.py")) as fh:
             self.assertEqual(fh.read().count("return True"), 1)
+
+
+# A genome with two loci, B a real one-exon gene (ATG, nine GCT, TAA at 4..36), A another at 43..75.
+MISSING_GENOME = "CCC" + "ATG" + "GCT" * 9 + "TAA" + "CCCCCC" + "ATG" + "GCT" * 9 + "TAA" + "GGG"
+ALIGNMENT = """Command line: [exonerate --model protein2genome tempFasta.fasta g.fasta]
+Hostname: [stub]
+
+C4 Alignment:
+------------
+         Query: %(locus)s
+        Target: g
+         Model: protein2genome:local
+     Raw score: 50
+   Query range: 0 -> 10
+  Target range: %(start0)d -> %(end)d
+
+# --- START OF GFF DUMP ---
+#
+#
+# seqname source feature start end score strand frame attributes
+#
+#
+#
+#
+#
+#
+#
+g\texonerate:protein2genome:local\tgene\t%(start)d\t%(end)d\t50\t+\t.\tgene_id 1 ; sequence %(locus)s
+g\texonerate:protein2genome:local\tcds\t%(start)d\t%(end)d\t.\t+\t.\t.
+g\texonerate:protein2genome:local\texon\t%(start)d\t%(end)d\t.\t+\t.\tinsertions 0 ; deletions 0
+# --- END OF GFF DUMP ---
+-- completed exonerate analysis
+"""
+NO_ALIGNMENT = """Command line: [exonerate --model protein2genome tempFasta.fasta g.fasta]
+Hostname: [stub]
+-- completed exonerate analysis
+"""
+SPAN = {"A": (43, 72), "B": (4, 33)}
+
+
+class CannedTools:
+    """tblastn and exonerate as a stub: canned outputs per locus (A's from `a`), no tool run."""
+
+    def __init__(self, a):
+        self.a, self.calls = a, []
+
+    def run(self, tool, *args, stdout=None, **kwargs):
+        self.calls.append((tool,) + args)
+        if tool == "tblastn":
+            locus = os.path.basename(args[args.index("-query") + 1]).replace("_models.fasta", "")
+            text = "" if (locus == "A" and self.a == "no hit") else \
+                "%s1\tg\t100.0\t10\t0\t0\t1\t10\t%d\t%d\t1e-5\t50\n" % ((locus,) + SPAN[locus])
+        elif tool == "exonerate":
+            with open("tempFasta.fasta") as fh:
+                locus = fh.readline()[1:].strip()
+            refining = "--refine" in args
+            if locus == "A" and (self.a == "no alignment" or (self.a == "no refined alignment" and refining)):
+                text = NO_ALIGNMENT
+            else:
+                start, end = SPAN[locus]
+                text = ALIGNMENT % {"locus": locus, "start0": start - 1, "start": start, "end": end}
+        else:
+            return
+        with open(stdout, "w") as fh:
+            fh.write(text)
+
+
+class AMissingGene(Batch):
+    """#186: a locus that gives no alignment (no tblastn hit, or no exonerate alignment in the first
+    pass or the refinement) is a missing gene: a warning, the locus skipped, the other loci annotated
+    and the genome completed. No hit failed the genome (IndexError); no exonerate alignment hung it
+    forever (`readline()` gives "" at the end of a file, never the None the guards waited for)."""
+
+    def annotate(self, a, a_model_length=10):
+        install = os.path.join(self.dir, "install") + "/"
+        db = install + "src/scripts/annotation/proteinDB/"
+        os.makedirs(db)
+        for locus, length in (("A", a_model_length), ("B", 10)):
+            with open(db + locus + "_models.fasta", "w") as fh:
+                fh.write(">%s1\n%s\n" % (locus, "M" + "A" * (length - 1)))
+        os.chdir(self.scratch)
+        genome = os.path.join(self.scratch, "g.fasta")
+        with open(genome, "w") as fh:
+            fh.write(">g\n%s\n" % MISSING_GENOME)
+        ctx = batch.SampleContext("g.fasta")
+        files = [open(name, "w") for name in ("gff", "warn", "cds", "log")]
+        done, error = [], []
+
+        def run():
+            try:
+                ap._gene_models(ctx, genome, [], "g.fasta", *files, CannedTools(a), install, self.lines.append)
+                done.append(True)
+            except Exception as exc:
+                error.append(exc)
+        worker = threading.Thread(target=run, daemon=True)   # the hang never returns
+        worker.start()
+        worker.join(30)
+        self.assertFalse(worker.is_alive(), "annotation hung on locus A")
+        if error:
+            raise error[0]
+        for fh in files:
+            fh.close()
+        read = {}
+        for name in ("gff", "warn", "cds", "log"):
+            with open(name) as fh:
+                read[name] = fh.read()
+        return ctx, read
+
+    def assertMissingA(self, ctx, read):
+        self.assertIn("Missing gene: locus A did not provide any alignment\n", read["warn"])
+        self.assertIn("Missing gene: locus A did not provide any alignment", read["log"])
+        self.assertIn("\tgene\t4\t33\t", read["gff"])
+        self.assertIn("ID=B_gene", read["gff"])
+        self.assertNotIn("ID=A_", read["gff"])
+        self.assertIn(">B", read["cds"])
+        self.assertNotIn(">A", read["cds"])
+        self.assertEqual(ctx.warnings, ["1 locus missing: A"])
+
+    def test_both_loci_found(self):
+        ctx, read = self.annotate("found")
+        self.assertIn("ID=A_gene", read["gff"])
+        self.assertIn("ID=B_gene", read["gff"])
+        self.assertEqual(ctx.warnings, [])
+
+    def test_no_tblastn_hit(self):
+        self.assertMissingA(*self.annotate("no hit"))
+
+    def test_no_exonerate_alignment(self):
+        self.assertMissingA(*self.annotate("no alignment"))
+
+    def test_no_alignment_in_the_refinement(self):
+        # A 50-residue model for a 10-codon gene: the first pass isn't valid, so A is refined.
+        self.assertMissingA(*self.annotate("no refined alignment", a_model_length=50))
+
+    def test_the_batch_summary_names_the_missing_loci(self):
+        ctx = batch.SampleContext("g.fasta")
+        ap._record_missing(ctx, ["UL128", "RL13"])
+        self.assertEqual(ctx.warnings, ["2 loci missing: UL128, RL13"])
+        ctx.logFile = None
+        summary = batch.format_summary([batch.record_success(ctx)])
+        self.assertIn("Completed with warnings:", summary)
+        self.assertIn("g.fasta: 2 loci missing: UL128, RL13", summary)
 
 
 class TheGenomeIsUsedAsACopy(Batch):

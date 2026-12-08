@@ -337,7 +337,11 @@ no Qt or toolchain (Biopython only), so it runs in CI: genomes whose FASTA isn't
 "gene models" before any tool runs and drive the batch (`<genome>_FAILED`, `batch_summary.txt`, selection
 order, `on_sample`, the scratch folder), plus `check_inputs()`'s two checks, `reverse_complement` and
 `check_cds` pinned as they are, and the early stop of the loop over the loci (master's `break` at line
-453). `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
+453). `AMissingGene` (#186) runs `_gene_models` on a two-locus fixture (B a real one-exon gene) with
+canned tblastn and exonerate outputs: no tblastn hit, no exonerate alignment, and no alignment in the
+refinement each skip A with its warning and annotate B, in a thread with a 30 s timeout (two of them
+hung before); the batch summary names the missing loci. The fixture is the per-locus one #167 can
+reuse. `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 

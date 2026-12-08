@@ -85,6 +85,22 @@ def check_cds(cds):
 
 
 
+class MissingLocus(Exception):
+	"""A locus with no alignment in this genome (no tblastn hit, or no exonerate alignment in the first
+	pass or the refinement): a missing gene, e.g. a deletion. The locus is skipped (#186)."""
+
+	def __init__(self, locus):
+		super().__init__(locus)
+		self.locus = locus
+
+
+def _record_missing(ctx, missing):
+	"""The genome's one warning for its missing genes, in the batch summary (#186)."""
+	if missing:
+		ctx.warnings.append("%d %s missing: %s" % (len(missing), "locus" if len(missing) == 1 else "loci",
+		                                           ", ".join(missing)))
+
+
 def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile, logFile,
                     runner, installationDirectory, log):
 	"""One locus (proteinDB/<locus>_models.fasta) on one genome: the best model, its structure, start and
@@ -112,6 +128,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	blastFile = open("outputBlast.txt")
 	bestCoverage = 0
 	blastLine = blastFile.readline().rstrip()
+	if not blastLine:   # no hit: no model matches this genome (#186: was an IndexError that failed it)
+		blastFile.close()
+		raise MissingLocus(locus)
 	blastField = blastLine.split("\t")
 	alignmentLength = int(blastField[7]) - int(blastField[6])
 	bestCoverage = alignmentLength
@@ -148,19 +167,21 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	exResult = open("outputExonerate")
 	line = exResult.readline().rstrip()
 	while not "Query range:" in line:
-		line = exResult.readline().rstrip()
-		if line is None:
-			print("WARNING no protein found for ", locus)
-			warnings.append("Missing gene: locus "+locus+" did not provide any alignment")
+		raw = exResult.readline()
+		if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
+			exResult.close()
+			raise MissingLocus(locus)
+		line = raw.rstrip()
 	exResult.close()
 
 	#Reconstruct Exons  **********************************************************************
 	exResult = open("outputExonerate")
 	while not line == "# --- START OF GFF DUMP ---":
-		line = exResult.readline().rstrip()
-		if line is None:
-			#print "WARNING no protein found for ", locus
-			warnings.append("Missing gene: locus "+locus+" did not provide any alignment")
+		raw = exResult.readline()
+		if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
+			exResult.close()
+			raise MissingLocus(locus)
+		line = raw.rstrip()
 	for a in range(10):
 		line = exResult.readline().rstrip()
 
@@ -168,10 +189,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	exon = {}
 	#Collect the exonerate output
 	while not line == "# --- END OF GFF DUMP ---":
-		line = exResult.readline().rstrip()
-		if line is None:
-			#print "WARNING no protein found for ", locus
-			warnings.append("Missing gene: locus "+locus+" did not provide any alignment")
+		raw = exResult.readline()
+		if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
+			exResult.close()
+			raise MissingLocus(locus)
+		line = raw.rstrip()
 		fields = line.split("\t")
 		if not line == "# --- END OF GFF DUMP ---":
 			if fields[2]=="gene":
@@ -475,21 +497,21 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		exResult = open("outputExonerate")
 		line = exResult.readline().rstrip()
 		while not "Query range:" in line:
-			line = exResult.readline().rstrip()
-			if line is None:
-				print("WARNING no protein found for ", locus)
-				warnings.append(
-					"Missing gene: locus "+locus+" did not provide any alignment")
+			raw = exResult.readline()
+			if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
+				exResult.close()
+				raise MissingLocus(locus)
+			line = raw.rstrip()
 		exResult.close()
 
 		#Reconstruct Exons  **********************************************************************
 		exResult = open("outputExonerate")
 		while not line == "# --- START OF GFF DUMP ---":
-			line = exResult.readline().rstrip()
-			if line is None:
-				#print "WARNING no protein found for ", locus
-				warnings.append(
-					"Missing gene: locus "+locus+" did not provide any alignment")
+			raw = exResult.readline()
+			if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
+				exResult.close()
+				raise MissingLocus(locus)
+			line = raw.rstrip()
 		for a in range(10):
 			line = exResult.readline().rstrip()
 
@@ -497,11 +519,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		exon = {}
 		#Collect the exonerate output
 		while not line == "# --- END OF GFF DUMP ---":
-			line = exResult.readline().rstrip()
-			if line is None:
-				#print "WARNING no protein found for ", locus
-				warnings.append(
-					"Missing gene: locus "+locus+" did not provide any alignment")
+			raw = exResult.readline()
+			if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
+				exResult.close()
+				raise MissingLocus(locus)
+			line = raw.rstrip()
 			fields = line.split("\t")
 			if not line == "# --- END OF GFF DUMP ---":
 				if fields[2] == "gene":
@@ -994,13 +1016,22 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 
 	# The BLAST database every locus's tblastn searches: built once per genome, beside the copy (#160).
 	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
+	missing = []
 	for f in prot2map:
 		# The locus returns True where its body used to `break` out of this loop (a negative-strand gene
 		# whose downstream start-codon search meets a stop codon): the remaining loci are skipped, as before
 		# (#167: the `break` was meant for the search's own loop).
-		if _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
-		                   logFile, runner, installationDirectory, log):
-			break
+		try:
+			if _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
+			                   logFile, runner, installationDirectory, log):
+				break
+		except MissingLocus as gone:   # a missing gene: skipped, the others annotated (#186)
+			message = "Missing gene: locus "+gone.locus+" did not provide any alignment"
+			warnFile.write(message+"\n")
+			logFile.write(message+"\n")
+			log(message+"\n")
+			missing.append(gone.locus)
+	_record_missing(ctx, missing)
 	remove_files("tempFasta.fasta", "outputExonerate", "outputBlast.txt")
 
 

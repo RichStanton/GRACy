@@ -389,6 +389,13 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   every locus, beside the user's genome). One path ends the loop
   early: on the negative strand, a downstream start-codon search that meets a stop codon skips the
   remaining loci (a `break` outside its own loop in the original; kept by the move, pinned by a test; #167).
+  A locus with no alignment (no tblastn hit, or no exonerate alignment in the first or the refining
+  pass) is a **missing gene** (#186): `_annotate_locus` raises `MissingLocus`, `_gene_models` writes
+  `Missing gene: locus <X> did not provide any alignment` to the warnings file and the log, skips it and
+  goes on, and the genome completes with one batch-summary warning (`2 loci missing: UL128, RL13`).
+  Before, no hit failed the whole genome (`IndexError`), and no exonerate alignment hung it forever: the
+  end-of-file guards waited for `readline()` to return `None`, which it never does. The frameshift
+  warnings are still collected and never written (#190).
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

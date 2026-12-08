@@ -7,7 +7,7 @@
 # WARNING! All changes made in this file will be lost!
 
 from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtWidgets import QFileDialog 
+from PyQt5.QtWidgets import QFileDialog
 from PyQt5.QtWidgets import QMessageBox
 from PyQt5.QtWidgets import QInputDialog
 import os,sys
@@ -152,10 +152,8 @@ class Ui_Form(object):
 		self.batchPassword = ""
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running, message=CLOSE_REFUSED)
 
-
 	onlyfiles = []
 	ifolder = ""
-
 
 	def selectFiles(self):
 		# The chosen files are paired by name, not by position; if any can't be paired, the whole
@@ -202,8 +200,6 @@ class Ui_Form(object):
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq.gz","").split("/"))[-1]+"  <---")
 				else:
 					self.selectedFilesArea.append((item[0].replace("_R1_001.fq.gz","").split("/"))[-1])
-			
-		
 
 	def selectProjectTable(self):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select project info file","./")
@@ -234,7 +230,6 @@ class Ui_Form(object):
 		msg.setDetailedText(detail)
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
-
 
 	def submitSamples(self):
 		settings = dbsubmissionpipeline.RunSettings(

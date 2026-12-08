@@ -348,7 +348,11 @@ refinement each skip A with its warning and annotate B, in a thread with a 30 s 
 hung before); the batch summary names the missing loci. `AFrameshiftedModel` (#190) reuses it with
 frameshift attributes on chosen exons: a written first-pass or refined model's frameshifts give one
 warnings-file line per exon and one summary phrase, a first-pass model thrown away for refinement gives
-none, and the GFF and CDS are unchanged. The fixture is the per-locus one #167 can
+none, and the GFF and CDS are unchanged. `WeakHitsAndTheGenomesEdges` (#212): a 3.4 hit is a missing
+gene, 1.7e-16 and 1e-10 are annotated, the lowest e-value in the hits file decides; a positive-strand
+gene next to position 1 (whose start search wrapped round to an ATG at the genome's end, a start of
+-5) and a negative-strand gene ending at the genome's end stop their searches at the edge; the GFF
+refuses a feature outside the genome. The fixture is the per-locus one #167 can
 reuse. `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.

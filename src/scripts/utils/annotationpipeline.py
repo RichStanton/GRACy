@@ -88,11 +88,51 @@ def check_cds(cds):
 
 class MissingLocus(Exception):
 	"""A locus with no alignment in this genome (no tblastn hit, or no exonerate alignment in the first
-	pass or the refinement): a missing gene, e.g. a deletion. The locus is skipped (#186)."""
+	pass or the refinement; #186), or whose best hit is too weak to be the gene (#212): a missing gene,
+	e.g. a deletion. The locus is skipped. `message` is its warning line."""
 
-	def __init__(self, locus):
+	def __init__(self, locus, message=None):
 		super().__init__(locus)
 		self.locus = locus
+		self.message = message or "Missing gene: locus "+locus+" did not provide any alignment"
+
+
+# A locus whose best tblastn hit has a higher e-value is a missing gene (#212). Measured on 9 strains
+# (Merlin and 8 from hcmv_genomes.fasta), every real gene's best hit is 1.7e-16 or lower (RL9A, a
+# 47-aa protein, the worst); on a 10 kb slice of Merlin, the best hit of a gene that isn't in it is
+# 8.8e-05, and UL128 cut out of Merlin gives 3.4. 1e-10 is about six orders of magnitude from both.
+MAX_EVALUE = 1e-10
+
+
+def _best_evalue(path):
+	"""The lowest e-value (column 11) in a tblastn outfmt 6 file, or None if it has no hit."""
+	values = [float(line.split("\t")[10]) for line in open(path).read().splitlines() if line.strip()]
+	return min(values) if values else None
+
+
+def _codon_at(genomeSeq, start, end, reverse=False):
+	"""genomeSeq[start:end] (reverse-complemented with `reverse`), or None where the slice passes the
+	genome's edge (#212): a codon search reaching either end has found nothing. Unbounded, a negative
+	index wrapped round to the genome's end (UL29's start at -297), and past the end gave short slices."""
+	if start < 0 or end < 0 or max(start, end) > len(genomeSeq):
+		return None
+	codon = genomeSeq[start:end]
+	return reverse_complement(codon) if reverse else codon
+
+
+class _CheckedGff:
+	"""The GFF file, refusing a feature outside 1..genome length (#212): after the bounded searches only
+	a bug can write one, so it fails the genome loudly (ADR-0004) rather than write invalid GFF."""
+
+	def __init__(self, gffFile, genomeLength):
+		self.gffFile, self.genomeLength = gffFile, genomeLength
+
+	def write(self, text):
+		for line in text.splitlines():
+			fields = line.split("\t")
+			if len(fields) > 4 and not all(1 <= int(n) <= self.genomeLength for n in fields[3:5]):
+				raise ValueError("a GFF feature outside the genome (1..%d): %s" % (self.genomeLength, line))
+		self.gffFile.write(text)
 
 
 def _record_missing(ctx, missing):
@@ -151,6 +191,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	if not blastLine:   # no hit: no model matches this genome (#186: was an IndexError that failed it)
 		blastFile.close()
 		raise MissingLocus(locus)
+	bestEvalue = _best_evalue("outputBlast.txt")
+	if bestEvalue > MAX_EVALUE:   # noise, not the gene: it was annotated wherever the hit landed (#212)
+		blastFile.close()
+		raise MissingLocus(locus, "Missing gene: locus %s's best tblastn hit is too weak (e-value %s, above %s)"
+		                   % (locus, "%g" % bestEvalue, "%g" % MAX_EVALUE))
 	blastField = blastLine.split("\t")
 	alignmentLength = int(blastField[7]) - int(blastField[6])
 	bestCoverage = alignmentLength
@@ -260,7 +305,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if not cdsSeq[:3]=="ATG":
 				foundStartCodon = False
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-					newStart = genomeSeq[int(exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3]
+					newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
+					if newStart is None:   # the genome's edge: not found (#212)
+						foundStartCodon = False
+						notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
+						break
 					if newStart == "ATG":
 						notes += "Valid start codon found upstream!\n"
 						exon[locus][0]=(int(exon[locus][0][0])-a*3-3,exon[locus][0][1],exon[locus][0][2])
@@ -280,7 +329,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if foundStartCodon == False:
 					notes += "- Looking for start codon downstream....\n"
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						newStart = genomeSeq[int(exon[locus][0][0])-1+a*3:int(exon[locus][0][0])-1+a*3+3]
+						newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1+a*3, int(exon[locus][0][0])-1+a*3+3)
+						if newStart is None:   # the genome's edge: not found (#212)
+							foundStartCodon = False
+							notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
+							break
 						if newStart == "ATG":
 							notes += "Valid start codon found downstream!\n"
 							exon[locus][0]=(int(exon[locus][0][0])+a*3,exon[locus][0][1],exon[locus][0][2])
@@ -304,7 +357,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				foundStartCodon = False
 				notes += "- Looking for start codon upstream....\n"
 				for a in range(len(sequence)-int(int(len(cdsSeq)/3))+30):
-					newStart = reverse_complement(genomeSeq[int(exon[locus][-1][1])+a*3:int(exon[locus][-1][1])+a*3+3])
+					newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3, reverse=True)
+					if newStart is None:   # the genome's edge: not found (#212)
+						foundStartCodon = False
+						notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
+						break
 					if newStart == "ATG":
 						notes += "Valid start codon found upstream!\n"
 						exon[locus][-1]=(int(exon[locus][-1][0]),int(exon[locus][-1][1])+a*3+3,exon[locus][-1][2])
@@ -325,7 +382,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					notes += "- Looking for start codon downstream....\n"
 
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						newStart = reverse_complement(genomeSeq[int(exon[locus][-1][1])-a*3-3:int(exon[locus][-1][1])-a*3])
+						newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])-a*3-3, int(exon[locus][-1][1])-a*3, reverse=True)
+						if newStart is None:   # the genome's edge: not found (#212)
+							foundStartCodon = False
+							notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
+							break
 
 						if newStart == "ATG":
 							notes += "Valid start codon found downstream!\n"
@@ -352,7 +413,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				notes += "- Looking for stop codon downstream....\n"
 				foundStopCodon = False
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-					newStop = genomeSeq[int(exon[locus][-1][1])+a*3:int(exon[locus][-1][1])+a*3+3]
+					newStop = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3)
+					if newStop is None:   # the genome's edge: not found (#212)
+						notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
+						break
 					if newStop == "TAA" or newStop=="TGA" or newStop=="TAG":
 						notes += "Valid stop codon found downstream\n"
 						exon[locus][0]=(int(exon[locus][0][0]),int(exon[locus][-1][1])+a*3,exon[locus][0][2])
@@ -369,7 +433,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if not cdsSeq[-3:]=="TGA" and not cdsSeq[-3:]=="TAA" and not cdsSeq[-3:]=="TAG":
 				notes += "- Looking for stop codon downstream....\n"
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-					newStop = reverse_complement(genomeSeq[int(exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3])
+					newStop = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3, reverse=True)
+					if newStop is None:   # the genome's edge: not found (#212)
+						notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
+						break
 					if newStop == "TAA" or newStop=="TGA" or newStop=="TAG":
 						notes += "Valid stop codon found downstream\n"
 						exon[locus][0]=(int(exon[locus][0][0])-a*3,exon[locus][0][1],exon[locus][0][2])
@@ -596,8 +663,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if not cdsSeq[:3] == "ATG":
 					foundStartCodon = False
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						newStart = genomeSeq[int(
-							exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3]
+						newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
+						if newStart is None:   # the genome's edge: not found (#212)
+							foundStartCodon = False
+							notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
+							break
 						if newStart == "ATG":
 							notes += "Valid start codon found upstream!\n"
 							exon[locus][0] = (
@@ -621,8 +691,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if foundStartCodon == False:
 						notes += "- Looking for start codon downstream....\n"
 						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-							newStart = genomeSeq[int(
-								exon[locus][0][0])-1+a*3+3:int(exon[locus][0][0])-1+a*3]
+							newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1+a*3+3, int(exon[locus][0][0])-1+a*3)
+							if newStart is None:   # the genome's edge: not found (#212)
+								foundStartCodon = False
+								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
+								break
 							if newStart == "ATG":
 								notes += "Valid start codon found downstream!\n"
 								exon[locus][0] = (
@@ -650,8 +723,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					foundStartCodon = False
 					notes += "- Looking for start codon upstream....\n"
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						newStart = reverse_complement(
-							genomeSeq[int(exon[locus][-1][1])+a*3:int(exon[locus][-1][1])+a*3+3])
+						newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3, reverse=True)
+						if newStart is None:   # the genome's edge: not found (#212)
+							foundStartCodon = False
+							notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
+							break
 						if newStart == "ATG":
 							notes += "Valid start codon found upstrean!\n"
 							exon[locus][-1] = (int(exon[locus][-1][0]), int(
@@ -675,7 +751,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if foundStartCodon == False:
 						notes += "- Looking for start codon downstream....\n"
 						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-							newStart = reverse_complement(genomeSeq[int(exon[locus][-1][1])-a*3-3:int(exon[locus][-1][1])-a*3])
+							newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])-a*3-3, int(exon[locus][-1][1])-a*3, reverse=True)
+							if newStart is None:   # the genome's edge: not found (#212)
+								foundStartCodon = False
+								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
+								break
 							if newStart == "ATG":
 								notes += "Valid start codon found dowstream!\n"
 								exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])-a*3, exon[locus][-1][2])
@@ -704,8 +784,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					notes += "- Looking for stop codon downstream....\n"
 					foundStopCodon = False
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						newStop = genomeSeq[int(
-							exon[locus][-1][1])+a*3:int(exon[locus][-1][1])+a*3+3]
+						newStop = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3)
+						if newStop is None:   # the genome's edge: not found (#212)
+							notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
+							break
 						if newStop == "TAA" or newStop == "TGA" or newStop == "TAG":
 							notes += "Valid stop codon found downstream!\n"
 							exon[locus][0] = (int(exon[locus][0][0]), int(
@@ -727,8 +809,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					foundStopCodon = False
 					notes += "- Looking for stop codon downstream....\n"
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-						newStop = reverse_complement(
-							genomeSeq[int(exon[locus][0][0])-1-a*3-3:int(exon[locus][0][0])-1-a*3])
+						newStop = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3, reverse=True)
+						if newStop is None:   # the genome's edge: not found (#212)
+							notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
+							break
 
 						if newStop == "TAA" or newStop == "TGA" or newStop == "TAG":
 							notes += "Valid stop codon found downstream!\n"
@@ -1041,6 +1125,7 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 		if f[-13:] == "_models.fasta":
 			prot2map.append(f)
 
+	gffFile = _CheckedGff(gffFile, len(genomeSeq or ""))   # no feature outside the genome (#212)
 	# The BLAST database every locus's tblastn searches: built once per genome, beside the copy (#160).
 	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
 	missing, frameshifted = [], []
@@ -1053,7 +1138,7 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 			                   logFile, runner, installationDirectory, log, frameshifted):
 				break
 		except MissingLocus as gone:   # a missing gene: skipped, the others annotated (#186)
-			message = "Missing gene: locus "+gone.locus+" did not provide any alignment"
+			message = gone.message
 			warnFile.write(message+"\n")
 			logFile.write(message+"\n")
 			log(message+"\n")

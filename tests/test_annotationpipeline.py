@@ -265,8 +265,8 @@ C4 Alignment:
 #
 #
 #
-g\texonerate:protein2genome:local\tgene\t%(start)d\t%(end)d\t50\t+\t.\tgene_id 1 ; sequence %(locus)s
-g\texonerate:protein2genome:local\tcds\t%(start)d\t%(end)d\t.\t+\t.\t.
+g\texonerate:protein2genome:local\tgene\t%(start)d\t%(end)d\t50\t%(strand)s\t.\tgene_id 1 ; sequence %(locus)s
+g\texonerate:protein2genome:local\tcds\t%(start)d\t%(end)d\t.\t%(strand)s\t.\t.
 %(exons)s# --- END OF GFF DUMP ---
 -- completed exonerate analysis
 """
@@ -275,10 +275,10 @@ Hostname: [stub]
 -- completed exonerate analysis
 """
 SPAN = {"A": (43, 72), "B": (4, 33)}
-EXON = "g\texonerate:protein2genome:local\texon\t%d\t%d\t.\t+\t.\t%s\n"
+EXON = "g\texonerate:protein2genome:local\texon\t%d\t%d\t.\t%s\t.\t%s\n"
 
 
-def exons(start, end, attributes=None):
+def exons(start, end, attributes=None, strand="+"):
     """The GFF dump's exon lines: the span cut into len(attributes) touching exons (the same CDS), each
     with its attributes; one exon with no frameshift by default."""
     attributes = attributes or ["insertions 0 ; deletions 0"]
@@ -286,23 +286,26 @@ def exons(start, end, attributes=None):
     lines = []
     for i, attribute in enumerate(attributes):
         last = end if i == len(attributes) - 1 else start + step * (i + 1) - 1
-        lines.append(EXON % (start + step * i, last, attribute))
+        lines.append(EXON % (start + step * i, last, strand, attribute))
     return "".join(lines)
 
 
 class CannedTools:
-    """tblastn and exonerate as a stub: canned outputs per locus (A's from `a`), no tool run."""
+    """tblastn and exonerate as a stub: canned outputs per locus (A's from `a`), no tool run. Each locus's
+    hit and model span `span[locus]` on `strand`; A's tblastn hit has e-value `a_evalue`."""
 
-    def __init__(self, a, attributes=None):
+    def __init__(self, a, attributes=None, span=None, strand="+", a_evalue="1e-30"):
         # attributes: {(locus, refining): [one exon's exonerate attributes, ...]}, else one plain exon
         self.a, self.calls, self.attributes = a, [], attributes or {}
+        self.span, self.strand, self.a_evalue = span or SPAN, strand, a_evalue
 
     def run(self, tool, *args, stdout=None, **kwargs):
         self.calls.append((tool,) + args)
         if tool == "tblastn":
             locus = os.path.basename(args[args.index("-query") + 1]).replace("_models.fasta", "")
+            evalue = self.a_evalue if locus == "A" else "1e-30"
             text = "" if (locus == "A" and self.a == "no hit") else \
-                "%s1\tg\t100.0\t10\t0\t0\t1\t10\t%d\t%d\t1e-5\t50\n" % ((locus,) + SPAN[locus])
+                "%s1\tg\t100.0\t10\t0\t0\t1\t10\t%d\t%d\t%s\t50\n" % ((locus,) + self.span[locus] + (evalue,))
         elif tool == "exonerate":
             with open("tempFasta.fasta") as fh:
                 locus = fh.readline()[1:].strip()
@@ -310,9 +313,10 @@ class CannedTools:
             if locus == "A" and (self.a == "no alignment" or (self.a == "no refined alignment" and refining)):
                 text = NO_ALIGNMENT
             else:
-                start, end = SPAN[locus]
+                start, end = self.span[locus]
                 text = ALIGNMENT % {"locus": locus, "start0": start - 1, "start": start, "end": end,
-                                    "exons": exons(start, end, self.attributes.get((locus, refining)))}
+                                    "strand": self.strand,
+                                    "exons": exons(start, end, self.attributes.get((locus, refining)), self.strand)}
         else:
             return
         with open(stdout, "w") as fh:
@@ -325,7 +329,7 @@ class AMissingGene(Batch):
     and the genome completed. No hit failed the genome (IndexError); no exonerate alignment hung it
     forever (`readline()` gives "" at the end of a file, never the None the guards waited for)."""
 
-    def annotate(self, a, a_model_length=10, attributes=None):
+    def annotate(self, a, a_model_length=10, attributes=None, sequence=MISSING_GENOME, **tools):
         install = os.path.join(self.dir, "install") + "/"
         db = install + "src/scripts/annotation/proteinDB/"
         os.makedirs(db)
@@ -335,14 +339,14 @@ class AMissingGene(Batch):
         os.chdir(self.scratch)
         genome = os.path.join(self.scratch, "g.fasta")
         with open(genome, "w") as fh:
-            fh.write(">g\n%s\n" % MISSING_GENOME)
+            fh.write(">g\n%s\n" % sequence)
         ctx = batch.SampleContext("g.fasta")
         files = [open(name, "w") for name in ("gff", "warn", "cds", "log")]
         done, error = [], []
 
         def run():
             try:
-                ap._gene_models(ctx, genome, [], "g.fasta", *files, CannedTools(a, attributes), install,
+                ap._gene_models(ctx, genome, [], "g.fasta", *files, CannedTools(a, attributes, **tools), install,
                                 self.lines.append)
                 done.append(True)
             except Exception as exc:
@@ -395,6 +399,82 @@ class AMissingGene(Batch):
         summary = batch.format_summary([batch.record_success(ctx)])
         self.assertIn("Completed with warnings:", summary)
         self.assertIn("g.fasta: 2 loci missing: UL128, RL13", summary)
+
+
+# #212: A (no ATG at its start, 4..33, TAA after) is next to position 1, and the genome's last codon
+# but one is ATG: the upstream start search, unbounded, wrapped round to it (Python's negative
+# slices), giving A a start at -2. B is a plain gene at 43..72.
+NEAR_START = "CCC" + "GCT" * 10 + "TAA" + "CCCCCC" + "ATG" + "GCT" * 9 + "TAA" + "C" * 30 + "ATG" + "CCC"
+NEAR_START_SPAN = {"A": (4, 33), "B": (43, 72)}
+# Both on the negative strand: B a plain gene at 7..36 (TTA, then its CAT, reversed), A (no ATG at its
+# start, 100..129) ends 3 bases before the genome's end, so its upstream start search runs off the end.
+NEAR_END = "CCC" + "TTA" + "AGC" * 9 + "CAT" + "C" * 60 + "TTA" + "AGC" * 10 + "CCC"
+NEAR_END_SPAN = {"A": (100, 129), "B": (7, 36)}
+
+
+class WeakHitsAndTheGenomesEdges(AMissingGene):
+    """#212: a locus whose best tblastn hit has an e-value above 1e-10 is a missing gene (absent genes
+    were annotated on noise); every codon search stops at the genome's edges, so no feature is written
+    outside 1..genome length; and the GFF refuses one that would be."""
+
+    def coordinates(self, gff):
+        return [int(n) for line in gff.splitlines() for n in line.split("\t")[3:5]]
+
+    def test_a_weak_hit_is_a_missing_gene(self):
+        ctx, read = self.annotate("found", a_evalue="3.4")
+        message = "Missing gene: locus A's best tblastn hit is too weak (e-value 3.4, above 1e-10)"
+        self.assertIn(message + "\n", read["warn"])
+        self.assertIn(message, read["log"])
+        self.assertNotIn("ID=A_", read["gff"])
+        self.assertIn("ID=B_gene", read["gff"])
+        self.assertEqual(ctx.warnings, ["1 locus missing: A"])
+
+    def test_a_strong_hit_is_annotated(self):
+        for evalue in ("1.7e-16", "1e-10"):
+            with self.subTest(evalue=evalue):
+                shutil.rmtree(self.scratch)
+                os.makedirs(self.scratch)
+                shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+                ctx, read = self.annotate("found", a_evalue=evalue)
+                self.assertIn("ID=A_gene", read["gff"])
+                self.assertEqual(ctx.warnings, [])
+
+    def test_the_best_hit_decides(self):
+        path = os.path.join(self.dir, "hits.txt")
+        with open(path, "w") as fh:
+            fh.write("A1\tg\t100.0\t10\t0\t0\t1\t10\t4\t33\t3.4\t20\n"
+                     "A2\tg\t90.0\t10\t0\t0\t1\t10\t4\t33\t2e-40\t90\n")
+        self.assertEqual(ap._best_evalue(path), 2e-40)
+
+    def test_a_start_search_stops_at_position_1(self):
+        ctx, read = self.annotate("found", sequence=NEAR_START, span=NEAR_START_SPAN)
+        self.assertIn("ID=A_gene", read["gff"])
+        coordinates = self.coordinates(read["gff"])
+        self.assertTrue(all(1 <= c <= len(NEAR_START) for c in coordinates), coordinates)
+        self.assertIn("- Reached the genome's edge while searching for start codon upstream!\n"
+                      "Start codon could not be found upstream\n", read["warn"])
+
+    def test_a_start_search_stops_at_the_genomes_end(self):
+        ctx, read = self.annotate("found", sequence=NEAR_END, span=NEAR_END_SPAN, strand="-")
+        self.assertIn("ID=A_gene", read["gff"])
+        self.assertIn("ID=B_gene", read["gff"])
+        coordinates = self.coordinates(read["gff"])
+        self.assertTrue(all(1 <= c <= len(NEAR_END) for c in coordinates), coordinates)
+        self.assertIn("- Reached the genome's edge while searching for start codon upstream!\n"
+                      "Start codon could not be found upstream\n", read["warn"])
+
+    def test_the_gff_refuses_a_feature_outside_the_genome(self):
+        path = os.path.join(self.dir, "out.gff")
+        with open(path, "w") as raw:
+            gff = ap._CheckedGff(raw, 100)
+            gff.write("g\texonerate\tgene\t1\t100\t.\t+\t.\tID=A_gene\n")
+            for start, end in ((-2, 30), (0, 30), (5, 101)):
+                with self.subTest(start=start, end=end), self.assertRaises(ValueError) as caught:
+                    gff.write("g\texonerate\tgene\t%d\t%d\t.\t+\t.\tID=A_gene\n" % (start, end))
+                self.assertIn("outside the genome (1..100)", str(caught.exception))
+                self.assertIn("ID=A_gene", str(caught.exception))
+        with open(path) as fh:
+            self.assertEqual(fh.read(), "g\texonerate\tgene\t1\t100\t.\t+\t.\tID=A_gene\n")
 
 
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"

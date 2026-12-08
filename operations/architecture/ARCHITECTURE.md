@@ -89,6 +89,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Installation directory**: the folder GRACy was installed into (where `install.sh` was run).
   Every bundled tool, environment and module is found under it; it is fixed at install time, so
   moving it afterwards breaks the install. (Not "install path" or "install folder".)
+- **Current env**: the environment under the installation directory that each bundled tool moves
+  into once its upgrade has passed the agreed bar (#61); tools not yet upgraded stay in the `tools`
+  env. (Not "new env" or "modern env".)
 
 ---
 

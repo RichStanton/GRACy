@@ -400,6 +400,12 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   the warnings file, one line per exon (`Frameshift in exon <start>-<end> (<n> frameshift(s), from
   exonerate)`), and the genome gets one batch-summary warning (`2 loci with frameshifts: …`); the GFF
   and CDS are unchanged (#190: they were collected and never written).
+  A locus whose best tblastn hit has an e-value above `MAX_EVALUE` (1e-10) is a missing gene too
+  (#212): absent genes were annotated wherever a noise hit landed (real genes measure 1.7e-16 or lower
+  on 9 strains; absent ones 8.8e-05 or higher). Every start and stop codon search is bounded at the
+  genome's edges (`_codon_at`; reaching one counts as not found, with a note): unbounded, negative
+  slice indices wrapped round to the genome's end (UL29 at -297). `_CheckedGff` refuses any feature
+  outside 1..genome length, failing the genome loudly.
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

@@ -414,14 +414,16 @@ def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE
     return problems, notes
 
 
-# --- Missing-end mode (#116) -------------------------------------------------------------------
+# --- Missing-end mode (#116, #122) -------------------------------------------------------------
 # Glossary: a *missing end* is reference sequence beyond the genome's first or last base. The
-# coverage-gap reads with window C (Merlin 1,501-2,500) also removed from the assembly reads give
-# one at the 5' end: stage 6 must report it in logFile.log, about 2.5 kb, and the sample completes.
-# Every other run must report none.
+# coverage-gap reads with window C (Merlin 1,501-2,500) also removed from the assembly reads gave
+# one at the 5' end (#116: reported, about 2.5 kb). Since #122 stage 6 retries the end with the fill
+# reads, which cover it: the 5' end is rebuilt from them (logFile.log says so), so no missing end is
+# reported, and the sample completes. By the fixture's design the fill reads are merlinVar's, so that
+# end carries merlinVar's SNPs. Every other run must report no missing end either.
 MISSING_END_LIST = "merlin_missing_end_remove.txt"
 from genomeends import HEADER as MISSING_END_HEADER  # noqa: E402
-MISSING_END_SIZE = (2000, 3000)     # bp: window C ends at Merlin 2,500
+FROM_FILL_LINE = "%s end rebuilt from the fill reads (the assembly reads didn't reach it)"
 
 
 def _end_report(run_dir):
@@ -440,29 +442,29 @@ def check_no_missing_end(run_dir):
 
 
 def check_missing_end(run_dir):
-    """The --missing-end checks. Returns (problems, notes)."""
+    """The --missing-end checks (#122): the 5' end rebuilt from the fill reads, no missing end
+    reported, the sample completed. Returns (problems, notes)."""
     problems, notes = [], []
     if (Path(run_dir) / PROJECT_NAME / "FAILED").exists():
-        problems.append("the sample has a FAILED marker: it must complete with a report, not fail")
-    lines = _end_report(run_dir)
-    five = [l for l in lines if l.startswith("5' end: missing end, about ")]
-    if not five:
-        problems.append("logFile.log has no 5' missing end under '%s' (window C removes Merlin "
-                        "1,501-2,500 from the assembly reads)" % MISSING_END_HEADER.strip())
+        problems.append("the sample has a FAILED marker: it must complete, not fail")
+    log = Path(run_dir) / PROJECT_NAME / "logFile.log"
+    text = log.read_text() if log.is_file() else ""
+    five, three = FROM_FILL_LINE % "5'", FROM_FILL_LINE % "3'"
+    if five in text.splitlines():
+        notes.append("logFile.log: " + five)
     else:
-        size = int(five[0].split("about ", 1)[1].split(" bp", 1)[0].replace(",", ""))
-        if not MISSING_END_SIZE[0] <= size <= MISSING_END_SIZE[1]:
-            problems.append("5' missing end of about {:,} bp, expected {:,}-{:,}".format(size, *MISSING_END_SIZE))
-        notes.append("reported: %s" % five[0])
-    problems.extend("logFile.log reports %s (only the 5' end is missing)" % l
-                    for l in lines if l.startswith("3' end:"))
+        problems.append("logFile.log has no line '%s' (window C removes Merlin 1,501-2,500 from the "
+                        "assembly reads; the fill reads cover it)" % five)
+    if three in text.splitlines():
+        problems.append("logFile.log says 3' end rebuilt from the fill reads (only the 5' end lacks assembly reads)")
+    problems.extend("logFile.log reports %s (the 5' end should be rebuilt, #122)" % l for l in _end_report(run_dir))
     return problems, notes
 
 
 # --- Batch summary (#123): a completed sample's warnings ------------------------------------
 # merlin's phrases under "Completed with warnings:", as a pattern; None: it must have none.
 SUMMARY_GAP = r"1 gap left open"                                      # window B
-SUMMARY_MISSING_END = r"1 gap left open; 5' missing end, about [\d,]+ bp"   # window B, then window C
+SUMMARY_MISSING_END = SUMMARY_GAP   # window B; window C's end is rebuilt from the fill reads (#122)
 WARNINGS_HEADER = "Completed with warnings:"
 
 
@@ -781,7 +783,7 @@ def main(argv=None):
             for p in problems:
                 print("  - %s" % p, file=sys.stderr)
             return 1
-        print("missing end: ok (5' missing end reported, about 2.5 kb; 3' end not reported; sample completed)")
+        print("missing end: ok (5' end rebuilt from the fill reads; no missing end reported; sample completed)")
     else:
         problems = check_no_missing_end(run_dir)
         if problems:

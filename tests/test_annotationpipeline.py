@@ -267,8 +267,7 @@ C4 Alignment:
 #
 g\texonerate:protein2genome:local\tgene\t%(start)d\t%(end)d\t50\t+\t.\tgene_id 1 ; sequence %(locus)s
 g\texonerate:protein2genome:local\tcds\t%(start)d\t%(end)d\t.\t+\t.\t.
-g\texonerate:protein2genome:local\texon\t%(start)d\t%(end)d\t.\t+\t.\tinsertions 0 ; deletions 0
-# --- END OF GFF DUMP ---
+%(exons)s# --- END OF GFF DUMP ---
 -- completed exonerate analysis
 """
 NO_ALIGNMENT = """Command line: [exonerate --model protein2genome tempFasta.fasta g.fasta]
@@ -276,13 +275,27 @@ Hostname: [stub]
 -- completed exonerate analysis
 """
 SPAN = {"A": (43, 72), "B": (4, 33)}
+EXON = "g\texonerate:protein2genome:local\texon\t%d\t%d\t.\t+\t.\t%s\n"
+
+
+def exons(start, end, attributes=None):
+    """The GFF dump's exon lines: the span cut into len(attributes) touching exons (the same CDS), each
+    with its attributes; one exon with no frameshift by default."""
+    attributes = attributes or ["insertions 0 ; deletions 0"]
+    step = (end - start + 1) // len(attributes)
+    lines = []
+    for i, attribute in enumerate(attributes):
+        last = end if i == len(attributes) - 1 else start + step * (i + 1) - 1
+        lines.append(EXON % (start + step * i, last, attribute))
+    return "".join(lines)
 
 
 class CannedTools:
     """tblastn and exonerate as a stub: canned outputs per locus (A's from `a`), no tool run."""
 
-    def __init__(self, a):
-        self.a, self.calls = a, []
+    def __init__(self, a, attributes=None):
+        # attributes: {(locus, refining): [one exon's exonerate attributes, ...]}, else one plain exon
+        self.a, self.calls, self.attributes = a, [], attributes or {}
 
     def run(self, tool, *args, stdout=None, **kwargs):
         self.calls.append((tool,) + args)
@@ -298,7 +311,8 @@ class CannedTools:
                 text = NO_ALIGNMENT
             else:
                 start, end = SPAN[locus]
-                text = ALIGNMENT % {"locus": locus, "start0": start - 1, "start": start, "end": end}
+                text = ALIGNMENT % {"locus": locus, "start0": start - 1, "start": start, "end": end,
+                                    "exons": exons(start, end, self.attributes.get((locus, refining)))}
         else:
             return
         with open(stdout, "w") as fh:
@@ -311,7 +325,7 @@ class AMissingGene(Batch):
     and the genome completed. No hit failed the genome (IndexError); no exonerate alignment hung it
     forever (`readline()` gives "" at the end of a file, never the None the guards waited for)."""
 
-    def annotate(self, a, a_model_length=10):
+    def annotate(self, a, a_model_length=10, attributes=None):
         install = os.path.join(self.dir, "install") + "/"
         db = install + "src/scripts/annotation/proteinDB/"
         os.makedirs(db)
@@ -328,7 +342,8 @@ class AMissingGene(Batch):
 
         def run():
             try:
-                ap._gene_models(ctx, genome, [], "g.fasta", *files, CannedTools(a), install, self.lines.append)
+                ap._gene_models(ctx, genome, [], "g.fasta", *files, CannedTools(a, attributes), install,
+                                self.lines.append)
                 done.append(True)
             except Exception as exc:
                 error.append(exc)
@@ -380,6 +395,58 @@ class AMissingGene(Batch):
         summary = batch.format_summary([batch.record_success(ctx)])
         self.assertIn("Completed with warnings:", summary)
         self.assertIn("g.fasta: 2 loci missing: UL128, RL13", summary)
+
+
+FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"
+
+
+class AFrameshiftedModel(AMissingGene):
+    """#190: exonerate's frameshift notes, collected for the model that's written, go in its locus's
+    block of the warnings file, one line per exon, and the genome gets one batch-summary warning naming
+    the loci. They were collected and never written. The GFF and CDS are unchanged."""
+
+    def test_a_frameshift_in_a_written_first_pass_model(self):
+        plain_ctx, plain = self.annotate("found")
+        shutil.rmtree(self.scratch)
+        os.makedirs(self.scratch)
+        shutil.rmtree(os.path.join(self.dir, "install"))
+        ctx, read = self.annotate("found", attributes={("B", False): [FRAMESHIFT]})
+        self.assertIn("A valid ORF has been found for gene B!\n"
+                      "Frameshift in exon 4-33 (1 frameshift, from exonerate)\n\n", read["warn"])
+        self.assertEqual(read["warn"].count("Frameshift"), 1)
+        self.assertEqual(ctx.warnings, ["1 locus with frameshifts: B"])
+        self.assertEqual(read["gff"], plain["gff"])
+        self.assertEqual(read["cds"], plain["cds"])
+
+    def test_a_first_pass_frameshift_in_a_model_thrown_away_for_refinement(self):
+        ctx, read = self.annotate("found", a_model_length=50, attributes={("A", False): [FRAMESHIFT]})
+        self.assertIn("after prediction refinement", read["warn"])
+        self.assertNotIn("Frameshift", read["warn"])
+        self.assertEqual(ctx.warnings, [])
+
+    def test_a_frameshift_in_the_refined_model(self):
+        ctx, read = self.annotate("found", a_model_length=50,
+                                  attributes={("A", True): ["insertions 0 ; deletions 0 ; frameshifts 2"]})
+        self.assertIn("Frameshift in exon 43-72 (2 frameshifts, from exonerate)\n", read["warn"])
+        self.assertEqual(ctx.warnings, ["1 locus with frameshifts: A"])
+
+    def test_two_exons_with_frameshifts(self):
+        ctx, read = self.annotate("found", attributes={("B", False): [FRAMESHIFT, FRAMESHIFT]})
+        self.assertIn("Frameshift in exon 4-18 (1 frameshift, from exonerate)\n"
+                      "Frameshift in exon 19-33 (1 frameshift, from exonerate)\n", read["warn"])
+        self.assertEqual(ctx.warnings, ["1 locus with frameshifts: B"])
+
+    def test_two_loci_with_frameshifts(self):
+        ctx, read = self.annotate("found", attributes={("A", False): [FRAMESHIFT], ("B", False): [FRAMESHIFT]})
+        self.assertEqual(len(ctx.warnings), 1)
+        self.assertRegex(ctx.warnings[0], r"^2 loci with frameshifts: [AB], [AB]$")
+
+    def test_a_missing_gene_and_a_frameshift_in_one_genome(self):
+        ctx, read = self.annotate("no hit", attributes={("B", False): [FRAMESHIFT]})
+        self.assertEqual(ctx.warnings, ["1 locus missing: A", "1 locus with frameshifts: B"])
+        ctx.logFile = None
+        summary = batch.format_summary([batch.record_success(ctx)])
+        self.assertIn("g.fasta: 1 locus missing: A; 1 locus with frameshifts: B", summary)
 
 
 class TheGenomeIsUsedAsACopy(Batch):

@@ -340,7 +340,10 @@ order, `on_sample`, the scratch folder), plus `check_inputs()`'s two checks, `re
 453). `AMissingGene` (#186) runs `_gene_models` on a two-locus fixture (B a real one-exon gene) with
 canned tblastn and exonerate outputs: no tblastn hit, no exonerate alignment, and no alignment in the
 refinement each skip A with its warning and annotate B, in a thread with a 30 s timeout (two of them
-hung before); the batch summary names the missing loci. The fixture is the per-locus one #167 can
+hung before); the batch summary names the missing loci. `AFrameshiftedModel` (#190) reuses it with
+frameshift attributes on chosen exons: a written first-pass or refined model's frameshifts give one
+warnings-file line per exon and one summary phrase, a first-pass model thrown away for refinement gives
+none, and the GFF and CDS are unchanged. The fixture is the per-locus one #167 can
 reuse. `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.

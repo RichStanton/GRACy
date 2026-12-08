@@ -15,6 +15,7 @@ outputs go to the **batch folder**.
 
 import glob
 import os
+import re
 import shutil
 import traceback
 from collections import namedtuple
@@ -101,16 +102,35 @@ def _record_missing(ctx, missing):
 		                                           ", ".join(missing)))
 
 
+def _frameshift_count(attributes):
+	"""The frameshifts exonerate notes in an exon's attributes ("... ; frameshifts 1"), 0 if none."""
+	found = re.search(r"frameshifts (\d+)", attributes)
+	return int(found.group(1)) if found else 0
+
+
+def _frameshift_notes(exons):
+	"""The lines for a locus's block in the warnings file: one per exon with frameshifts (#190)."""
+	return "".join("Frameshift in exon %s-%s (%d frameshift%s, from exonerate)\n" % (start, end, n, "" if n == 1 else "s")
+	               for start, end, n in exons)
+
+
+def _record_frameshifts(ctx, loci):
+	"""The genome's one warning for its loci with frameshifts, in the batch summary (#190)."""
+	if loci:
+		ctx.warnings.append("%d %s with frameshifts: %s" % (len(loci), "locus" if len(loci) == 1 else "loci",
+		                                                    ", ".join(loci)))
+
+
 def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile, logFile,
-                    runner, installationDirectory, log):
+                    runner, installationDirectory, log, frameshifted):
 	"""One locus (proteinDB/<locus>_models.fasta) on one genome: the best model, its structure, start and
-	stop codons, and its lines in the GFF, CDS and warnings files. Was the body of the per-locus loop."""
+	stop codons, and its lines in the GFF, CDS and warnings files. Was the body of the per-locus loop.
+	A locus whose written model has frameshifts is added to `frameshifted` (#190)."""
 	numCodonRefines = 0
 	#Find the best model for the gene *********************************************************
 	locus = f.replace("_models.fasta","")
-	# Initialise before first use: the "Check Exonerate output" loops below append
-	# to `warnings` before the old (misplaced) `warnings = []` ran, raising
-	# UnboundLocalError on that path (BUG-4, issue #5). Reset once per locus.
+	# The model's exons with frameshifts, (start, end, count): reset for the refinement, so only the
+	# written model's are reported (#190; the list was collected and never written).
 	warnings = []
 	protSeqs = SeqIO.to_dict(SeqIO.parse(installationDirectory+"src/scripts/annotation/proteinDB/"+f,"fasta"))
 
@@ -207,8 +227,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if not locus in exon:
 					exon[locus] = []
 				exon[locus].append((fields[3],fields[4],fields[6]))
-				if "frameshifts" in fields[8]:
-					warnings.append("Frameshifts in exon "+str(fields[3])+" "+str(fields[4])+" "+fields[8])
+				if _frameshift_count(fields[8]):
+					warnings.append((fields[3], fields[4], _frameshift_count(fields[8])))
 
 	newList = sorted(exon[locus], key=lambda x: x[1])
 	exon[locus] = newList
@@ -477,7 +497,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					numExon += 1
 				cdsFile.write(">"+locus+" - Note: "+gffNote+"\n"+cdsSeq+"\n")
 
-		warnFile.write(notes+"\n")
+		warnFile.write(notes+_frameshift_notes(warnings)+"\n")
+		if warnings:
+			frameshifted.append(locus)
 
 	else:
 		notes += "The prediction was not successfull! Now attempting a refinement....\n"
@@ -485,6 +507,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		log("Annotation needs refinement....\n")
 
 		exResult.close()
+		warnings = []   # the first pass's model is thrown away: its frameshifts with it (#190)
 		#  ***************************************************************************
 		#  ************************* Annotation refinement ***************************
 		#  ***************************************************************************
@@ -540,9 +563,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						exon[locus] = []
 					exon[locus].append(
 						(fields[3], fields[4], fields[6]))
-					if "frameshifts" in fields[8]:
-						warnings.append(
-							"Frameshifts in exon "+str(fields[3])+" "+str(fields[4])+" "+fields[8])
+					if _frameshift_count(fields[8]):
+						warnings.append((fields[3], fields[4], _frameshift_count(fields[8])))
 
 		newList = sorted(exon[locus], key=lambda x: x[1])
 		exon[locus] = newList
@@ -840,7 +862,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 			else: # CDS DID NOT passed quality check
 
-				warnFile.write(notes+"\n")
+				warnFile.write(notes+_frameshift_notes(warnings)+"\n")
 				gffNote += "Pseudo "
 				if exon[locus][0][2]=="+":   #************* Positive strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0]))+"\t"+str(int(gene[locus][1])+3)+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
@@ -960,7 +982,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					cdsFile.write(">"+locus+" -\n"+cdsSeq+"\n")
 
 			else: # CDS DID NOT passed quality check
-				warnFile.write(notes+"\n")
+				warnFile.write(notes+_frameshift_notes(warnings)+"\n")
 				gffNote += "Pseudo "
 				if exon[locus][0][2]=="+":   #************* Positive strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0]))+"\t"+str(int(gene[locus][1])+3)+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
@@ -979,6 +1001,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						gffFile.write(assemblyName+"\texonerate\t"+"misc_feature"+"\t"+str(item[0])+"\t"+str(item[1])+"\t.\t"+str(item[2])+"\t.\tID="+locus+"_cds"+str(numExon)+";Parent="+locus+"_mRNA;Name="+locus+".1;Product="+locus+";Note:"+gffNote+"\n")
 						numExon += 1
 					cdsFile.write(">"+locus+" - Note: " +gffNote+"\n"+cdsSeq+"\n")
+
+		if cdsGood:   # the block's last line was written above; a failed CDS's notes carry them (#190)
+			warnFile.write(_frameshift_notes(warnings))
+		if warnings:
+			frameshifted.append(locus)
 
 
 
@@ -1016,14 +1043,14 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 
 	# The BLAST database every locus's tblastn searches: built once per genome, beside the copy (#160).
 	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
-	missing = []
+	missing, frameshifted = [], []
 	for f in prot2map:
 		# The locus returns True where its body used to `break` out of this loop (a negative-strand gene
 		# whose downstream start-codon search meets a stop codon): the remaining loci are skipped, as before
 		# (#167: the `break` was meant for the search's own loop).
 		try:
 			if _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
-			                   logFile, runner, installationDirectory, log):
+			                   logFile, runner, installationDirectory, log, frameshifted):
 				break
 		except MissingLocus as gone:   # a missing gene: skipped, the others annotated (#186)
 			message = "Missing gene: locus "+gone.locus+" did not provide any alignment"
@@ -1032,6 +1059,7 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 			log(message+"\n")
 			missing.append(gone.locus)
 	_record_missing(ctx, missing)
+	_record_frameshifts(ctx, frameshifted)
 	remove_files("tempFasta.fasta", "outputExonerate", "outputBlast.txt")
 
 

@@ -394,8 +394,11 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   `Missing gene: locus <X> did not provide any alignment` to the warnings file and the log, skips it and
   goes on, and the genome completes with one batch-summary warning (`2 loci missing: UL128, RL13`).
   Before, no hit failed the whole genome (`IndexError`), and no exonerate alignment hung it forever: the
-  end-of-file guards waited for `readline()` to return `None`, which it never does. The frameshift
-  warnings are still collected and never written (#190).
+  end-of-file guards waited for `readline()` to return `None`, which it never does. Exonerate's
+  frameshift notes for the model that's written (a refinement starts afresh) go in the locus's block of
+  the warnings file, one line per exon (`Frameshift in exon <start>-<end> (<n> frameshift(s), from
+  exonerate)`), and the genome gets one batch-summary warning (`2 loci with frameshifts: …`); the GFF
+  and CDS are unchanged (#190: they were collected and never written).
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

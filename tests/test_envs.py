@@ -1,0 +1,141 @@
+"""The conda envs GRACy installs (#193, ADR-0008): Miniforge, one file per env, an explicit lock per env.
+
+GRACy's own Python (the app env) is separate from the bioinformatics tools (the tools env, every tool
+at the version it had under Miniconda), and only conda-forge and bioconda are used: Anaconda's own
+channels need a paid licence for organisations of 200+ people. bam2fastq alone comes from its
+author's channel until #200 replaces it. These are text checks on the repo: they run without conda.
+"""
+
+import os
+import re
+import sys
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+
+import toolrunner  # noqa: E402
+
+ENVS = {"app": "condaApp", "tools": "condaTools", "spades": "condaSpades", "legacy": "condaLegacy"}
+CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
+# Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
+TOOL_VERSIONS = {
+    "bowtie2": "2.3.5.1", "samtools": "1.3.1", "bwa": "0.7.17", "blast": "2.9.0", "picard": "2.21.9",
+    "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "exonerate": "2.4.0", "trim-galore": "0.5.0",
+    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3", "lastz": "1.0.4",
+    "cd-hit": "4.8.1", "cap3": "10.2011", "bedtools": "2.29.2", "fastx_toolkit": "0.0.14", "blat": "36",
+    "varscan": "2.4.4", "tabix": "1.11", "htslib": "1.10.2",
+    # what the tools read and write with, held too
+    "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "r-base": "3.6.1", "perl": "5.26.2",
+}
+
+
+def read(*parts):
+    with open(os.path.join(REPO, *parts)) as fh:
+        return fh.read()
+
+
+def lock_packages(env):
+    """{name: (version, url)} from envs/<env>.lock, an explicit lock (`conda list --explicit`)."""
+    packages = {}
+    for line in read("envs", env + ".lock").splitlines():
+        if line.startswith("http"):
+            url = line.split("#")[0]
+            name, version, _build = url.rsplit("/", 1)[1].rsplit(".conda", 1)[0].rsplit(".tar.bz2", 1)[0].rsplit("-", 2)
+            packages[name] = (version, url)
+    return packages
+
+
+class EveryEnvIsDescribed(unittest.TestCase):
+
+    def test_every_env_the_runner_uses_has_a_file_and_a_lock(self):
+        used = {spec[0] for spec in toolrunner.TOOLS.values()}
+        self.assertEqual(used, set(ENVS.values()))
+        for env in ENVS:
+            with self.subTest(env=env):
+                self.assertTrue(os.path.isfile(os.path.join(REPO, "envs", env + ".yml")))
+                self.assertIn("@EXPLICIT", read("envs", env + ".lock").splitlines())
+
+    def test_only_conda_forge_and_bioconda(self):
+        for env in ENVS:
+            for name, (version, url) in lock_packages(env).items():
+                with self.subTest(env=env, package=name):
+                    if env == "tools" and name == "bam2fastq":   # its author's channel only, until #200
+                        self.assertTrue(url.startswith("https://conda.anaconda.org/yuxiang/"), url)
+                    else:
+                        self.assertTrue(url.startswith(CHANNELS), url)
+
+    def test_the_env_files_name_no_anaconda_channel(self):
+        for env in ENVS:
+            with self.subTest(env=env):
+                text = read("envs", env + ".yml")
+                self.assertIn("nodefaults", text)
+                self.assertNotRegex(text, r"(?m)^\s*-\s*(defaults|anaconda|main|r)\s*$")
+
+
+class TheAppEnv(unittest.TestCase):
+    """Only what GRACy's own code imports, on a supported Python."""
+
+    def test_python_312_and_pyqt5_515(self):
+        packages = lock_packages("app")
+        self.assertTrue(packages["python"][0].startswith("3.12."), packages["python"])
+        self.assertTrue(packages["pyqt"][0].startswith("5.15."), packages["pyqt"])
+        for name in ("biopython", "matplotlib-base", "numpy", "pillow", "tk"):
+            self.assertIn(name, packages)
+
+    def test_biopython_keeps_pairwise2_and_the_old_fasta_parsing(self):
+        # 1.87 refuses text before a FASTA's first record (1.76 skipped it, and the failing-sample
+        # smoke test's broken.fasta must reach makeblastdb); pairwise2 is still in 1.86.
+        self.assertEqual(lock_packages("app")["biopython"][0], "1.86")
+
+    def test_no_tool_in_the_app_env(self):
+        packages = lock_packages("app")
+        for tool in ("samtools", "bowtie2", "blast", "picard", "openjdk", "perl"):
+            self.assertNotIn(tool, packages)
+
+
+class TheToolsEnv(unittest.TestCase):
+
+    def test_every_tool_at_todays_version(self):
+        packages = lock_packages("tools")
+        for name, version in TOOL_VERSIONS.items():
+            with self.subTest(package=name):
+                self.assertEqual(packages[name][0], version)
+
+    def test_its_own_python_37(self):
+        self.assertTrue(lock_packages("tools")["python"][0].startswith("3.7."))
+
+
+class TheInstaller(unittest.TestCase):
+
+    def setUp(self):
+        self.text = read("install.sh")
+
+    def test_miniforge_not_miniconda(self):
+        self.assertIn("Miniforge3", self.text)
+        self.assertNotIn("Miniconda3", self.text)
+        self.assertNotIn("repo.anaconda.com", self.text)
+        self.assertNotRegex(self.text, r"-c\s+anaconda\b")
+
+    def test_miniforge_is_pinned_to_a_release(self):
+        # Superseding ADR-0001's Miniconda pin: a fixed Miniforge release, never "latest".
+        self.assertRegex(self.text, r'MINIFORGE_VERSION="\d+\.\d+\.\d+-\d+"')
+        self.assertNotIn("latest", self.text)
+
+    def test_never_writes_conda_config(self):
+        # The old installer's `conda config --add channels bioconda` wrote ~/.condarc, which then
+        # added `defaults` to every conda on the machine.
+        self.assertNotRegex(self.text, r"conda config\b")
+
+    def test_each_env_is_created_from_its_lock(self):
+        for env, folder in ENVS.items():
+            with self.subTest(env=env):
+                self.assertRegex(self.text, r"%s:%s\b" % (env, folder))
+        self.assertIn('--file "./envs/$env.lock"', self.text)
+
+    def test_gracy_runs_on_the_app_env(self):
+        self.assertIn('echo "#!"$installationPath"/src/condaApp/bin/python" >GRACy.py', self.text)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,8 @@
+# SPAdes 4.x in its own env (ADR-0002). Installed as src/condaSpades.
+name: spades
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - spades=4.2.0

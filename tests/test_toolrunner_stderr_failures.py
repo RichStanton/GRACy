@@ -35,8 +35,8 @@ PRINSEQ_ERROR = ('echo "Input and filter stats:" >&2\n'
 class StderrFailures(RunnerTestCase):
 
     def test_prinseq_error_line_raises_even_with_exit_0(self):
-        self.inst.tool("conda", "prinseq-lite.pl", PRINSEQ_ERROR)
-        r = self.runner({"prinseq-lite.pl": ("conda", "prinseq-lite.pl")})
+        self.inst.tool("condaTools", "prinseq-lite.pl", PRINSEQ_ERROR)
+        r = self.runner({"prinseq-lite.pl": ("condaTools", "prinseq-lite.pl")})
         with self.assertRaises(toolrunner.ToolError) as ctx:
             r.run("prinseq-lite.pl", "-fastq", "x.fq")
         err = ctx.exception
@@ -48,29 +48,29 @@ class StderrFailures(RunnerTestCase):
         self.assertIn("exit 0, but it reported an error", str(err))
 
     def test_summary_and_marker_say_it_reported_an_error(self):
-        self.inst.tool("conda", "prinseq-lite.pl", PRINSEQ_ERROR)
+        self.inst.tool("condaTools", "prinseq-lite.pl", PRINSEQ_ERROR)
         with self.assertRaises(toolrunner.ToolError) as ctx:
-            self.runner({"prinseq-lite.pl": ("conda", "prinseq-lite.pl")}).run("prinseq-lite.pl")
+            self.runner({"prinseq-lite.pl": ("condaTools", "prinseq-lite.pl")}).run("prinseq-lite.pl")
         self.assertEqual(batch.short_reason(ctx.exception), "prinseq-lite.pl reported an error (exit 0)")
         self.assertIn("ERROR: The number of bases", batch.failure_text("1 (clean reads)", ctx.exception))
 
     def test_clean_prinseq_run_passes(self):
-        self.inst.tool("conda", "prinseq-lite.pl",
+        self.inst.tool("condaTools", "prinseq-lite.pl",
                        'echo "Input and filter stats:" >&2\necho "WARNING: no reads matched" >&2\nexit 0')
-        self.runner({"prinseq-lite.pl": ("conda", "prinseq-lite.pl")}).run("prinseq-lite.pl")
+        self.runner({"prinseq-lite.pl": ("condaTools", "prinseq-lite.pl")}).run("prinseq-lite.pl")
 
     def test_error_text_not_at_line_start_passes(self):
-        self.inst.tool("conda", "prinseq-lite.pl", 'echo "read id: ERROR: in name" >&2\nexit 0')
-        self.runner({"prinseq-lite.pl": ("conda", "prinseq-lite.pl")}).run("prinseq-lite.pl")
+        self.inst.tool("condaTools", "prinseq-lite.pl", 'echo "read id: ERROR: in name" >&2\nexit 0')
+        self.runner({"prinseq-lite.pl": ("condaTools", "prinseq-lite.pl")}).run("prinseq-lite.pl")
 
     def test_other_tools_are_judged_by_exit_code_only(self):
-        self.inst.tool("conda", "samtools", PRINSEQ_ERROR.replace("prinseq-lite.pl", "samtools"))
-        self.runner({"samtools": ("conda", "samtools")}).run("samtools")
+        self.inst.tool("condaTools", "samtools", PRINSEQ_ERROR.replace("prinseq-lite.pl", "samtools"))
+        self.runner({"samtools": ("condaTools", "samtools")}).run("samtools")
 
     def test_applies_to_a_pipeline_stage(self):
-        self.inst.tool("conda", "prinseq-lite.pl", 'echo "@r"\n' + PRINSEQ_ERROR)
-        self.inst.tool("conda", "counter", "wc -l")
-        tools = {"prinseq-lite.pl": ("conda", "prinseq-lite.pl"), "counter": ("conda", "counter")}
+        self.inst.tool("condaTools", "prinseq-lite.pl", 'echo "@r"\n' + PRINSEQ_ERROR)
+        self.inst.tool("condaTools", "counter", "wc -l")
+        tools = {"prinseq-lite.pl": ("condaTools", "prinseq-lite.pl"), "counter": ("condaTools", "counter")}
         with self.assertRaises(toolrunner.ToolError) as ctx:
             self.runner(tools).run_pipeline(["prinseq-lite.pl"], ["counter"], stdout=os.path.join(self.work, "n"))
         self.assertEqual(ctx.exception.tool, "prinseq-lite.pl")
@@ -79,7 +79,7 @@ class StderrFailures(RunnerTestCase):
         self.assertEqual(sorted(toolrunner.STDERR_FAILURES), ["prinseq-lite.pl"])
 
 
-PRINSEQ = os.path.join(REPO, "src", "conda", "bin", "prinseq-lite.pl")
+PRINSEQ = os.path.join(REPO, "src", "condaTools", "bin", "prinseq-lite.pl")
 
 
 @unittest.skipUnless(os.path.isfile(PRINSEQ), "bundled prinseq not installed")

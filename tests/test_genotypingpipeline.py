@@ -68,9 +68,11 @@ class Batch(unittest.TestCase):
 
 class NoWindowNeeded(unittest.TestCase):
 
-    def test_importing_the_pipeline_loads_no_qt_numpy_or_matplotlib(self):
+    def test_importing_the_pipeline_loads_no_qt_or_matplotlib(self):
+        # numpy is no longer checked: Biopython's SeqIO imports it itself since 1.80-odd (the app
+        # env's 1.86, #193), so the pipeline can't avoid it. What matters is no window code.
         code = ("import sys; sys.path.insert(0, %r); import genotypingpipeline; "
-                "print(sorted(m for m in sys.modules if m.split('.')[0] in ('PyQt5', 'numpy', 'matplotlib')))"
+                "print(sorted(m for m in sys.modules if m.split('.')[0] in ('PyQt5', 'matplotlib')))"
                 % UTILS)
         out = subprocess.run([sys.executable, "-c", code], stdout=subprocess.PIPE,
                              stderr=subprocess.PIPE, universal_newlines=True)
@@ -211,9 +213,9 @@ class TheThreadsAndHashSize(Batch):
         self.calls = os.path.join(self.dir, "calls.txt")
         record = 'echo "$(basename "$0") $*" >> %s' % self.calls
         for tool in ("bowtie2", "jellyfish"):
-            self.inst.tool("conda", tool, record)
-        self.inst.tool("conda", "fastuniq", record + '\ntouch "$6" "$8"')   # -i list -t q -o <1> -p <2>
-        self.inst.tool("conda", "samtools", record + '\necho "ref\t1\t10"')   # depth: one position, depth 10
+            self.inst.tool("condaTools", tool, record)
+        self.inst.tool("condaTools", "fastuniq", record + '\ntouch "$6" "$8"')   # -i list -t q -o <1> -p <2>
+        self.inst.tool("condaTools", "samtools", record + '\necho "ref\t1\t10"')   # depth: one position, depth 10
         self.db = os.path.join(self.dir, "db.txt")
         with open(self.db, "w") as fh:
             fh.write("gene\tgenotype\tkmers\nul1\tG1\tACGTACGTACGTACGTA\n")

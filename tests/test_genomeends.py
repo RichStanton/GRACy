@@ -24,7 +24,7 @@ from test_toolrunner import RunnerTestCase, toolrunner, REPO  # noqa: E402
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 import genomeends  # noqa: E402
 
-BLASTN = os.path.join(REPO, "src", "conda", "bin", "blastn")
+BLASTN = os.path.join(REPO, "src", "condaTools", "bin", "blastn")
 MERLIN_FASTA = os.path.join(REPO, "data", "merlinReference", "hcmv_genome.fasta")
 
 
@@ -193,11 +193,11 @@ class CheckFailureIsBestEffort(RunnerTestCase):
 
     def test_a_failing_tool_gives_could_not_check_for_both_ends_without_raising(self):
         os.symlink(os.path.join(REPO, "data"), os.path.join(self.inst.root, "data"))
-        self.inst.tool("conda", "blastn", 'echo "BLAST engine error: out of memory" >&2; exit 3')
+        self.inst.tool("condaTools", "blastn", 'echo "BLAST engine error: out of memory" >&2; exit 3')
         genome = os.path.join(self.work, "s1_genome.fasta")
         with open(genome, "w") as fh:
             fh.write(">s1\nACGT\n")
-        runner = toolrunner.ToolRunner(self.inst.dir, tools={"blastn": ("conda", "blastn")}, log=QuietLog())
+        runner = toolrunner.ToolRunner(self.inst.dir, tools={"blastn": ("condaTools", "blastn")}, log=QuietLog())
         five, three = genomeends.check_ends(genome, runner)
         for check in (five, three):
             self.assertEqual(check.outcome, genomeends.UNCHECKED)

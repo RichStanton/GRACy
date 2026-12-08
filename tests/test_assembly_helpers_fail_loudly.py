@@ -35,7 +35,7 @@ class HelperTestCase(unittest.TestCase):
         os.makedirs(os.path.join(self.inst, "src"))
         os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst, "src", "scripts"))
         os.symlink(os.path.join(REPO, "data"), os.path.join(self.inst, "data"))
-        self.tool("conda", "python", 'exec %s "$@"' % sys.executable)
+        self.tool("condaApp", "python", 'exec %s "$@"' % sys.executable)
 
     def tool(self, env, name, script):
         bindir = os.path.join(self.inst, "src", env, "bin")
@@ -76,7 +76,7 @@ class TestGetBestAssembly(HelperTestCase):
 
     def setUp(self):
         super().setUp()
-        self.tool("conda", "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
+        self.tool("condaTools", "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
         self.tool("condaSpades", "python", FAKE_SPADES)
         self.tool("condaSpades", "spades.py", "")
         self.r1 = self.write("s_1.fastq", READS50)
@@ -111,11 +111,11 @@ class TestStage3Helpers(HelperTestCase):
     """#42: the scaffolding helpers (run from inside 3_scaffoldsOrientation/)."""
 
     def test_create_center_scaffold_exits_nonzero_when_bowtie2_fails(self):
-        self.tool("conda", "bowtie2-build", "pass")    # a python script (run via python3)
-        self.tool("conda", "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
+        self.tool("condaTools", "bowtie2-build", "pass")    # a python script (run via python3)
+        self.tool("condaTools", "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
         ran_after = os.path.join(self.work, "ran_after_failure")
         for later in ("samtools", "bam2fastq", "lastz"):
-            self.tool("conda", later, "touch %s" % ran_after)
+            self.tool("condaTools", later, "touch %s" % ran_after)
         proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2")
         self.assertNotEqual(proc.returncode, 0, "bowtie2 failed but the helper reported success")
         self.assertIn("bowtie2", proc.stderr)
@@ -123,7 +123,7 @@ class TestStage3Helpers(HelperTestCase):
                          "the helper carried on past the failed bowtie2 instead of stopping")
 
     def test_gap_prediction_exits_nonzero_when_makeblastdb_fails(self):
-        self.tool("conda", "makeblastdb", 'echo "makeblastdb: cannot write database" >&2; exit 1')
+        self.tool("condaTools", "makeblastdb", 'echo "makeblastdb: cannot write database" >&2; exit 1')
         scaffold = self.write("longestScaffold.fasta", ">s\nACGTACGTACGT\n")
         self.write("hcmv_genomes.fasta", ">g1\nACGTACGTACGT\n")
         proc = self.helper("gapPrediction.py", scaffold, "r_1.fq", "r_2.fq", self.inst + "/")
@@ -151,7 +151,7 @@ class TestStage4Helpers(HelperTestCase):
 
     def test_varscan_filter_exits_nonzero_when_jellyfish_fails(self):
         # Indel validation (-g 1, used by the final consensus) counts k-mers with jellyfish first.
-        self.tool("conda", "jellyfish", 'echo "jellyfish: out of memory" >&2; exit 1')
+        self.tool("condaTools", "jellyfish", 'echo "jellyfish: out of memory" >&2; exit 1')
         vcf = self.write("output.vcf", "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n")
         ref = self.write("genome.fasta", ">g\nACGTACGTACGT\n")
         proc = self.helper("varscanFilter.py", "-i", vcf, "-o", "out.vcf", "-g", "1",
@@ -188,7 +188,7 @@ class TestStage6Helpers(HelperTestCase):
     """#45: final-consensus helpers."""
 
     def test_complete_genome2_stops_when_lastz_fails(self):
-        self.tool("conda", "lastz", 'echo "lastz: bad target" >&2; exit 1')
+        self.tool("condaTools", "lastz", 'echo "lastz: bad target" >&2; exit 1')
         # the pipeline copies biomodule.py into the stage folder before running this helper
         shutil.copy(os.path.join(REPO, "src", "scripts", "utils", "biomodule.py"), self.work)
         self.write("finalScaffold.fasta", ">finalScaffold\n" + "ACGT" * 2000 + "\n")

@@ -19,7 +19,7 @@ import toolrunner  # noqa: E402
 
 
 def tool_error():
-    return toolrunner.ToolError("bowtie2", ["/g/src/conda/bin/bowtie2", "-x", "idx"], 1,
+    return toolrunner.ToolError("bowtie2", ["/g/src/condaTools/bin/bowtie2", "-x", "idx"], 1,
                                 "Error: index file idx.1.bt2 is corrupt")
 
 

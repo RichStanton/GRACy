@@ -141,7 +141,7 @@ class RunSettingsReachTheTools(BatchFolder):
         self.args = os.path.join(self.dir, "args.txt")
 
     def recording_tool(self, name):
-        self.inst.tool("conda", name, 'echo "$@" > %s; exit 1' % self.args)
+        self.inst.tool("condaTools", name, 'echo "$@" > %s; exit 1' % self.args)
 
     def recorded(self):
         with open(self.args) as fh:
@@ -153,7 +153,7 @@ class RunSettingsReachTheTools(BatchFolder):
                                                log=self.lines.append)[0]
 
     def test_memory_goes_to_read_normalisation(self):
-        self.inst.tool("conda", "interleave-reads.py", "exit 0")
+        self.inst.tool("condaTools", "interleave-reads.py", "exit 0")
         self.recording_tool("normalize-by-median.py")
         result = self.run_one(self.conf("s", Reads_quality_filter="no"), memory_gb=12)
         self.assertEqual(result.stage, "2 (de novo assembly)")
@@ -169,7 +169,7 @@ class RunSettingsReachTheTools(BatchFolder):
                     "data/merlinReference/merlinGenome_190000_200000_f.txt"):
             os.makedirs(os.path.dirname(os.path.join(self.inst.root, rel)), exist_ok=True)
             open(os.path.join(self.inst.root, rel), "w").close()
-        self.inst.tool("conda", "python", "exit 0")   # bowtie2-build runs through it
+        self.inst.tool("condaTools", "python", "exit 0")   # bowtie2-build runs through it (#193)
         self.recording_tool("bowtie2")
         result = self.run_one(self.conf("s", Reads_quality_filter="no", Denovo_assembly="no"), threads=7)
         self.assertEqual(result.stage, "3 (scaffolding)")
@@ -335,7 +335,7 @@ class StageOneWithFilteringOff(BatchFolder):
         super().setUp()
         self.inst = FakeInstall()
         self.addCleanup(self.inst.cleanup)
-        self.inst.tool("conda", "python", 'exec "%s" "$@"' % sys.executable)
+        self.inst.tool("condaApp", "python", 'exec "%s" "$@"' % sys.executable)
         os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst.root, "src", "scripts"))
         self.sample = os.path.join(self.batch_dir, "s")
         for name in LATER_STAGES:
@@ -425,7 +425,7 @@ class FixCasavaNames(unittest.TestCase):
         os.chdir(self.dir)
         self.inst = FakeInstall()
         self.addCleanup(self.inst.cleanup)
-        self.inst.tool("conda", "python", 'exec "%s" "$@"' % sys.executable)
+        self.inst.tool("condaApp", "python", 'exec "%s" "$@"' % sys.executable)
         os.symlink(os.path.join(REPO, "src", "scripts"), os.path.join(self.inst.root, "src", "scripts"))
 
     def pair(self, one, two):

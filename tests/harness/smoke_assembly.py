@@ -13,7 +13,7 @@ way and didn't move when #14 moved the pipeline out of the window.)
 
 Heavy + manual (like tests/harness/verify_install.sh): a full run shells out to bowtie2,
 SPAdes, samtools, picard, bcftools on ~130 MB of reads and takes many minutes. It needs the
-bundled toolchain (`src/conda`, `src/condaSpades`, `src/condaLegacy`) installed. It is NOT part of `unittest
+bundled toolchain (`src/condaApp`, `src/condaTools`, `src/condaSpades`, `src/condaLegacy`) installed. It is NOT part of `unittest
 discover`; the fast guard `tests/test_smoke_assembly_harness.py` unit-tests the pure checks
 below without running the pipeline.
 
@@ -21,7 +21,7 @@ Usage:
     # Full run (needs the toolchain); prints a fingerprint to bless as the golden:
     bash tests/harness/smoke_assembly.sh
     # or directly:
-    src/conda/bin/python tests/harness/smoke_assembly.py [--run-dir DIR] [--keep] [--golden FILE]
+    src/condaApp/bin/python tests/harness/smoke_assembly.py [--run-dir DIR] [--keep] [--golden FILE]
 
     # Two deliberate gaps (#58): A must be closed by stage 5, B left open and reported (~8 min, ~9 GB; alone):
     bash tests/harness/smoke_assembly.sh --coverage-gap [--golden tests/expected/smoke_assembly_gap.fingerprint]

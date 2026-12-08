@@ -31,7 +31,7 @@ class FakeInstall(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         self.inst = os.path.join(self.root, "My Tools", "GRACy") + "/"
         self.record = os.path.join(self.root, "argv.txt")
-        python = self.inst + "src/conda/bin/python"
+        python = self.inst + "src/condaApp/bin/python"
         os.makedirs(os.path.dirname(python))
         with open(python, "w") as fh:    # records one argument per line, then exits
             fh.write('#!/bin/sh\nfor a in "$@"; do echo "$a"; done > "%s"\nexit 0\n' % self.record)
@@ -51,7 +51,7 @@ class Command(FakeInstall):
 
     def test_one_argument_per_value_even_with_spaces(self):
         self.assertEqual(launcher.module_command(self.inst, "assembly/assemblyQt.py"),
-                         [self.inst + "src/conda/bin/python", self.inst + "src/scripts/assembly/assemblyQt.py", self.inst])
+                         [self.inst + "src/condaApp/bin/python", self.inst + "src/scripts/assembly/assemblyQt.py", self.inst])
 
     def test_the_module_gets_its_arguments_intact(self):
         ml = launcher.ModuleLauncher(self.inst)
@@ -61,7 +61,7 @@ class Command(FakeInstall):
             self.assertEqual(fh.read().splitlines(), [self.inst + "src/scripts/assembly/assemblyQt.py", self.inst])
 
     def test_launch_does_not_wait_for_the_module(self):
-        python = self.inst + "src/conda/bin/python"
+        python = self.inst + "src/condaApp/bin/python"
         with open(python, "w") as fh:
             fh.write("#!/bin/sh\nsleep 5\n")
         ml = launcher.ModuleLauncher(self.inst)
@@ -76,10 +76,10 @@ class Command(FakeInstall):
 class Failures(FakeInstall):
 
     def test_missing_python_is_reported(self):
-        os.remove(self.inst + "src/conda/bin/python")
+        os.remove(self.inst + "src/condaApp/bin/python")
         with self.assertRaises(launcher.LaunchError) as cm:
             launcher.ModuleLauncher(self.inst).launch(launcher.MODULES["annotation"])
-        self.assertIn("src/conda/bin/python", str(cm.exception))
+        self.assertIn("src/condaApp/bin/python", str(cm.exception))
         self.assertIn("install.sh", str(cm.exception))
 
     def test_missing_script_is_reported(self):
@@ -102,7 +102,7 @@ class Reaping(FakeInstall):
             os.kill(proc.pid, 0)
 
     def test_running_modules_are_kept(self):
-        with open(self.inst + "src/conda/bin/python", "w") as fh:
+        with open(self.inst + "src/condaApp/bin/python", "w") as fh:
             fh.write("#!/bin/sh\nsleep 5\n")
         ml = launcher.ModuleLauncher(self.inst)
         proc = ml.launch(launcher.MODULES["readsFiltering"])

@@ -49,7 +49,7 @@ class TestEnsureToolPath(unittest.TestCase):
         os.environ["PATH"] = "/usr/bin"
         self.toolpath.ensure_tool_path(REPO + "/")
         parts = os.environ["PATH"].split(os.pathsep)
-        self.assertEqual(parts[0], os.path.join(REPO, "src", "conda", "bin"))
+        self.assertEqual(parts[0], os.path.join(REPO, "src", "condaTools", "bin"))   # #193
         self.assertEqual(parts[1], os.path.join(REPO, "src", "condaLegacy", "bin"))
 
     def test_preserves_existing_path(self):
@@ -67,12 +67,12 @@ class TestEnsureToolPath(unittest.TestCase):
     def test_tolerates_missing_path_var(self):
         os.environ.pop("PATH", None)
         self.toolpath.ensure_tool_path(REPO + "/")
-        self.assertIn(os.path.join(REPO, "src", "conda", "bin"), os.environ["PATH"])
+        self.assertIn(os.path.join(REPO, "src", "condaTools", "bin"), os.environ["PATH"])
 
     def test_accepts_directory_without_trailing_slash(self):
         os.environ["PATH"] = "/usr/bin"
         self.toolpath.ensure_tool_path(REPO)
-        self.assertIn(os.path.join(REPO, "src", "conda", "bin"), os.environ["PATH"])
+        self.assertIn(os.path.join(REPO, "src", "condaTools", "bin"), os.environ["PATH"])
 
 
 class TestModulesWireItUp(unittest.TestCase):
@@ -101,9 +101,9 @@ class TestVarscanActuallyRuns(unittest.TestCase):
     """
 
     def setUp(self):
-        self.varscan = os.path.join(REPO, "src", "conda", "bin", "varscan")
+        self.varscan = os.path.join(REPO, "src", "condaTools", "bin", "varscan")
         if not os.path.exists(self.varscan):
-            self.skipTest("toolchain not installed (no src/conda/bin/varscan)")
+            self.skipTest("toolchain not installed (no src/condaTools/bin/varscan)")
 
     def test_varscan_runs_with_helper_applied(self):
         import toolpath

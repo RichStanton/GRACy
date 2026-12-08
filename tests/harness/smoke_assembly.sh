@@ -9,10 +9,10 @@
 # Usage:   bash tests/harness/smoke_assembly.sh [extra args passed through to the .py]
 #   e.g.   bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint
 # Env:     TIMEOUT (default 3600s) outer wall-clock budget for the whole run.
-# Runs for many minutes and needs the toolchain (src/conda + src/conda2) installed.
+# Runs for many minutes and needs the toolchain (src/condaApp, src/condaTools, src/condaSpades, src/condaLegacy) installed.
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PY="$REPO/src/conda/bin/python"
+PY="$REPO/src/condaApp/bin/python"   # GRACy's own Python (#193)
 [ -x "$PY" ] || { echo "FATAL: bundled interpreter not found at $PY — run install.sh first"; exit 2; }
 
 TIMEOUT="${TIMEOUT:-3600}"

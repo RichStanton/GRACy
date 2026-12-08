@@ -31,7 +31,7 @@ class VerifyToolchain(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         os.makedirs(os.path.join(self.root, "tests", "harness"))
         shutil.copy(SCRIPT, os.path.join(self.root, "tests", "harness"))
-        for env in ("conda", "condaLegacy", "condaSpades"):
+        for env in ("condaApp", "condaTools", "condaLegacy", "condaSpades"):   # #193
             for interp in ("python", "perl"):
                 self.tool(env, interp, INTERPRETER)
 
@@ -49,7 +49,7 @@ class VerifyToolchain(unittest.TestCase):
         found = {}
         for line in out.splitlines():
             parts = line.split()
-            if len(parts) >= 3 and parts[0] in ("conda", "legacy", "spades"):
+            if len(parts) >= 3 and parts[0] in ("app", "tools", "legacy", "spades"):
                 found[(parts[0], parts[1])] = parts[2].rstrip(":")   # "MISSING-BIN: <path>"
         return found, out
 
@@ -59,7 +59,7 @@ class VerifyToolchain(unittest.TestCase):
         found, out = self.results()
         self.assertEqual(found.get(("spades", "spades.py")), "ok", out)
         self.assertEqual(found.get(("spades", "spades-core")), "ok", out)
-        self.assertFalse([k for k in found if k[0] == "conda" and "spades" in k[1]], out)
+        self.assertFalse([k for k in found if k[0] == "tools" and "spades" in k[1]], out)
 
     def test_missing_spades_is_missing_bin(self):
         found, out = self.results()
@@ -69,14 +69,27 @@ class VerifyToolchain(unittest.TestCase):
     def test_missing_script_run_by_an_interpreter_is_missing_bin(self):
         # The interpreters exist; the scripts don't.
         found, out = self.results()
-        for key in (("conda", "interleave"), ("conda", "prinseq"), ("conda", "bowtie2-build"),
+        for key in (("tools", "interleave"), ("tools", "prinseq"), ("tools", "bowtie2-build"),
                     ("legacy", "ragout")):
             self.assertEqual(found.get(key), "MISSING-BIN", (key, out))
 
     def test_present_script_run_by_an_interpreter_is_ok(self):
-        self.tool("conda", "interleave-reads.py")
+        self.tool("condaTools", "interleave-reads.py")
         found, out = self.results()
-        self.assertEqual(found.get(("conda", "interleave")), "ok", out)
+        self.assertEqual(found.get(("tools", "interleave")), "ok", out)
+
+    def test_the_app_envs_python_and_libraries_are_checked(self):
+        # #193: GRACy's own Python is the app env's; it must load PyQt5, Biopython, matplotlib,
+        # numpy and Pillow. The fake python here just exits 0 (the libraries "load").
+        found, out = self.results()
+        self.assertEqual(found.get(("app", "python")), "ok", out)
+        for library in ("PyQt5", "Bio", "matplotlib", "numpy", "PIL"):
+            self.assertIn(library, open(SCRIPT).read())
+
+    def test_a_missing_app_env_is_missing_bin(self):
+        os.remove(os.path.join(self.root, "src", "condaApp", "bin", "python"))
+        found, out = self.results()
+        self.assertEqual(found.get(("app", "python")), "MISSING-BIN", out)
 
     def test_summary_no_longer_lists_fixed_issues_as_known_failures(self):
         text = open(SCRIPT).read()

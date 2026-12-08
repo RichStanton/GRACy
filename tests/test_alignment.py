@@ -20,7 +20,8 @@ from test_toolrunner import RunnerTestCase, toolrunner, REPO  # noqa: E402
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 import alignment  # noqa: E402
 
-TOOLS = {"bowtie2": ("conda", "bowtie2"), "samtools": ("conda", "samtools"), "python3": ("conda", "python")}
+TOOLS = {"bowtie2": ("condaTools", "bowtie2"), "samtools": ("condaTools", "samtools"),
+         "bowtie2-build": ("condaTools", "python", "bowtie2-build")}   # the real entries (#193)
 
 
 class AlignmentTestCase(RunnerTestCase):
@@ -29,11 +30,11 @@ class AlignmentTestCase(RunnerTestCase):
         super().setUp()
         self.calls = os.path.join(self.work, "calls.txt")
         record = 'echo "%s $*" >> ' + self.calls
-        self.inst.tool("conda", "bowtie2", record % "bowtie2")
+        self.inst.tool("condaTools", "bowtie2", record % "bowtie2")
         # `view` writes the BAM to stdout; `sort -o OUT IN` writes OUT
-        self.inst.tool("conda", "samtools", (record % "samtools") + '\n[ "$1" = view ] && echo BAM\n'
+        self.inst.tool("condaTools", "samtools", (record % "samtools") + '\n[ "$1" = view ] && echo BAM\n'
                        '[ "$1" = sort ] && echo SORTED > "$3"\nexit 0')
-        self.inst.tool("conda", "python", record % "python")
+        self.inst.tool("condaTools", "python", record % "python")   # runs bowtie2-build
         self.cwd = os.getcwd()
         os.chdir(self.work)
         self.addCleanup(os.chdir, self.cwd)
@@ -52,7 +53,7 @@ class SiteCommands(AlignmentTestCase):
         out = alignment.align_pe(self.runner, "reference", "r1.fq", "r2.fq", "test", threads="4")
         self.assertEqual(out, "test_sorted.bam")
         self.assertEqual(self.recorded(), [
-            ["python", self.inst.dir + "src/conda/bin/bowtie2-build", "ref.fasta", "reference", "-q"],
+            ["python", self.inst.dir + "src/condaTools/bin/bowtie2-build", "ref.fasta", "reference", "-q"],
             ["bowtie2", "-1", "r1.fq", "-2", "r2.fq", "-x", "reference", "-S", "test.sam", "-p", "4"],
             ["samtools", "view", "-bS", "-h", "test.sam"],
             ["samtools", "sort", "-o", "test_sorted.bam", "test.bam"]])
@@ -75,7 +76,7 @@ class SiteCommands(AlignmentTestCase):
         alignment.bowtie2_index(self.runner, self.inst.dir, "foundSequences.fasta", "found")
         alignment.align_pe(self.runner, "found", "r1", "r2", "alignment", bowtie2_args=["--local"], view_args=["-F", "4"])
         self.assertEqual(self.recorded(), [
-            ["python", self.inst.dir + "src/conda/bin/bowtie2-build", "foundSequences.fasta", "found"],
+            ["python", self.inst.dir + "src/condaTools/bin/bowtie2-build", "foundSequences.fasta", "found"],
             # was: bowtie2 --local -x found -1 r1 -2 r2 -S alignment.sam (same options, reordered)
             ["bowtie2", "--local", "-1", "r1", "-2", "r2", "-x", "found", "-S", "alignment.sam"],
             ["samtools", "view", "-bS", "-h", "-F", "4", "alignment.sam"],
@@ -99,7 +100,7 @@ class ProgressAndFailure(AlignmentTestCase):
         self.assertEqual(seen, [("view", 1), ("sort", 2), ("done", 3)])
 
     def test_failed_bowtie2_stops_the_chain(self):
-        self.inst.tool("conda", "bowtie2", 'echo "bowtie2 $*" >> %s; echo "index missing" >&2; exit 1' % self.calls)
+        self.inst.tool("condaTools", "bowtie2", 'echo "bowtie2 $*" >> %s; echo "index missing" >&2; exit 1' % self.calls)
         with self.assertRaises(toolrunner.ToolError) as cm:
             alignment.align_pe(self.runner, "ref", "r1", "r2", "x")
         self.assertEqual(cm.exception.tool, "bowtie2")

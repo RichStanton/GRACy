@@ -212,7 +212,7 @@
 #BWA!
       if($aligner eq "bwa" || $aligner eq "bwasw"){
         my @readfiles= <$base_name/reads/$base_name.$aligner.reads.lib$ctlib*>;
-        my $bwapath = "$installationDirectory/src/conda/bin/bwa";
+        my $bwapath = "$installationDirectory/src/condaTools/bin/bwa";
         $bwapath =~ s/ /\\ /g;
         my $bwaout = $base_name . ".bwaIndex";
         my $filesize = -s "$contigFile";

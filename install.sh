@@ -1,413 +1,74 @@
 # Refuse an installation directory GRACy can't support, before touching anything (#96).
 bash ./src/scripts/utils/check_install_path.sh "$(pwd)" || exit 1
 installationPath=$(pwd)
-echo "#!"$installationPath"/src/conda/bin/python" >GRACy.py
+echo "#!"$installationPath"/src/condaApp/bin/python" >GRACy.py
 echo "installationDirectory = \""$installationPath"/\"" >> GRACy.py
 echo " " >> GRACy.py
 cat GRACy.py ./src/.GRACy_main.py >temp ; mv temp GRACy.py
 chmod +x GRACy.py
 
-if  test -f "./src/conda/bin/conda"; then
-	echo "Miniconda3 already installed"
+# GRACy's conda envs (#193, ADR-0008). Miniforge (conda-forge's installer; Anaconda's own channels
+# need a paid licence for organisations of 200+ people) installs each env from its explicit lock,
+# envs/<env>.lock: the exact builds, nothing solved at install time. envs/<env>.yml is the readable
+# source; envs/lock.sh regenerates a lock from it. Re-running install.sh adds any missing env and
+# leaves the others as they are.
+#   app    -> src/condaApp     GRACy's own Python (3.12, PyQt5 5.15); GRACy.py and every module run on it
+#   tools  -> src/condaTools   every bioinformatics tool, at the versions it had under Miniconda
+#   spades -> src/condaSpades  SPAdes 4.x (ADR-0002)
+#   legacy -> src/condaLegacy  ragout, mummer, bcftools, lofreq (ADR-0005)
+MINIFORGE_VERSION="26.9.4-2"
+MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
+ENVS="app:condaApp:python tools:condaTools:samtools spades:condaSpades:spades.py legacy:condaLegacy:ragout"
+
+touch src/installation.log
+if test -x "./src/miniforge/bin/conda"; then
+	echo "Miniforge already installed"
 else
-
-	echo "Installing miniconda 3"
-	cd src
-	if  test -f "installation.log"; then
-	rm installation.log
+	echo "Installing Miniforge $MINIFORGE_VERSION. Please wait...."
+	if ! test -f "src/$MINIFORGE_INSTALLER"; then
+		echo "Downloading the Miniforge installer...."
+		wget -q -O "src/$MINIFORGE_INSTALLER" \
+			"https://github.com/conda-forge/miniforge/releases/download/$MINIFORGE_VERSION/$MINIFORGE_INSTALLER"
 	fi
-	touch installation.log
-	# Pinned to a Python-3.7 Miniconda build on purpose. Do NOT switch to
-	# "-latest": current Miniconda ships Python 3.14 (which conda pins into the
-	# base env, so the old pinned bio tools below — bowtie2=2.3.5.1, cutadapt=2.6,
-	# bwa, blast, biopython, pyqt … — can't be solved) AND a conda new enough to
-	# gate the defaults channels behind an interactive Terms-of-Service prompt
-	# that aborts every non-interactive install. conda 23.1.0 / py37 predates the
-	# ToS gate and gives the 3.7 base these tools were pinned against.
-	MINICONDA3_INSTALLER="Miniconda3-py37_23.1.0-1-Linux-x86_64.sh"
-	if ! test -f "$MINICONDA3_INSTALLER"; then
-		echo "Downloading Miniconda3 installer...."
-		wget -q "https://repo.anaconda.com/miniconda/$MINICONDA3_INSTALLER"
-	fi
-	bash "$MINICONDA3_INSTALLER" -b -p ./conda >> installation.log
-	cd ../
-	if  test -f "./src/conda/bin/conda"; then
-	echo "Miniconda3 successfully installed"
-	./src/conda/bin/conda config --set notify_outdated_conda false
-
-	echo "Installing pillow. Please wait...."
-	./src/conda/bin/conda install -c anaconda -y pillow >> installation.log
-	echo "Checking pillow installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq pillow condaList; then
-		echo "Pillow was successfully installed"
+	bash "src/$MINIFORGE_INSTALLER" -b -p ./src/miniforge >> src/installation.log 2>&1
+	if test -x "./src/miniforge/bin/conda"; then
+		echo "Miniforge successfully installed"
 	else
-		echo "Pillow was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing numpy. Please wait...."
-	./src/conda/bin/conda install -c anaconda -y numpy >> installation.log
-	echo "Checking numpy installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq numpy condaList; then
-		echo "Numpy was successfully installed"
-	else
-		echo "Numpy was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing matplotlib. Please wait...."
-	./src/conda/bin/pip install matplotlib >> installation.log
-	
-	echo "Checking matplotlib installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq matplotlib condaList; then
-		echo "Matplotlib was successfully installed"
-	else
-		echo "Matplotlib was not installed. Please check file installation.log for details"
-	fi
-
-	./src/conda/bin/conda config --add channels bioconda >> installation.log
-
-
-	echo "Installing Trimgalore. Please wait...."
-	./src/conda/bin/conda install -y  trim-galore >> installation.log
-	echo "Checking Trimgalore installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq trim-galore condaList; then
-		echo "Trimgalore was successfully installed"
-	else
-		echo "Trimgalore was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing Bowtie2. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  bowtie2=2.3.5.1 >> installation.log
-	./src/conda/bin/conda install -y tbb=2020.2 >> installation.log
-	echo "Checking bowtie2 installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq bowtie2 condaList; then
-		echo "Bowtie2 was successfully installed"
-	else
-		echo "Bowtie2 was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing bam2fastq. Please wait...."
-	./src/conda/bin/conda install -c yuxiang -y  bam2fastq=1.1.0  >> installation.log
-	echo "Checking bam2fastq installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq bam2fastq condaList; then
-		echo "bam2fastq was successfully installed"
-	else
-		echo "bam2fastq was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing fastuniq. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  fastuniq=1.1 >> installation.log
-	echo "Checking fastuniq installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq fastuniq condaList; then
-		echo "fastuniq was successfully installed"
-	else
-		echo "fastuniq was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing cutadapt. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  cutadapt=2.6  >> installation.log
-	echo "Checking cutadapt installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq cutadapt condaList; then
-		echo "cutadapt was successfully installed"
-	else
-		echo "cutadapt was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing pypdf2. Please wait...."
-	./src/conda/bin/conda install -c conda-forge -y pypdf2=1.26.0 >> installation.log
-	echo "Checking pypdf2 installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq pypdf2 condaList; then
-		echo "pypdf2 was successfully installed"
-	else
-		echo "pypdf2 was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing reportlab. Please wait...."
-	./src/conda/bin/conda install -c anaconda -y reportlab=3.5.9 >> installation.log
-	echo "Checking reportlab installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq reportlab condaList; then
-		echo "reportlab was successfully installed"
-	else
-		echo "reportlab was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing biopython. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  biopython=1.76 >> installation.log
-	echo "Checking biopython installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq biopython condaList; then
-		echo "biopython was successfully installed"
-	else
-		echo "biopython was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing jellyfish. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  jellyfish=2.2.10 >> installation.log
-	echo "Checking jellyfish installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq jellyfish condaList; then
-		echo "jellyfish was successfully installed"
-	else
-		echo "jellyfish was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing bwa. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  bwa=0.7.17 >> installation.log
-	echo "Checking bwa installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq bwa condaList; then
-		echo "bwa was successfully installed"
-	else
-		echo "bwa was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing prinseq. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  prinseq=0.20.4 >> installation.log
-	echo "Checking prinseq installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq prinseq condaList; then
-		echo "prinseq was successfully installed"
-	else
-		echo "prinseq was not installed. Please check file installation.log for details"
-	fi
-
-	# khmer's C extension (_khmer) links against the OpenMP runtime libgomp.so.1, but the
-	# bioconda khmer=3.0.0 package does not pull it into this py37 env. Without it, every khmer
-	# tool (interleave-reads.py, normalize-by-median.py) dies at import with
-	# "ImportError: libgomp.so.1: cannot open shared object file", which silently empties the
-	# de novo read set and aborts assembly. Install the runtime explicitly so the toolchain
-	# stays self-contained (does not rely on a system gcc/libgomp being present). See #11.
-	echo "Installing libgomp (khmer OpenMP runtime). Please wait...."
-	./src/conda/bin/conda install -c conda-forge -y libgomp >> installation.log
-
-	echo "Installing khmer. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  khmer=3.0.0  >> installation.log
-	echo "Checking khmer installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq khmer condaList; then
-		echo "khmer was successfully installed"
-	else
-		echo "khmer was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing seqtk. Please wait...." 
-	./src/conda/bin/conda install -c bioconda -y  seqtk=1.3 >> installation.log
-	echo "Checking seqtk installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq seqtk condaList; then
-		echo "seqtk was successfully installed"
-	else
-		echo "seqtk was not installed. Please check file installation.log for details"
-	fi
-
-	# SPAdes lives in its OWN env (src/condaSpades), not the py37 base. Two reasons (ADR-0002):
-	# the pinned spades=3.12 is a 2018 build that segfaults on modern glibc (>=~2.34, e.g. Ubuntu
-	# 22.04+), and current SPAdes (4.x) needs Python >=3.8 — which would drag the base off 3.7 and
-	# break the pinned py37 tools (pyqt=5.9.2, biopython=1.76, ...). The two call sites
-	# (getBestAssembly.py, createCenterScaffold.py) invoke src/condaSpades/bin/spades.py directly.
-	echo "Installing spades (dedicated env). Please wait...."
-	./src/conda/bin/conda create -p ./src/condaSpades -c conda-forge -c bioconda -y spades=4.2.0 >> installation.log
-	echo "Checking spades installation...."
-	if test -x "./src/condaSpades/bin/spades.py"; then
-		echo "spades was successfully installed"
-	else
-		echo "spades was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing picard. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  picard=2.21 >> installation.log
-	echo "Checking picard installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq picard condaList; then
-		echo "picard was successfully installed"
-	else
-		echo "picard was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing lastz. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  lastz=1.0.4  >> installation.log
-	echo "Checking lastz installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq lastz condaList; then
-		echo "lastz was successfully installed"
-	else
-		echo "lastz was not installed. Please check file installation.log for details"
-	fi
-
-
-	echo "Installing perl-perl4-corelibs. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  perl-perl4-corelibs  >> installation.log
-	echo "Checking perl-perl4-corelibs installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq perl-perl4-corelibs condaList; then
-		echo "perl-perl4-corelibs was successfully installed"
-	else
-		echo "perl-perl4-corelibs was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing blast. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  blast=2.9.0 >> installation.log
-	echo "Checking blast installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq blast condaList; then
-		echo "blast was successfully installed"
-	else
-		echo "blast was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing cd-hit. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  cd-hit=4.8.1 >> installation.log
-	echo "Checking cd-hit installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq cd-hit condaList; then
-		echo "cd-hit was successfully installed"
-	else
-		echo "cd-hit was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing cap3. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  cap3 >> installation.log
-	echo "Checking cap3 installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq cap3 condaList; then
-		echo "cap3 was successfully installed"
-	else
-		echo "cap3 was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing bedtools. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  bedtools=2.29.2  >> installation.log
-	echo "Checking bedtools installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq bedtools condaList; then
-		echo "bedtools was successfully installed"
-	else
-		echo "bedtools was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing fastx_toolkit. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  fastx_toolkit=0.0.14 >> installation.log
-	echo "Checking fastx_toolkit installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq fastx_toolkit condaList; then
-		echo "fastx_toolkit was successfully installed"
-	else
-		echo "fastx_toolkit was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing blat. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  blat=36 >> installation.log
-	echo "Checking blat installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq blat condaList; then
-		echo "blat was successfully installed"
-	else
-		echo "blat was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing exonerate. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  exonerate=2.4 >> installation.log
-	echo "Checking exonerate installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq exonerate condaList; then
-		echo "exonerate was successfully installed"
-	else
-		echo "exonerate was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing pyqt. Please wait...."
-	./src/conda/bin/conda install -c anaconda -y pyqt=5.9.2 >> installation.log
-	echo "Checking pyqt installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq pyqt condaList; then
-		echo "pyqt was successfully installed"
-	else
-		echo "pyqt was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing varscan. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y varscan=2.4.4 >> installation.log
-	echo "Checking varscan installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq varscan condaList; then
-		echo "varscan was successfully installed"
-	else
-		echo "varscan was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing tabix. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y tabix >> installation.log
-	echo "Checking tabix installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq tabix condaList; then
-		echo "tabix was successfully installed"
-	else
-		echo "tabix was not installed. Please check file installation.log for details"
-	fi
-
-	echo "Installing samtools. Please wait...."
-	./src/conda/bin/conda install -c bioconda -y  samtools=1.3.1 >> installation.log
-	echo "Checking samtools installation...."
-	./src/conda/bin/conda list > condaList
-	if grep -Fq samtools condaList; then
-		echo "samtools was successfully installed"
-	else
-		echo "samtools was not installed. Please check file installation.log for details"
-	fi
-
-	else
-	 echo "miniconda3 and all its packages were not installed. Please check file installation.log for details"
+		echo "Miniforge was not installed. Please check file src/installation.log for details"
+		exit 1
 	fi
 fi
 
-
-
-# The tools that used to live in a Python 2 env (src/conda2, Miniconda2) now live in a dedicated
-# Python 3.6 env, src/condaLegacy (#17, ADR-0005). Versions are held exactly, except Ragout, which
-# has no Python 3 build before 2.3. It is created by the base conda, like src/condaSpades, and
-# outside the first-install branch above, so re-running install.sh on an existing install adds it.
-# An old src/conda2 is left in place; it is no longer used and can be deleted.
-if test -x "./src/condaLegacy/bin/ragout"; then
-	echo "condaLegacy env already installed"
-elif test -f "./src/conda/bin/conda"; then
-	echo "Installing ragout, mummer, bcftools and lofreq (dedicated env, condaLegacy). Please wait...."
-	./src/conda/bin/conda create -p ./src/condaLegacy -c conda-forge -c bioconda -y \
-		python=3.6 ragout=2.3 mummer=3.23 bcftools=1.11 lofreq=2.1.3.1 >> installation.log
-	echo "Checking condaLegacy installation...."
-	for tool in ragout nucmer show-coords bcftools lofreq; do
-		if test -x "./src/condaLegacy/bin/$tool"; then
-			echo "$tool was successfully installed"
-		else
-			echo "$tool was not installed. Please check file installation.log for details"
-		fi
-	done
-	if test -d "./src/conda2"; then
-		echo "Note: src/conda2 (the old Python 2 env) is no longer used and can be deleted."
+# A scratch HOME while conda runs, so no user config (~/.condarc, e.g. the one GRACy's old installer
+# wrote, which lists Anaconda's `defaults`) can change what is installed.
+condaHome=$(mktemp -d)
+for spec in $ENVS; do
+	env=${spec%%:*}; rest=${spec#*:}; folder=${rest%%:*}; check=${rest#*:}
+	if test -x "./src/$folder/bin/$check"; then
+		echo "$folder env already installed"
+		continue
 	fi
-else
-	echo "condaLegacy env not installed: the base env (src/conda) is missing. Please check installation.log"
-fi
+	echo "Installing the $env env ($folder). Please wait...."
+	HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/conda create -q -y -p "./src/$folder" \
+		--file "./envs/$env.lock" >> src/installation.log 2>&1
+	if test -x "./src/$folder/bin/$check"; then
+		echo "$folder env successfully installed"
+	else
+		echo "$folder env was not installed. Please check file src/installation.log for details"
+	fi
+done
+rm -rf "$condaHome"
+
 # lofreq's call-parallel wrapper needs one Python 2 division restored under Python 3 (ADR-0005).
 # Applied on fresh and existing installs alike; harmless to repeat.
 if test -f "./src/condaLegacy/bin/lofreq2_call_pparallel.py"; then
 	bash ./src/scripts/utils/patch_condalegacy.sh "$(pwd)" || echo "lofreq call-parallel could not be patched. Please check the message above"
 fi
 
-#Check if a c compiler is installed. If not:
-# sudo apt-get install build-essential
-
-
-
-
-
-
-
+# The old envs are no longer used: src/conda (Miniconda, GRACy's Python and every tool before #193)
+# and src/conda2 (Python 2, before #17). They are left in place, not deleted.
+for old in conda conda2; do
+	if test -d "./src/$old"; then
+		echo "Note: src/$old (an old env) is no longer used and can be deleted."
+	fi
+done

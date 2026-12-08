@@ -205,7 +205,7 @@ def prepare_inputs(folder, failing=False):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     host = write_host_fasta(folder)
-    subprocess.run([str(REPO / "src" / "conda" / "bin" / "python"), str(REPO / "src" / "conda" / "bin" / "bowtie2-build"),
+    subprocess.run([str(REPO / "src" / "condaTools" / "bin" / "python"), str(REPO / "src" / "condaTools" / "bin" / "bowtie2-build"),
                     "-q", str(host), str(folder / "host")], check=True)
     return folder / "host.rev.1.bt2", write_recoding_table(folder, failing)
 

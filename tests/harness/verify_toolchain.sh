@@ -9,7 +9,8 @@
 #                its own env, src/condaSpades, #30 / ADR-0002)
 #   * varscan -> bare `java` not on PATH -> silent no-op (fixed: #33)
 #
-# For every tool the pipeline runs (toolrunner.TOOLS: src/conda, src/condaLegacy, src/condaSpades),
+# For every tool the pipeline runs (toolrunner.TOOLS: src/condaTools, src/condaLegacy, src/condaSpades),
+# and for GRACy's own Python (src/condaApp, #193),
 # it runs a minimal load-level invocation (--version/--help, or the interpreter for a script)
 # and classifies the result. Load-level only: it catches segfaults, missing shared libraries,
 # missing binaries, and broken wrappers — NOT data-dependent runtime bugs. No data, no network,
@@ -21,7 +22,8 @@
 #          counts as loaded — the point is whether the binary runs, not its argument parsing.
 set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-C="$R/src/conda/bin"
+A="$R/src/condaApp/bin"             # GRACy's own Python 3.12 (#193, ADR-0008)
+C="$R/src/condaTools/bin"           # every tool at its Miniconda-era version (#193)
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
 CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
 PY="$C/python"; PERL="$C/perl"
@@ -55,35 +57,38 @@ run () {  # run <env> <name> <cmd...>   — <cmd> is exactly how to load the too
 }
 
 echo "toolchain: $C"
-echo "=== conda (main env) ==="
-run conda java          "$C/java" -version
-run conda bowtie2       "$C/bowtie2" --version
-run conda bowtie2-build "$PY" "$C/bowtie2-build" --version   # #!/usr/bin/env python wrapper
-run conda bwa           "$C/bwa"
-run conda samtools      "$C/samtools" --version
-run conda bedtools      "$C/bedtools" --version
-run conda bgzip         "$C/bgzip" --version
-run conda tabix         "$C/tabix" --version
-run conda blastn        "$C/blastn" -version
-run conda tblastn       "$C/tblastn" -version
-run conda makeblastdb   "$C/makeblastdb" -version
-run conda blat          "$C/blat"
-run conda cap3          "$C/cap3"
-run conda cd-hit-est    "$C/cd-hit-est" -h
-run conda cutadapt      "$C/cutadapt" --version
-run conda exonerate     "$C/exonerate" --version
-run conda fastq_to_fasta "$C/fastq_to_fasta" -h
-run conda fastuniq      "$C/fastuniq"
-run conda jellyfish     "$C/jellyfish" --version
-run conda lastz         "$C/lastz" --version
-run conda seqtk         "$C/seqtk"
-run conda bam2fastq     "$C/bam2fastq" --version
-run conda picard        "$C/picard" SortVcf --version
-run conda varscan       "$C/varscan"
-run conda trim_galore   "$PERL" "$C/trim_galore" --version
-run conda prinseq       "$PERL" "$C/prinseq-lite.pl" --version
-run conda interleave    "$PY" "$C/interleave-reads.py" --help
-run conda normalize     "$PY" "$C/normalize-by-median.py" --help
+echo "=== condaApp (GRACy's own Python, #193) ==="
+run app python          "$A/python" -c "import PyQt5.QtWidgets, Bio.SeqIO, Bio.pairwise2, matplotlib, numpy, PIL, tkinter"
+
+echo "=== condaTools (every tool, #193) ==="
+run tools java          "$C/java" -version
+run tools bowtie2       "$C/bowtie2" --version
+run tools bowtie2-build "$PY" "$C/bowtie2-build" --version   # #!/usr/bin/env python wrapper
+run tools bwa           "$C/bwa"
+run tools samtools      "$C/samtools" --version
+run tools bedtools      "$C/bedtools" --version
+run tools bgzip         "$C/bgzip" --version
+run tools tabix         "$C/tabix" --version
+run tools blastn        "$C/blastn" -version
+run tools tblastn       "$C/tblastn" -version
+run tools makeblastdb   "$C/makeblastdb" -version
+run tools blat          "$C/blat"
+run tools cap3          "$C/cap3"
+run tools cd-hit-est    "$C/cd-hit-est" -h
+run tools cutadapt      "$C/cutadapt" --version
+run tools exonerate     "$C/exonerate" --version
+run tools fastq_to_fasta "$C/fastq_to_fasta" -h
+run tools fastuniq      "$C/fastuniq"
+run tools jellyfish     "$C/jellyfish" --version
+run tools lastz         "$C/lastz" --version
+run tools seqtk         "$C/seqtk"
+run tools bam2fastq     "$C/bam2fastq" --version
+run tools picard        "$C/picard" SortVcf --version
+run tools varscan       "$C/varscan"
+run tools trim_galore   "$PERL" "$C/trim_galore" --version
+run tools prinseq       "$PERL" "$C/prinseq-lite.pl" --version
+run tools interleave    "$PY" "$C/interleave-reads.py" --help
+run tools normalize     "$PY" "$C/normalize-by-median.py" --help
 
 echo "=== condaSpades (SPAdes 4.2.0, ADR-0002) ==="
 run spades spades.py    "$CS/python" "$CS/spades.py" --version      # as toolrunner runs it

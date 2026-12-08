@@ -1,0 +1,16 @@
+# GRACy's own Python (#193, ADR-0008): only what GRACy's code imports. Installed as src/condaApp.
+# The lock (app.lock) is what install.sh installs; regenerate it with envs/lock.sh after editing this.
+name: app
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12.16
+  - pyqt=5.15.11
+  # 1.86: the newest with Bio.pairwise2 (annotation, the joiners) that still skips text before a
+  # FASTA's first record, as 1.76 did; 1.87 raises on it.
+  - biopython=1.86
+  - matplotlib-base=3.11.2
+  - numpy=2.5.5
+  - pillow=13.0.0
+  - tk=8.6.13

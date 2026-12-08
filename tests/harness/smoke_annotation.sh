@@ -5,7 +5,7 @@
 #        [--with-failing-sample [--via-window]]
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PY="$REPO/src/conda/bin/python"
+PY="$REPO/src/condaApp/bin/python"   # GRACy's own Python (#193)
 [ -x "$PY" ] || { echo "FATAL: bundled interpreter not found at $PY — run install.sh first"; exit 2; }
 export QT_QPA_PLATFORM=offscreen
 TIMEOUT="${TIMEOUT:-7200}"

@@ -184,7 +184,7 @@ class Checks(unittest.TestCase):
         (self.sample / "4_createConsensus" / "merlin_genome.fasta").write_text(">s4\n%s\n" % self.stage4)
         log = []
         for joiner, s, e in self.attempts:
-            log.append("=== 12:00:00 python3 exit 0 (1.0 s)\n$ /x/src/conda/bin/python3 %s join r1 r2 "
+            log.append("=== 12:00:00 python3 exit 0 (1.0 s)\n$ /x/src/condaApp/bin/python %s join r1 r2 "
                        "finalScaffold_%d_%d_f.txt f finalScaffold_%d_%d_f.txt f /x/ 4\n--- stderr\nnoise\n"
                        % (joiner, s - 1500, s - 500, e + 500, e + 1500))
         (self.sample / "tools.log").write_text("".join(log))

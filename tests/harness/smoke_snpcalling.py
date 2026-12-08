@@ -285,7 +285,7 @@ def _batch_through_window(pairs, chosen, settings, window):
 import re  # noqa: E402
 import subprocess  # noqa: E402
 
-SAMTOOLS = REPO / "src" / "conda" / "bin" / "samtools"
+SAMTOOLS = REPO / "src" / "condaTools" / "bin" / "samtools"
 DROP = [r"^##fileDate="]                                       # the VCF's run date
 REPLACE = [
     (r"lofreq2_call_parallel\w+", "lofreq2_call_parallel<TMP>"),  # lofreq's random temp folder

@@ -364,8 +364,9 @@ model is 50 aa and another model among the hits has the gene's 10, the gene is c
 in pass 2 for a negative-strand start moved 6 codons (as RL5A); the picked model is still the one
 aligned; with no model among the hits within 10 aa, or a fitting model in `proteinDB` without a hit,
 it stays incomplete. `ThePositiveStrandsSearches` (#223): a positive-strand start 6 codons into the
-model is found by the refinement, with the same downstream-search notes as the negative strand; a stop
-one codon past a two-exon positive-strand model extends the last exon, not the first.
+model is found by the refinement, with the negative strand's notes (pass 2's "dowstream") and mirrored
+coordinates; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
+extends the last exon (the first unchanged), the gene ends there, and the CDS holds both exons.
 `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.

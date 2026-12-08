@@ -733,14 +733,15 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						notes += "- Looking for start codon downstream....\n"
 						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 							# As pass 1's (#223: the slice's ends were swapped, so every codon was "" and
-							# no start was ever found; the start moved to +a*3+3, the note said "upstream").
+							# no start was ever found; the start moved to +a*3+3, the note said "upstream"; now pass 2's
+							# own spelling, "dowstream", as the negative strand's).
 							newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1+a*3, int(exon[locus][0][0])-1+a*3+3)
 							if newStart is None:   # the genome's edge: not found (#212)
 								foundStartCodon = False
 								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
 							if is_start(newStart, locus):
-								notes += "Valid start codon found downstream!\n"
+								notes += "Valid start codon found dowstream!\n"
 								exon[locus][0] = (
 									int(exon[locus][0][0])+a*3, exon[locus][0][1], exon[locus][0][2])
 								gene[locus] = (
@@ -752,7 +753,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = True
 								notes += "- Start codon refined  " + \
 									str(a) + \
-									" codons downstream\n"
+									" codons dowstream\n"
 								numCodonRefines = a
 								break
 							if newStart == "TGA" or newStart == "TAA" or newStart == "TAG":

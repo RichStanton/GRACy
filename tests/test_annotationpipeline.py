@@ -679,7 +679,7 @@ class ThePositiveStrandsSearches(AMissingGene):
     slice's ends swapped (always ""), so it never found a start; and the positive strand's stop search
     (both passes) wrote the new end into the first exon, not the last."""
 
-    def late_start(self, strand, **models):
+    def late_start(self, strand):
         # #221's late_start on either strand: the start moves 6 codons downstream, too many for pass 1.
         genome, span = strand_genome(strand, "GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, a_length=48)
         ctx, read = self.annotate("found", a_model_length=10, sequence=genome, span=span, strand=strand)
@@ -695,28 +695,62 @@ class ThePositiveStrandsSearches(AMissingGene):
     def test_both_strands_refine_alike(self):
         found = {}
         for strand in "+-":
-            shutil.rmtree(self.scratch)
-            os.makedirs(self.scratch)
-            shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+            self.fresh()
             (start, end), read = self.late_start(strand)
             notes = block(read["warn"], "A")
             refinement = notes[notes.index("The prediction was not successfull! Now attempting a refinement...."):]
             # The downstream start search's notes (the upstream context differs between the fixture's
-            # strands, and the negative strand's notes say "dowstream": existing wording).
+            # strands), in pass 2's own spelling on both.
             downstream = refinement[refinement.index("- Looking for start codon downstream...."):]
-            found[strand] = [line.replace("dowstream", "downstream") for line in downstream[:3]]
+            cds = [line.split("\t")[3:5] for line in read["gff"].splitlines() if "\tCDS\t" in line and "ID=A_" in line]
+            # The CDS from the gene's own start: the positive strand counts from `start`, the negative
+            # from `end` (mirrored), each 18 bases in at the ATG and 3 past the model at the stop.
+            offsets = (int(cds[0][0]) - start, end - int(cds[0][1])) if strand == "+" else \
+                (end - int(cds[0][1]), int(cds[0][0]) - start)
+            found[strand] = (downstream[:3], offsets)
+        self.assertEqual(found["+"][0], ["- Looking for start codon downstream....", "Valid start codon found dowstream!",
+                                         "- Start codon refined  6 codons dowstream"])
         self.assertEqual(found["+"], found["-"])
+        self.assertEqual(found["+"][1], (18, -3))
 
-    def test_a_stop_found_past_a_spliced_model_extends_the_last_exon(self):
-        # Two exons (touching, as the fixture cuts them); the stop is one codon past the model.
-        genome, span = strand_genome("+", "ATG" + "GCT" * 10 + "TAA" + "CCC", a_length=30)
-        start, end = span["A"]
-        ctx, read = self.annotate("found", sequence=genome, span=span, attributes={("A", False): [PLAIN, PLAIN]})
-        self.assertIn("A valid ORF has been found for gene A!", read["warn"])
-        cds = sorted(line.split("\t")[3:5] for line in read["gff"].splitlines() if "\tCDS\t" in line and "ID=A_" in line)
-        self.assertEqual(cds, [[str(start), str(start + 14)], [str(start + 15), str(end + 6)]])
-        # The CDS ends where the stop begins, as for any gene whose stop was moved (existing behaviour).
-        self.assertIn(">A +\nATG" + "GCT" * 10 + "\n", read["cds"])
+    def fresh(self):
+        shutil.rmtree(self.scratch)
+        os.makedirs(self.scratch)
+        shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+
+    def stop_past_the_model(self, exon_count, refinement):
+        """A on the positive strand with its stop one codon past the model, in `exon_count` touching
+        exons; decided in pass 1, or (`refinement`) in pass 2 after a 6-codon start move. Gives the
+        model's span, the start's offset into it, A's GFF lines and its CDS record."""
+        late = 18 if refinement else 0
+        read = "GCT" * (late // 3) + "ATG" + "GCT" * 10 + "TAA" + "CCC"
+        genome, span = strand_genome("+", read, a_length=late + 30)
+        attributes = [PLAIN] * exon_count
+        ctx, read = self.annotate("found", sequence=genome, span=span,
+                                  attributes={("A", False): attributes, ("A", True): attributes})
+        self.assertIn("A valid ORF for gene A after prediction refinement!" if refinement else
+                      "A valid ORF has been found for gene A!", read["warn"])
+        lines = {}
+        for line in read["gff"].splitlines():
+            fields = line.split("\t")
+            if "ID=A_" in line:
+                lines.setdefault(fields[2], []).append((int(fields[3]), int(fields[4])))
+        cds = read["cds"].split(">A +\n")[1].split("\n")[0]
+        return span["A"], late, lines, cds
+
+    def test_a_stop_past_the_model_extends_the_last_exon(self):
+        for exon_count in (1, 2):
+            for refinement in (False, True):
+                with self.subTest(exons=exon_count, refinement=refinement):
+                    self.fresh()
+                    (start, end), late, lines, cds = self.stop_past_the_model(exon_count, refinement)
+                    first_end = start + (end - start + 1) // 2 - 1   # where the fixture cuts two exons
+                    expected = [(start + late, end + 6)] if exon_count == 1 else \
+                        [(start + late, first_end), (first_end + 1, end + 6)]   # the CDS lines carry the stop
+                    self.assertEqual(sorted(lines["CDS"]), expected)
+                    self.assertEqual(lines["gene"], [(start + late, end + 3)])   # the last exon's new end
+                    # Both exons, ATG to just before the stop (a moved stop's existing behaviour).
+                    self.assertEqual(cds, "ATG" + "GCT" * 10)
 
 
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"

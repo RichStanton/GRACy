@@ -91,7 +91,6 @@ class WindowTestCase(unittest.TestCase):
     def select(self, *prefixes):
         """What the file dialog does when the pairs are picked."""
         self.ui.onlyfiles = [("/r/%s_1.fastq.gz" % p, "/r/%s_2.fastq.gz" % p) for p in prefixes]
-        self.ui.ifolder = "/r"
         for p in prefixes:
             self.ui.selectedFilesArea.append(p)
 
@@ -127,6 +126,44 @@ class ChoosingTheReads(SelectingFiles, WindowTestCase):
     """#145: the chosen files are paired by name; any file that can't be paired refuses the selection."""
     window = window
     GZ = True
+
+
+class ACancelledFileDialog(WindowTestCase):
+    """#165: a cancelled dialog raised IndexError in selectFiles (onlyfiles[0] on no pairs), which aborts
+    the window under PyQt 5.9; and the input folder was kept from the earlier selection."""
+
+    def cancel(self):
+        self.patch(window.QFileDialog, "getOpenFileNames", staticmethod(lambda *a, **k: ([], "")))
+        self.ui.selectFiles()
+
+    def test_it_clears_the_selection_and_raises_nothing(self):
+        self.patch(window.QFileDialog, "getOpenFileNames",
+                   staticmethod(lambda *a, **k: (["/r/a_1.fastq.gz", "/r/a_2.fastq.gz"], "")))
+        self.ui.selectFiles()
+        self.cancel()
+        self.assertEqual(self.ui.onlyfiles, [])
+        self.assertEqual(self.ui.selectedFilesArea.toPlainText(), "")
+
+    def test_submit_after_it_says_no_reads_were_selected(self):
+        self.cancel()
+        self.fill()
+        self.press_submit()
+        self.assertEqual(self.calls, [])
+        self.assertEqual([d[2] for d in self.dialogs], ["No fastq files has been selected."])
+
+
+class TheCurrentSample(WindowTestCase):
+    """#165: the sample being submitted is marked the same way whatever its file name style (it was
+    "  <--- " for _1.fastq.gz, "  <---" for the rest)."""
+
+    def test_each_name_style_gets_the_same_marker(self):
+        self.ui.onlyfiles = [("/r/a_1.fastq.gz", "/r/a_2.fastq.gz"), ("/r/b_R1_001.fastq.gz", "/r/b_R2_001.fastq.gz"),
+                             ("/r/c_1.fq.gz", "/r/c_2.fq.gz"), ("/r/d_R1_001.fq.gz", "/r/d_R2_001.fq.gz")]
+        for current in "abcd":
+            with self.subTest(current=current):
+                self.ui.refreshTextArea(current)
+                self.assertEqual(self.ui.selectedFilesArea.toPlainText().split("\n"),
+                                 [p + ("  <---" if p == current else "") for p in "abcd"])
 
 
 class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
@@ -276,7 +313,7 @@ class TheWindowStaysResponsive(WindowTestCase):
         self.assertEqual(logged, ["%s line %d" % (p, i) for p in "ba" for i in range(200)])
         # refreshTextArea rebuilds the list a line at a time: only whole lists count
         marks = [text for kind, text in seen if kind == "pair" and "<---" in text and text.count("\n") == 1]
-        first, second = "b  <--- \na", "b\na  <--- "
+        first, second = "b  <---\na", "b\na  <---"
         self.assertEqual((marks[0], marks[-1]), (first, second))
         self.assertLess(seen.index(("pair", first)), seen.index(("log", "b line 0")))
         self.assertGreater(seen.index(("pair", second)), seen.index(("log", "b line 199")))

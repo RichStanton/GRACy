@@ -398,7 +398,9 @@ eight checks. Since #163 the batch folder is the window's **Output folder** (a b
 folder, as #150), which `submit_batch()` makes; a folder that already holds a submission's records
 (`accessionNumbersTable.txt`, or a file with `Receipt` in its name) is refused, as a re-run would
 overwrite them. webin-cli reads the FASTQs from the reads' folder (`-inputDir`); before, they were
-symlinked into the batch folder. A failure before any sample (the template, or the new project) raises
+symlinked into the batch folder. The reads' folder is the first pair's (one file dialog picks from one
+folder; #165). After registering a new sample the pipeline still pauses 3 s, in case ENA needs time
+before webin-cli checks the manifest's `SAMPLE`: unconfirmed, and the smoke tests can't tell (#165). A failure before any sample (the template, or the new project) raises
 `SubmissionStopped`, which the window shows as its "ENA submission stopped" dialog. The accession
 dictionaries are fresh each run. Since #142 the window runs the batch on a worker thread
 (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. A `SubmissionStopped` comes

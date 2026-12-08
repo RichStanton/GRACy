@@ -241,6 +241,9 @@ def _submit_batch(pairs, settings, log, on_sample):
 			log("Creating a new sample for dataset "+sampleName+"....\n")
 			sampleAccessionNumber = _create_new_sample(sampleName, runner, settings, sampleAccession)
 			log("Sample created for dataset "+sampleName+" with accession number: "+sampleAccessionNumber+"\n")
+			# A pause for ENA to make the new sample visible before webin-cli checks the manifest's
+			# SAMPLE. Not confirmed to be needed, and the smoke tests (no network) can't tell: remove it
+			# only once a test submission with new samples shows it isn't (#165).
 			time.sleep(3)
 
 		#Grab reads information from readsInfo file
@@ -297,8 +300,6 @@ def _submit_batch(pairs, settings, log, on_sample):
 					exc.stderr_tail = (exc.stderr_tail+"\n--- "+fastqReceipt+" (webin-cli's output):\n"+enasubmit.receipt_tail(fastqReceipt, password)).strip("\n")
 					raise
 				enasubmit.clean_webin_receipt(fastqReceipt)
-				with open(fastqReceipt) as receipt:
-					print(receipt.read())
 				run, experiment = enasubmit.webin_accessions(fastqReceipt)
 				if run:
 					runAccession[sampleName] = run
@@ -311,7 +312,6 @@ def _submit_batch(pairs, settings, log, on_sample):
 
 		if foundRecord == 0:
 			raise ValueError("Sample "+sampleName+" has no row in the reads table "+readsInfo)
-		print(sampleName,sampleAccession[sampleName],runAccession[sampleName],experimentAccession[sampleName])
 
 	# A sample that fails after its registration keeps the accession ENA gave it in
 	# accessionNumbersTable.txt (with no run/experiment), so its reads can be submitted again
@@ -322,8 +322,6 @@ def _submit_batch(pairs, settings, log, on_sample):
 		os.chdir(workingDirectory)
 		sampleName = get_prefix((dataset[0].split("/"))[-1], gz=True)
 		if on_sample is not None: on_sample(dataset)
-		if not sampleName:
-			break
 		if not sampleName in experimentAccession:
 			experimentAccession[sampleName] = ""
 		if not sampleName in runAccession:
@@ -331,7 +329,7 @@ def _submit_batch(pairs, settings, log, on_sample):
 		ctx = batch.SampleContext(sampleName)
 		try:
 			processSample(sampleName, ctx)
-			results.append(batch.SampleResult(ctx.name, ok=True))
+			results.append(batch.record_success(ctx))
 		except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
 			results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
 			log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
@@ -343,8 +341,6 @@ def _submit_batch(pairs, settings, log, on_sample):
 	outfile.write("SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n")
 	for item in pairs:
 		item2 = get_prefix((item[0].split("/"))[-1], gz=True)
-		if not item2:
-			break
 		outfile.write(item2+"\t"+sampleAccession.get(item2,"")+"\t"+runAccession.get(item2,"")+"\t"+experimentAccession.get(item2,"")+"\n")
 	outfile.close()
 
@@ -356,7 +352,8 @@ def _submit_batch(pairs, settings, log, on_sample):
 
 def submit_batch(pairs, settings, log=print, on_sample=None):
 	"""Submit every read pair in turn, in the order given; return one batch.SampleResult each
-	(ADR-0004 decision 2).
+	(ADR-0004 decision 2). The pairs are as readpairs.pair_reads gives them (gz=True): each read 1 is
+	named so that get_prefix gives its sample name.
 
 	The inputs are checked first (check_inputs): with any problem, ValueError lists them all and
 	nothing runs or is written. The submission template and, if asked for, the new project come

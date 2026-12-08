@@ -306,7 +306,8 @@ stub `curl` and `java` scripts that answer as the drop box and webin-cli do, or 
 the password is in no `repr`, file or log line after a failed project creation; both
 `SubmissionStopped` cases (no summary, no table); per-sample failover; fresh accessions on a second
 run; selection order and `on_sample`; the batch folder, which it makes (#163); webin-cli's `-inputDir`
-and no FASTQ links; each sample's own receipts; and `check_inputs()`'s eight checks, among them the
+and no FASTQ links; each sample's own receipts; a completed sample's result carrying its log, and only
+the summary printed to the terminal (#165); and `check_inputs()`'s eight checks, among them the
 output folder (blank is no folder) and a folder that already holds a submission's records (#163).
 `test_readpairs.py` covers `get_prefix(gz=True)`, and `pair_reads()` for every read module (#145): each
 accepted style, plain and gzipped, mates in different folders, and each problem that refuses a
@@ -320,6 +321,9 @@ offscreen with `submit_batch` replaced by fakes, which run on the window's worke
 the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 15 inputs
 are disabled while the batch runs, and that closing is refused with ENA's longer message. It also checks
 that the password shows as `<hidden>` in a stop or crash, in the log, on the terminal and in the dialog.
+Since #165 it also checks that a cancelled file dialog clears the selection without raising (it raised
+`IndexError`, which aborts the window under PyQt 5.9), that the input folder is worked out from the
+pairs, and that the current sample is marked `  <---` whatever its file name style.
 `test_qtbatch.py` covers `guard_close`'s optional message (#142) and its default, `CLOSE_REFUSED`.
 
 **The headless annotation pipeline** (#136). `test_annotationpipeline.py` runs `annotate_batch()` with

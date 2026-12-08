@@ -622,8 +622,8 @@ def _batch_through_window(pairs, combos, settings, window):
     qt.QFileDialog.getExistingDirectory = staticmethod(lambda *a, **k: settings.batch_dir)
     ui.outputFolderButton.click()
     window["output_folder"] = ui.outputFolderEntry.text()
-    ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked
-    ui.ifolder = settings.input_dir
+    ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked (the input
+                                        # folder is worked out from them, #165)
     for a, _ in pairs:
         ui.selectedFilesArea.append(qt.get_prefix(os.path.basename(a), gz=True))
     form.show()

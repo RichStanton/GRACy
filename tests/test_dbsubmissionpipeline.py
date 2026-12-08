@@ -236,6 +236,22 @@ class ABatch(Install):
         self.assertEqual([r.name for r in results], ["zeta", "alpha"])
         self.assertEqual(seen, [(pairs[0], False), (pairs[1], False)])
 
+    def test_a_completed_sample_carries_its_log(self):
+        # #165: it was SampleResult(ok=True), with no log path; batch.record_success, as the other pipelines.
+        self.reads_row("s1")
+        results = self.run_batch([self.pair("s1")])
+        self.assertEqual(results[0].ok, True)
+        self.assertEqual(results[0].log, self.out("s1_logFile.txt"))
+
+    def test_only_the_summary_goes_to_the_terminal(self):
+        # #165: the cleaned webin-cli receipt (already a file) and each sample's accessions were printed too.
+        import contextlib, io
+        self.reads_row("s1")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            results = self.run_batch([self.pair("s1")])
+        self.assertEqual(out.getvalue(), batch.format_summary(results) + "\n")
+
     def test_it_works_in_the_batch_folder_and_gives_the_callers_folder_back(self):
         self.reads_row("s1")
         self.run_batch([self.pair("s1")])

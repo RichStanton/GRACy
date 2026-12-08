@@ -7,9 +7,8 @@
 # WARNING! All changes made in this file will be lost!
 
 from PyQt5 import QtCore, QtGui, QtWidgets
-from PyQt5.QtWidgets import QFileDialog 
+from PyQt5.QtWidgets import QFileDialog
 from PyQt5.QtWidgets import QMessageBox
-from PyQt5.QtWidgets import QInputDialog
 import os,sys
 
 
@@ -152,10 +151,7 @@ class Ui_Form(object):
 		self.batchPassword = ""
 		qtbatch.guard_close(Form, lambda: self.batch is not None and self.batch.running, message=CLOSE_REFUSED)
 
-
 	onlyfiles = []
-	ifolder = ""
-
 
 	def selectFiles(self):
 		# The chosen files are paired by name, not by position; if any can't be paired, the whole
@@ -176,34 +172,12 @@ class Ui_Form(object):
 		self.onlyfiles = pairs
 		for a, _ in pairs:
 			self.selectedFilesArea.append(get_prefix(a, gz=True))
-		self.ifolder = "/".join((self.onlyfiles[0][0].split("/"))[0:-1])
 
 	def refreshTextArea(self,selected):
 		self.selectedFilesArea.clear()
 		for item in self.onlyfiles:
-			if "_1.fastq.gz" in item[0]:
-
-				if (item[0].replace("_1.fastq.gz","").split("/"))[-1] == selected:
-					self.selectedFilesArea.append((item[0].replace("_1.fastq.gz","").split("/")[-1])+"  <--- ")
-				else:
-					self.selectedFilesArea.append((item[0].replace("_1.fastq.gz","").split("/")[-1]))
-			if "R1_001.fastq.gz" in item[0]:
-				if (item[0].replace("_R1_001.fastq.gz","").split("/"))[-1] == selected:
-					self.selectedFilesArea.append((item[0].replace("_R1_001.fastq.gz","").split("/"))[-1]+"  <---")
-				else:
-					self.selectedFilesArea.append((item[0].replace("_R1_001.fastq.gz","").split("/"))[-1])
-			if "_1.fq.gz" in item[0]:
-				if (item[0].replace("_1.fq.gz","").split("/"))[-1] == selected:
-					self.selectedFilesArea.append((item[0].replace("_1.fq.gz","").split("/"))[-1]+"  <---")
-				else:
-					self.selectedFilesArea.append((item[0].replace("_1.fq.gz","").split("/"))[-1])
-			if "R1_001.fq.gz" in item[0]:
-				if (item[0].replace("_R1_001.fq.gz","").split("/"))[-1] == selected:
-					self.selectedFilesArea.append((item[0].replace("_R1_001.fq.gz","").split("/"))[-1]+"  <---")
-				else:
-					self.selectedFilesArea.append((item[0].replace("_R1_001.fq.gz","").split("/"))[-1])
-			
-		
+			name = get_prefix(item[0], gz=True)
+			self.selectedFilesArea.append(name+"  <---" if name == selected else name)
 
 	def selectProjectTable(self):
 		filename,__ = QFileDialog.getOpenFileName(None,"Select project info file","./")
@@ -235,7 +209,6 @@ class Ui_Form(object):
 		msg.setStandardButtons(QMessageBox.Ok)
 		msg.exec_()
 
-
 	def submitSamples(self):
 		settings = dbsubmissionpipeline.RunSettings(
 			test_submission=self.testSubmissionCombo.currentText()=="Yes",
@@ -247,7 +220,8 @@ class Ui_Form(object):
 			username=self.usernameEntry.text(),
 			password=self.passwordEntry.text(),   # a secret: never logged (the runner shows it as <hidden>, #50)
 			batch_dir=self.outputFolderEntry.text(),   # the record of the submission goes here (#163)
-			input_dir=self.ifolder,
+			# One file dialog picks files from one folder: the input folder is the first pair's (#165).
+			input_dir=os.path.dirname(self.onlyfiles[0][0]) if self.onlyfiles else "",
 			installation_directory=self.installationDirectory)
 		problems = dbsubmissionpipeline.check_inputs(self.onlyfiles, settings)
 		if problems:

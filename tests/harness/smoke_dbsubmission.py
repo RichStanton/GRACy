@@ -749,6 +749,7 @@ def main(argv=None):
                   "runs this under `unshare -rn`." % "; ".join(reachable))
             return 2
         print("network   : unreachable (as required)")
+        (REPO / "tests" / "_results").mkdir(parents=True, exist_ok=True)  # absent in a fresh clone (gitignored)
         base = (args.run_dir.resolve() if args.run_dir else
                 Path(tempfile.mkdtemp(prefix="smoke_dbsubmission_%s_" % time.strftime("%Y%m%d_%H%M%S"),
                                       dir=str(REPO / "tests" / "_results"))))

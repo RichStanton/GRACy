@@ -357,6 +357,7 @@ def main(argv=None):
         outs = [o.resolve() for o in args.outputs]
         print("checking existing outputs: %s" % ", ".join(map(str, outs)))
     else:
+        (REPO / "tests" / "_results").mkdir(parents=True, exist_ok=True)  # absent in a fresh clone (gitignored)
         base = (args.run_dir.resolve() if args.run_dir else
                 Path(tempfile.mkdtemp(prefix="smoke_genotyping_%s_" % time.strftime("%Y%m%d_%H%M%S"),
                                       dir=str(REPO / "tests" / "_results"))))

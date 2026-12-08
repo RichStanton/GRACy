@@ -288,8 +288,12 @@ Refine_assembly=[yes/no]
 runs without a window (#134, ADR-0007's shape). The window pairs the selected FASTQs, checks its three
 numbers, and builds the run settings; `check_inputs()` holds the checks made before a run. The batch
 sorts the pairs. Since #139 the window runs the batch on a worker thread (`utils/qtbatch.py`, as
-assembly's does since #126), so it mostly stays responsive (it still stalls for 1–5 s at a time while
-a sample loads its k-mers: the worker starves the GUI thread of the GIL, #175); Plot is disabled during a batch and still draws on
+assembly's does since #126), so it stays responsive. Until #175 it stalled for 1–5 s at a time while a sample loaded its k-mers:
+every k-mer of every read, both orientations, was kept with its reads, millions of keys the garbage
+collector walked while the worker held the GIL. Now `_reads_kmers` keeps only the database's k-mers
+and their reverse complements, the only ones looked up (same reads, same order: the ID cards are
+unchanged); on the smoke data the longest GUI gap fell from up to 2.3 s to 1.1–1.5 s, the run from
+~72 s to ~36 s and the peak memory from 1.1 GB to 0.27 GB; Plot is disabled during a batch and still draws on
 the GUI thread (under a second). Since #152 each window batch works in its own **scratch folder**, a
 fresh hidden `.scratch_genotyping_XXXX` inside the output folder (`utils/scratchfolder.py`, as reads
 filtering's since #144), removed on a finish or a crash with a failed sample's partial ID card; before,
@@ -499,8 +503,8 @@ genotyping, SNP calling, annotation and ENA submission followed in #133–#137, 
 `utils/<module>pipeline.py` in ADR-0007's shape. Each window is a thin layer: it builds the run
 settings, shows the first input problem, and shows what the pipeline logs and reports.
 **Responsiveness:** every module window runs its batch on a worker thread (`utils/qtbatch.py`):
-assembly's since #126, the others since #138–#142. They repaint and answer while it runs, although
-genotyping's still stalls during its k-mer loading (#175). Closing is refused mid-batch (`guard_close`,
+assembly's since #126, the others since #138–#142. They repaint and answer while it runs, genotyping's
+since #175 too (it stalled during its k-mer loading). Closing is refused mid-batch (`guard_close`,
 whose message a window can extend, as ENA submission's does), and Ctrl-C in the terminal ends it. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
 
 ### External Tool Invocation
@@ -644,7 +648,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | Return codes from `os.system()` calls silently ignored → **silent wrong science** | was 858 calls, all modules | High | **Fixed** (#12, #42–#45, #46–#50: every call via `toolrunner.py`, fails loudly; the launcher via `launcher.py`, #16) |
 | Command injection: user args concatenated raw into shell strings | All `*Qt.py` | High | **Fixed**: every module and the launcher are shell-free (argument lists only, ADR-0004; #12, #42–#50, #16) |
 | Pipeline logic is a side-effect blob inside the Qt class — untestable, not headless | All `*Qt.py` | High | **Fixed for assembly** (#14, ADR-0007: `utils/assemblypipeline.py`, tested in CI), reads filtering (#133), genotyping (#134), SNP calling (#135), annotation (#136) and ENA submission (#137): every module's pipeline now runs without its window |
-| Module windows freeze while a batch runs (no repaint, no answer to the window manager) | All `*Qt.py` | Medium | **Fixed** for assembly (#126), reads filtering (#138), genotyping (#139; still stalls during k-mer loading, #175) SNP calling (#140), annotation (#141) and ENA submission (#142): every window runs its batch on a `qtbatch` worker thread |
+| Module windows freeze while a batch runs (no repaint, no answer to the window manager) | All `*Qt.py` | Medium | **Fixed** for assembly (#126), reads filtering (#138), genotyping (#139; its k-mer loading stalls fixed by #175), SNP calling (#140), annotation (#141) and ENA submission (#142): every window runs its batch on a `qtbatch` worker thread |
 | A module's scratch folder is the folder GRACy was started from, where it deletes or moves the user's files | reads filtering, genotyping, annotation | High | **Fixed** for reads filtering (#144: a fresh scratch folder per batch, `utils/scratchfolder.py`), genotyping (#152, which deleted `*.jf`) and annotation (#160, which moved `<genome>*`, the input genome included) |
 | ~~Dead non-Qt twins + `.bak`/`._` copies~~ | `src/scripts/*` | — | Done (#7; the last two dead assembly helpers, `completeGenome.py` and `joinScaffolds_trivial.py`, deleted in #60) |
 | ~~No shared command-runner~~ | Throughout | — | Done: `toolrunner.py` (#12, ADR-0004) |

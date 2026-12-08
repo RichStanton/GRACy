@@ -20,6 +20,7 @@ from collections import namedtuple
 from dataclasses import dataclass
 
 from Bio import SeqIO
+from Bio.Seq import Seq
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (#33). See toolpath.py.
 from toolpath import ensure_tool_path
@@ -41,6 +42,37 @@ def collectKmers(sequence, kmerLength):
 	whenever kmerLength was not 17.
 	"""
 	return [sequence[a:a + kmerLength] for a in range(0, len(sequence) - kmerLength + 1)]
+
+
+def _wanted_kmers(geneKmers):
+	"""The k-mers a lookup can ask for: the database's, and their reverse complements (so whichever
+	form jellyfish prints is covered)."""
+	wanted = set()
+	for kmers in geneKmers.values():
+		for kmer in kmers:
+			wanted.add(kmer)
+			wanted.add(str(Seq(kmer).reverse_complement()))
+	return wanted
+
+
+def _reads_kmers(files, wanted, kmerLength, log=None):
+	"""The reads of each file, and their reverse complements, by k-mer: read 1's file first; only the
+	`wanted` k-mers (#175). Each kept k-mer has the reads it had in the full index, in the same order.
+	The full index (every k-mer of every read, in both orientations) was millions of keys, which the
+	garbage collector walked while the genotyping window waited (the stalls); only these are looked up."""
+	readsKmer = {}
+	for readsFile in files:
+		if log is not None:
+			log("Loading kmers for sequences in "+readsFile+" into memory....")
+		for seq_record in SeqIO.parse(readsFile,"fastq"):
+			readId = str(seq_record.id)
+			for sequence in (str(seq_record.seq), str(seq_record.seq.reverse_complement())):
+				for kmer in collectKmers(sequence,kmerLength):
+					if kmer in wanted:
+						if not kmer in readsKmer:
+							readsKmer[kmer] = []
+						readsKmer[kmer].append(readId)
+	return readsKmer
 
 
 # The 13 hypervariable genes, in the order each sample's ID card lists them.
@@ -202,12 +234,12 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 
 	overallGeneInfo = {}
 
-	log("Caclculate kmer frequencies for file "+dedupFile1+"....")
+	log("Calculating kmer frequencies for file "+dedupFile1+"....")
 
 	ctx.stage = "k-mer counting"
 	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
 
-	log("Caclculate kmer frequencies for file "+dedupFile2+"....")
+	log("Calculating kmer frequencies for file "+dedupFile2+"....")
 
 	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
 
@@ -215,23 +247,8 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 
 	runner.run("jellyfish", "merge", dedupFile1+"_kmerCount.jf", dedupFile2+"_kmerCount.jf")
 
-	readsKmer = {}
-
-	# Each file's reads, and their reverse complements, by k-mer: read 1's file first (#151: was
-	# two copies of this loop, which also kept every read in an unused list).
-	for readsFile in (dedupFile1, dedupFile2):
-		log("Loading kmers for sequences in "+readsFile+" into memory....")
-		for seq_record in SeqIO.parse(readsFile,"fastq"):
-			sequence = str(seq_record.seq)
-			revSequence = str(seq_record.seq.reverse_complement())
-			for kmer in collectKmers(sequence,kmerLength):
-				if not kmer in readsKmer:
-					readsKmer[kmer] = []
-				readsKmer[kmer].append(str(seq_record.id))
-			for kmer in collectKmers(revSequence,kmerLength):
-				if not kmer in readsKmer:
-					readsKmer[kmer] = []
-				readsKmer[kmer].append(str(seq_record.id))
+	# Only the database's k-mers are looked up (#175: every k-mer was kept); read 1's file first.
+	readsKmer = _reads_kmers((dedupFile1, dedupFile2), _wanted_kmers(geneKmers), kmerLength, log)
 
 	ctx.stage = "genotyping"
 	now = datetime.datetime.now()

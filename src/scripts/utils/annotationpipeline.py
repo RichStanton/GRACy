@@ -459,8 +459,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						break
 					if newStop == "TAA" or newStop=="TGA" or newStop=="TAG":
 						notes += "Valid stop codon found downstream\n"
-						exon[locus][0]=(int(exon[locus][0][0]),int(exon[locus][-1][1])+a*3,exon[locus][0][2])
-						gene[locus] = (int(gene[locus][0]), int(exon[locus][-1][1])+a*3, gene[locus][2])
+						# The last exon ends at the stop (#223: the new end went to the first exon).
+						exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])+a*3, exon[locus][-1][2])
+						gene[locus] = (int(gene[locus][0]), int(exon[locus][-1][1]), gene[locus][2])
 						cdsSeq = ""
 						for item in exon[locus]:
 							cdsSeq+=genomeSeq[int(item[0])-1:int(item[1])]
@@ -731,7 +732,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					if foundStartCodon == False:
 						notes += "- Looking for start codon downstream....\n"
 						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
-							newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1+a*3+3, int(exon[locus][0][0])-1+a*3)
+							# As pass 1's (#223: the slice's ends were swapped, so every codon was "" and
+							# no start was ever found; the start moved to +a*3+3, the note said "upstream").
+							newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1+a*3, int(exon[locus][0][0])-1+a*3+3)
 							if newStart is None:   # the genome's edge: not found (#212)
 								foundStartCodon = False
 								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
@@ -739,9 +742,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							if is_start(newStart, locus):
 								notes += "Valid start codon found downstream!\n"
 								exon[locus][0] = (
-									int(exon[locus][0][0])+a*3+3, exon[locus][0][1], exon[locus][0][2])
+									int(exon[locus][0][0])+a*3, exon[locus][0][1], exon[locus][0][2])
 								gene[locus] = (
-									int(exon[locus][0][0])+a*3+3, int(gene[locus][1]), gene[locus][2])
+									int(exon[locus][0][0]), int(gene[locus][1]), gene[locus][2])
 								cdsSeq = ""
 								for item in exon[locus]:
 									cdsSeq += genomeSeq[int(
@@ -749,7 +752,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = True
 								notes += "- Start codon refined  " + \
 									str(a) + \
-									" codons upstream\n"
+									" codons downstream\n"
 								numCodonRefines = a
 								break
 							if newStart == "TGA" or newStart == "TAA" or newStart == "TAG":
@@ -830,10 +833,9 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							break
 						if newStop == "TAA" or newStop == "TGA" or newStop == "TAG":
 							notes += "Valid stop codon found downstream!\n"
-							exon[locus][0] = (int(exon[locus][0][0]), int(
-								exon[locus][-1][1])+a*3, exon[locus][0][2])
-							gene[locus] = (int(gene[locus][0]), int(
-								exon[locus][-1][1])+a*3, gene[locus][2])
+							# The last exon ends at the stop (#223: the new end went to the first exon).
+							exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])+a*3, exon[locus][-1][2])
+							gene[locus] = (int(gene[locus][0]), int(exon[locus][-1][1]), gene[locus][2])
 							cdsSeq = ""
 							for item in exon[locus]:
 								cdsSeq += genomeSeq[int(

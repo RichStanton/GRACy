@@ -671,6 +671,54 @@ class ALongerPickedModel(AMissingGene):
         self.assertIn("An incomplete ORF for gene A after prediction refinement!", read["warn"])
 
 
+PLAIN = "insertions 0 ; deletions 0"
+
+
+class ThePositiveStrandsSearches(AMissingGene):
+    """#223: in the refinement, the positive strand's downstream start search read its codons with the
+    slice's ends swapped (always ""), so it never found a start; and the positive strand's stop search
+    (both passes) wrote the new end into the first exon, not the last."""
+
+    def late_start(self, strand, **models):
+        # #221's late_start on either strand: the start moves 6 codons downstream, too many for pass 1.
+        genome, span = strand_genome(strand, "GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, a_length=48)
+        ctx, read = self.annotate("found", a_model_length=10, sequence=genome, span=span, strand=strand)
+        return span["A"], read
+
+    def test_the_refinement_finds_a_start_downstream(self):
+        (start, end), read = self.late_start("+")
+        notes = block(read["warn"], "A")
+        self.assertNotIn("- Reached the genome's edge while searching for start codon downstream!", notes)
+        self.assertIn("A valid ORF for gene A after prediction refinement!", notes)
+        self.assertIn("\tCDS\t%d\t%d\t.\t+\t" % (start + 18, end + 3), read["gff"])   # ATG to the stop
+
+    def test_both_strands_refine_alike(self):
+        found = {}
+        for strand in "+-":
+            shutil.rmtree(self.scratch)
+            os.makedirs(self.scratch)
+            shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+            (start, end), read = self.late_start(strand)
+            notes = block(read["warn"], "A")
+            refinement = notes[notes.index("The prediction was not successfull! Now attempting a refinement...."):]
+            # The downstream start search's notes (the upstream context differs between the fixture's
+            # strands, and the negative strand's notes say "dowstream": existing wording).
+            downstream = refinement[refinement.index("- Looking for start codon downstream...."):]
+            found[strand] = [line.replace("dowstream", "downstream") for line in downstream[:3]]
+        self.assertEqual(found["+"], found["-"])
+
+    def test_a_stop_found_past_a_spliced_model_extends_the_last_exon(self):
+        # Two exons (touching, as the fixture cuts them); the stop is one codon past the model.
+        genome, span = strand_genome("+", "ATG" + "GCT" * 10 + "TAA" + "CCC", a_length=30)
+        start, end = span["A"]
+        ctx, read = self.annotate("found", sequence=genome, span=span, attributes={("A", False): [PLAIN, PLAIN]})
+        self.assertIn("A valid ORF has been found for gene A!", read["warn"])
+        cds = sorted(line.split("\t")[3:5] for line in read["gff"].splitlines() if "\tCDS\t" in line and "ID=A_" in line)
+        self.assertEqual(cds, [[str(start), str(start + 14)], [str(start + 15), str(end + 6)]])
+        # The CDS ends where the stop begins, as for any gene whose stop was moved (existing behaviour).
+        self.assertIn(">A +\nATG" + "GCT" * 10 + "\n", read["cds"])
+
+
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"
 
 

@@ -416,7 +416,9 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   within 10 aa of **any distinct model among the locus's tblastn hits** (`_fits_a_model`; #221), not
   only the picked one, which can be an outlier (Merlin's RL5A against a 111-aa model, UL32 against a
   1294-aa one). The picked model, the one exonerate aligns, is unchanged. Pass 1 also refuses a start
-  moved 5 codons or more; pass 2 doesn't.
+  moved 5 codons or more; pass 2 doesn't. Both passes' searches behave alike on both strands (#223:
+  pass 2's positive-strand downstream start search read empty codons, so it never found a start; the
+  positive-strand stop search moved the first exon's end, not the last's, stretching spliced genes).
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

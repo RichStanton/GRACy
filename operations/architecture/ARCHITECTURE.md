@@ -100,7 +100,8 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 ```
 GRACy/
 ├── GRACy.py                        # Entry point — Tkinter main window launcher
-├── install.sh                      # Bash installer (Miniconda + all tool deps)
+├── install.sh                      # Bash installer (Miniforge, then each env from envs/<env>.lock)
+├── envs/                           # one .yml + explicit .lock per conda env; lock.sh regenerates (ADR-0008)
 ├── LICENSE.txt                     # GPL3
 ├── README.md                       # Minimal (2 sentences)
 ├── GRACy manual.pdf                # User documentation
@@ -189,7 +190,7 @@ User runs: ./GRACy.py
                     │   launcher.layout())
                     │
                     └─ 6 clickable module buttons, each starts (no shell, #16; utils/launcher.py):
-                       [<installDir>/src/conda/bin/python, <installDir>/src/scripts/<module>/<module>Qt.py, <installDir>]
+                       [<installDir>/src/condaApp/bin/python, <installDir>/src/scripts/<module>/<module>Qt.py, <installDir>]
                        (each a SEPARATE Python process; finished ones reaped every 5 s)
 ```
 
@@ -639,20 +640,26 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 ## Installation & Runtime Environment
 
 **Installation (`install.sh`):**
-1. Checks for existing Miniconda3; installs if absent (from bundled `.sh` in `src/`)
-2. Creates conda env with pinned versions of all bioinformatics tools
-3. Creates two dedicated conda envs with the base conda: `src/condaSpades` (SPAdes 4.x; ADR-0002) and
-   `src/condaLegacy` (Python 3.6: ragout 2.3, mummer 3.23, bcftools 1.11, lofreq 2.1.3.1, with a
-   one-line lofreq patch; ADR-0005). These are re-created by re-running `install.sh` if missing.
-4. Rewrites shebang line of `GRACy.py` to point to the local conda Python
-5. Sets `INSTALLATION_DIRECTORY` env var
+1. Rewrites the shebang line of `GRACy.py` to point to the app env's Python (`src/condaApp`)
+2. Installs Miniforge (a pinned release, conda-forge only) in `src/miniforge` if absent (ADR-0008)
+3. Creates each missing env from its explicit lock, `envs/<env>.lock` (every build, nothing solved),
+   with conda run under a scratch `HOME` so no user config adds a channel; it never writes conda
+   config. Existing envs are left as they are; re-running adds any that is missing.
+4. Applies the one-line lofreq patch to `src/condaLegacy` (ADR-0005)
+5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused
 
 **Conda environments** (each tool's env is one entry in `src/scripts/utils/toolrunner.py`'s table):
-- `src/conda` (Python 3.7, pinned; ADR-0001): most tools, and the `python3` that runs GRACy's scripts
+- `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.86; ADR-0008): GRACy's own Python, the `python3`
+  that runs `GRACy.py`, every module and every helper script. Nothing else.
+- `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); the
+  steps #194–#200 move them into a `current` env (Python 3.11) one at a time, then remove this env.
+  `bowtie2-build` (a Python wrapper) is run by this env's Python.
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, held at their old versions
   (ADR-0005). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
-- Python 3.6/3.7 are themselves end of life; moving to current versions is #61.
+- `src/conda` (Miniconda, Python 3.7; ADR-0001, superseded): older installs still have it, unused.
+- Each env is `envs/<env>.yml` (exact versions) plus `envs/<env>.lock` (every build), regenerated with
+  `envs/lock.sh`. PATH (`toolpath`) gets `condaTools`, then `condaLegacy`.
 
 **Runtime:**
 ```bash

@@ -39,11 +39,11 @@ evidence; trust is earned only by reproduction and results, and you are the skep
 - **Scope:** edit **only** files under `tests/`. Never modify `src/`, `install.sh`, or other
   application/build files — if a fix needs a source change, describe it and report back.
 - **Isolation:** run experiments (throwaway installs, pipeline runs) in the session scratchpad;
-  never mutate the repo's real `src/conda` / `src/conda2`. Clean up what you create.
+  never mutate the repo's real envs (`src/condaApp`, `src/condaTools`, `src/condaSpades`, `src/condaLegacy`). Clean up what you create.
 
 ## Repo reference
 
-- **Interpreter / suite:** `src/conda/bin/python -m unittest discover -s tests -v` (stdlib
+- **Interpreter / suite:** `src/condaApp/bin/python -m unittest discover -s tests -v` (stdlib
   `unittest`, no extra deps).
 - **Non-importable scripts:** many pipeline scripts can't be imported standalone; test those via
   stdlib AST/text analysis, as the existing tests do. Each regression test names its issue in

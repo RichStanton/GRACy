@@ -8,7 +8,7 @@ themselves otherwise.
 
 ```bash
 # From the repo root, using the bundled interpreter (has PyQt5, Biopython, etc.)
-src/conda/bin/python -m unittest discover -s tests -v
+src/condaApp/bin/python -m unittest discover -s tests -v
 ```
 
 Plain `python3 -m unittest discover -s tests` also works, but PyQt5-dependent tests will
@@ -27,7 +27,7 @@ be skipped unless PyQt5 is importable.
 
 Principle: **outcomes are ephemeral and gitignored; only golden baselines are committed.**
 Heavy experiments (throwaway conda installs, pipeline runs) write under `tests/_results/`
-or a mktemp dir — never into the repo's real `src/conda`.
+or a mktemp dir — never into the repo's real envs (`src/condaApp`, `src/condaTools`, …).
 
 ## Scope
 
@@ -37,10 +37,11 @@ Two kinds of check live here:
 - **Unit-level guards** (`tests/test_*.py`) — fast, stdlib `unittest`. Many pipeline scripts
   can't be imported standalone, so those tests use AST/text analysis of the source instead.
 - **Full-chain harnesses** (`tests/harness/*.sh`) — heavier, run manually, prove real
-  end-to-end behaviour. `verify_install.sh` reinstalls the whole toolchain from the pinned
-  Miniconda build and reports per-package pass/fail + Terms-of-Service gates (guards
-  [ADR-0001](../operations/decisions/ADR-0001-pin-miniconda3-py37.md); pairs with the
-  `test_install_miniconda_pin.py` unit guard).
+  end-to-end behaviour. `verify_install.sh` clones the committed HEAD into a throwaway folder, runs its
+  `install.sh`, checks each env holds exactly its lock's builds (none from Anaconda's channels, and
+  `~/.condarc` untouched), then runs the clone's `verify_toolchain.sh` (guards
+  [ADR-0008](../operations/decisions/ADR-0008-miniforge-app-and-tool-envs.md); pairs with the
+  `test_envs.py` unit guard). The clone is a full install: its own harnesses run its smoke tests.
 
 A full end-to-end smoke test on `testDataset/` lives in `tests/harness/smoke_assembly.sh`
 (issue #11) — the pipeline-level safety net. It runs the real assembly pipeline by calling
@@ -183,7 +184,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
 - **ENA submission** (#70): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`
   (~15 s). **It never contacts ENA.** curl and webin-cli are recording stubs: a `curl` put first on PATH
   (after `setupUi`, which puts the conda bins first, and conda ships a real curl), and a stand-in install
-  tree, with the real `src/scripts` symlinked in, whose `src/conda/bin/java` is a stub. Each call is
+  tree, with the real `src/scripts` symlinked in, whose `src/condaTools/bin/java` is a stub. Each call is
   recorded with the password masked, and gets a canned ENA-style reply with fake accessions
   (PRJEB99001, ERS/ERX/ERR 900000n). The password is a sentinel that must appear in no file. The wrapper
   runs under `unshare -rn` (no network) with stdin from `/dev/null` (the module reads stdin, #90), and the
@@ -204,7 +205,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   sample got the reads table's last sample accession. The table must now hold each sample's own; the
   golden was re-recorded for the fix, and only `existing/accessionNumbersTable.txt` changed.
   Since the command-runner migration (#50), curl and webin-cli run from the install tree
-  (`src/conda/bin/curl` is stubbed too). `<sample>_logFile.txt`, `<sample>_tools.log`,
+  (`src/condaTools/bin/curl` is stubbed too). `<sample>_logFile.txt`, `<sample>_tools.log`,
   `project_logFile.txt`, `project_tools.log` and `batch_summary.txt` are listed but left out of the
   fingerprint (the golden predates them; the summary is checked instead), and the one dialog must be
   the end-of-batch summary. The sentinel check covers the new logs: the password is a runner secret

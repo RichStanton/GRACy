@@ -27,7 +27,7 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
 | `operations/decisions/` | ADRs, append-only. |
 | `operations/archive/` | Historical notes, not maintained (original code review). |
 | `src/` | Application code — Tkinter launcher, PyQt5 module GUIs, per-stage scripts. |
-| `tests/` | Regression tests (stdlib `unittest`) + `harness/` scripts, `expected/` golden outputs. Run: `src/conda/bin/python -m unittest discover -s tests`. Layout + conventions: [`tests/README.md`](tests/README.md). |
+| `tests/` | Regression tests (stdlib `unittest`) + `harness/` scripts, `expected/` golden outputs. Run: `src/condaApp/bin/python -m unittest discover -s tests`. Layout + conventions: [`tests/README.md`](tests/README.md). |
 | `.claude/agents/` | Project subagents. `tester` — verification specialist (reproduce real failures, red→green, writes only under `tests/`). |
 | `data/` | Reference genome, example configs. |
 | `docs/agents/` | Agent-skill docs managed by `setup-matt-pocock-skills` — leave in place. |
@@ -43,10 +43,12 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
 
 ## Local dev
 
-`install.sh` prepends a shebang to `GRACy.py` pointing at `./src/conda/bin/python`, then bootstraps a
-local **Miniconda3** env under `src/conda/` (installing it if absent) and layers in the bioinformatics
-toolchain (bowtie2, samtools, …), plus two dedicated envs: `src/condaSpades` (ADR-0002) and
-`src/condaLegacy` (ragout, mummer, bcftools, lofreq; ADR-0005). Tools are run through the command
+`install.sh` prepends a shebang to `GRACy.py` pointing at `./src/condaApp/bin/python`, installs
+**Miniforge** under `src/miniforge` (conda-forge and bioconda only), and creates each env from its
+explicit lock in `envs/` (ADR-0008): `src/condaApp` (GRACy's own Python 3.12, PyQt5 5.15),
+`src/condaTools` (every bioinformatics tool, bowtie2, samtools, …), `src/condaSpades` (ADR-0002) and
+`src/condaLegacy` (ragout, mummer, bcftools, lofreq; ADR-0005). Edit an env in `envs/<env>.yml`, then
+regenerate its lock with `envs/lock.sh`. An old `src/conda` (Miniconda, before #193) is unused. Tools are run through the command
 runner (`src/scripts/utils/toolrunner.py`, ADR-0004) in migrated code, which is all of assembly,
 genotyping, annotation, reads filtering, SNP calling and ENA submission; the launcher starts modules without a shell too (#16), so no `os.system()` is left. Linux/HPC only — no Windows/macOS support despite partial
 `sys.platform` checks. Run `bash install.sh` from the repo root; re-running is safe and adds any

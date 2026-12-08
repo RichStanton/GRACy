@@ -1,6 +1,6 @@
 # ADR-0001 — Pin the Miniconda3 installer to a Python-3.7 build
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-0008](ADR-0008-miniforge-app-and-tool-envs.md) (2026-12-08, #193)
 - **Date:** 2026-07-23
 
 ## Context

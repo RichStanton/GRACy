@@ -9,7 +9,12 @@ and is safe on a worker thread (#139). matplotlib is imported when a plot is dra
 
 def plot_genotypes(idcards, png_path):
 	"""One ring per ID card (`<sample>_1_IDCard.txt`), outermost first, coloured by genotype for each of
-	the 13 hypervariable genes; the cards' names listed alongside. Saved as a 300 dpi PNG at png_path."""
+	the 13 hypervariable genes; the cards' names listed alongside. Saved as a 300 dpi PNG at png_path.
+
+	Any number of cards is drawn (#168). Up to 14 the rings step 0.07 inwards and the names 0.05
+	down, as they always did (the PNG is unchanged); from 15 the ring step is 0.95/n, so the innermost
+	ring stays outside the centre (it went negative: a ValueError), and the name step is 0.85/n, with a
+	smaller font, so every name stays in the panel."""
 	from matplotlib.backends.backend_agg import FigureCanvasAgg
 	from matplotlib.figure import Figure
 	from matplotlib.patches import Patch
@@ -18,6 +23,15 @@ def plot_genotypes(idcards, png_path):
 	genes = ["ul139","ul146","ul120","ul74","ul73","ul20","ul11","ul9","ul1","rl13","rl12","rl6","rl5a"]
 	colorDict = {"G1":"blue","G1A":"lightblue","G1B":"darkblue","G1C":"deepskyblue","G2":"red","G2A":"lightcoral","G2B":"darkred","G3":"salmon","G3A":"green","G3B":"darkgreen","G4":"lightgreen","G4A":"yellow","G4B":"darkseagreen","G4C":"pink","G4D":"maroon","G5":"magenta","G6":"orchid","G7":"purple","G8":"silver","G9":"blueviolet","G10":"darkcyan","G11":"navy","G12":"black","G13":"gray","G14":"lightgray"}
 	numberOfPlots = idcards
+	n = len(numberOfPlots)
+	# Up to 14 cards: today's literals, so the same float sums and a byte-identical PNG (#168).
+	if n <= 14:
+		ringStep, innerRadius = 0.07, 0.95   # a 0.05 ring, a 0.02 gap
+	else:
+		ringStep = 0.95 / n
+		innerRadius = 1 - ringStep * 5 / 7   # the ring keeps 5/7 of the step, the gap 2/7
+	nameStep = min(0.05, 0.85 / n) if n else 0.05
+	nameSize = 14 if nameStep >= 0.05 else 14 * nameStep / 0.05   # 14 pt names would overlap
 
 	shift = 0
 	fig = Figure(figsize=(20,10))
@@ -55,9 +69,9 @@ def plot_genotypes(idcards, png_path):
 				sizes.append(0.05)
 
 		plot1.pie(sizes,radius=1-shift,colors=colors)
-		plot1.pie([1],radius=0.95-shift,colors=["white"])
+		plot1.pie([1],radius=innerRadius-shift,colors=["white"])
 
-		shift = shift + 0.07
+		shift = shift + ringStep
 
 	legend_elements = []
 	for item in colorDict:
@@ -83,7 +97,7 @@ def plot_genotypes(idcards, png_path):
 	plot2.axis('off')
 	yLabel = 0.9
 	for sample in numberOfPlots:
-		plot2.text(0.15,yLabel,(sample.split("/"))[-1],fontsize=14)
-		yLabel = yLabel - 0.05
+		plot2.text(0.15,yLabel,(sample.split("/"))[-1],fontsize=nameSize)
+		yLabel = yLabel - nameStep
 
 	fig.savefig(png_path,dpi=300)

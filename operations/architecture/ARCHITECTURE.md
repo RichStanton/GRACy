@@ -319,7 +319,13 @@ genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_log
 
 **Plot** (a separate action): draws chosen ID cards as concentric pie rings, one per sample, into
 `<output folder>/<name>.png`. The drawing is `utils/genotypeplot.py`'s `plot_genotypes()` (matplotlib's
-object API, no pyplot or Qt, #134); the window keeps the folder check and the two dialogs.
+object API, no pyplot or Qt, #134); the window keeps the folder check and the two dialogs. Any number
+of cards is drawn (#168): up to 14 the rings step 0.07 and the names 0.05, as before (the PNG is
+byte-identical); from 15 the ring step is 0.95/n and the name step 0.85/n with a smaller font (the
+15th ring's radius went negative, a `ValueError` that aborted the window). A cancelled file or name
+dialog, or a blank name, draws nothing; a drawing error (a file that isn't an ID card, say) is a
+Warning titled "Plot", with the traceback in the log area and the terminal, not an abort. Plot runs
+on the GUI thread.
 
 ---
 

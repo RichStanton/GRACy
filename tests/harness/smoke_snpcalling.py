@@ -289,6 +289,7 @@ SAMTOOLS = REPO / "src" / "condaCurrent" / "bin" / "samtools"   # #194
 DROP = [r"^##fileDate="]                                       # the VCF's run date
 REPLACE = [
     (r"lofreq2_call_parallel\w+", "lofreq2_call_parallel<TMP>"),  # lofreq's random temp folder
+    (r"(?m)^(##bcftools_\w+Command=.*); Date=.*$", r"\1; Date=<DATE>"),  # bcftools concat's run time (lofreq 2.1.5, #198)
     (re.escape(str(REPO)), "<REPO>"),                          # e.g. read paths in the BAM's @PG lines
 ]
 

@@ -87,11 +87,16 @@ class Sanity(unittest.TestCase):
 
 class Fingerprint(unittest.TestCase):
 
-    def vcf_with(self, run, date, tmp, q="30"):
+    def vcf_with(self, run, date, tmp, q="30", when="Wed Dec  9 21:41:56 2026"):
+        # lofreq 2.1.5's wrapper merges regions with bcftools concat, which stamps its command line with
+        # the time it ran (#198, #199)
         return ("##fileformat=VCFv4.0\n##fileDate=%s\n##source=lofreq call -q %s -Q 30 -f %s/inputs/ref.fasta "
                 "-o /tmp/lofreq2_call_parallel%s/0.vcf.gz s.bam\n##reference=%s/inputs/ref.fasta\n"
+                "##bcftools_concatVersion=1.24+htslib-1.24\n"
+                "##bcftools_concatCommand=concat -a -O z -o /tmp/lofreq2_call_parallel%s/concat.vcf.gz "
+                "/tmp/lofreq2_call_parallel%s/0.vcf.gz; Date=%s\n"
                 "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\ng\t10\t.\tA\tG\t60\tPASS\tDP=5\n"
-                % (date, q, run, tmp, run))
+                % (date, q, run, tmp, run, tmp, tmp, when))
 
     def test_date_run_folder_and_lofreq_temp_name_are_ignored_but_arguments_are_not(self):
         h = load()
@@ -102,7 +107,7 @@ class Fingerprint(unittest.TestCase):
         (a / "output").mkdir()
         (b / "output").mkdir()
         (a / "output" / "s_SNPs.vcf").write_text(self.vcf_with(a, "20261205", "6pujn_sa"))
-        (b / "output" / "s_SNPs.vcf").write_text(self.vcf_with(b, "20261206", "e3f78t4i"))
+        (b / "output" / "s_SNPs.vcf").write_text(self.vcf_with(b, "20261206", "e3f78t4i", when="Thu Dec 10 08:02:13 2026"))
         self.assertEqual(h.fingerprints(a / "output"), h.fingerprints(b / "output"))
         (b / "output" / "s_SNPs.vcf").write_text(self.vcf_with(b, "20261206", "e3f78t4i", q="20"))
         self.assertNotEqual(h.fingerprints(a / "output"), h.fingerprints(b / "output"))

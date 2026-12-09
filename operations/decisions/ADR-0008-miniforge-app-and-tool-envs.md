@@ -98,3 +98,27 @@ This is step 1 (#193): nothing a tool does may change.
   headers gain samtools 1.25's two `@PG` lines (view, sort); their `@HD`/`@SQ` lines and every alignment
   record are unchanged, and the VCFs and tables are byte-identical. Those goldens were re-recorded
   (approved).
+
+## Addendum: bwa 0.7.19 and bowtie2 2.5.5 to the current env (#195, 2026-12-09)
+
+- **Two steps, each through the bar:** first bwa (0.7.17 → 0.7.19), then bowtie2 (2.3.5.1 → 2.5.5).
+  The tools env loses bwa, bowtie2 and bowtie2's tbb; the current env gains only those, plus the pin
+  below. `bowtie2-build`, a Python wrapper, runs on the current env's Python, and `bowtie2_index`
+  puts `-q` before the files (the wrapper sizes the index from its second-to-last argument).
+- **perl is held at 5.26.2 in the current env.** bwa pulled in perl 5.44, and the current env's bin is
+  first on PATH, so every `#!/usr/bin/env perl` tool (trim_galore, prinseq, fastqc, the bowtie2
+  wrapper, GapFiller) would have changed interpreter. It holds the tools env's perl until #200.
+- **GapFiller is given its bwa (`-B`)** instead of building a path from the installation folder (`-q`);
+  the 3 call sites pass the runner's bwa. `tests/test_no_fixed_tool_paths.py` keeps any script under
+  `src/scripts` from naming a current-env tool by a fixed env path.
+- **Locks change one package at a time:** a fresh solve moved unrelated builds, so `envs/lock.sh`
+  gained `--add <env> spec…` and `--remove <env> name…`, which start from the env's current lock.
+- **Existing installs follow the locks:** each env keeps a copy of the lock it was made from
+  (`.gracy-env.lock`). When `envs/` has a different lock, `install.sh` brings the env to it
+  (`conda install --file`: adds and replaces, never removes, so the tools env keeps its old bwa and
+  bowtie2, unused, until #200) and writes the copy only if that succeeds.
+- **The bar (#61):** bwa: all 6 assembly modes byte-identical. bowtie2: every smoke mode of every
+  module byte-identical except the SNP-calling BAMs, whose bowtie2 `@PG` line names 2.5.5; every
+  alignment record (MAPQ included) is unchanged, and the VCFs and tables are byte-identical. Those
+  goldens were re-recorded (approved). The shipped prebuilt `.bt2` indexes were built by an older
+  bowtie2 and are read unchanged by 2.5.5; they were not rebuilt.

@@ -647,7 +647,7 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
    config. Each env keeps a copy of the lock it was made from (`.gracy-env.lock`); when `envs/` has a
    newer lock, an existing env is brought to it (`conda install --file`, which adds and replaces but
    never removes) and its copy is rewritten only on success (#195). Re-running adds any missing env.
-4. Applies the one-line lofreq patch to `src/condaLegacy` (ADR-0005)
+4. Applies the one-line lofreq patch to `src/condaLofreq` (ADR-0005, #198)
 5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused
 
 **Conda environments** (each tool's env is one entry in `src/scripts/utils/toolrunner.py`'s table):
@@ -666,11 +666,16 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   openjdk at 21.0.8: bcftools' only htslib-1.25 build needs gsl 2.6, and those are the versions that
   share it.
 - `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); the
-  steps #198–#200 move the rest into `condaCurrent` one at a time, then remove this env. An existing
+  steps #199–#200 move the rest into `condaCurrent` one at a time, then remove this env. An existing
   install keeps the old copies of moved tools here, unused, until then.
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
-- `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, held at their old versions
-  (ADR-0005): ragout, mummer and lofreq (bcftools moved to `condaCurrent`, #197). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
+- `src/condaLofreq` (Python 3.11): lofreq 2.1.5 with htslib 1.24 (#198). Every bioconda build of 2.1.5
+  pins htslib <1.25, so it can't share `condaCurrent`'s; it moves there once a build against 1.25
+  exists. Not on GRACy's PATH: lofreq puts its own bin first when it starts its call-parallel wrapper,
+  so the wrapper's bare `lofreq`, `bcftools` and `python` are this env's.
+- `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, frozen at their last release
+  (ADR-0005): ragout and mummer, for good (#198; bcftools moved to `condaCurrent`, #197, and lofreq to
+  `condaLofreq`, #198). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
 - `src/conda` (Miniconda, Python 3.7; ADR-0001, superseded): older installs still have it, unused.
 - Each env is `envs/<env>.yml` (exact versions) plus `envs/<env>.lock` (every build), regenerated with
   `envs/lock.sh` (a fresh solve; `--add <env> spec…` / `--remove <env> name…` change only those

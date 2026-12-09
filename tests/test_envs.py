@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 import toolrunner  # noqa: E402
 
 ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "spades": "condaSpades",
-        "legacy": "condaLegacy"}
+        "legacy": "condaLegacy", "lofreq": "condaLofreq"}
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
@@ -162,6 +162,31 @@ class TheCurrentEnv(unittest.TestCase):
         self.assertEqual(toolrunner.TOOLS["bcftools"], ("condaCurrent", "bcftools"))
         self.assertNotIn("bcftools", lock_packages("legacy"))
         self.assertEqual(lock_packages("current")["htslib"][0], "1.25")
+
+
+class TheLofreqEnv(unittest.TestCase):
+    """#198: every bioconda build of lofreq 2.1.5 pins htslib <1.25, so it can't share the current
+    env's htslib 1.25; it gets its own env, with htslib 1.24, until a build against 1.25 exists."""
+
+    def test_lofreq_215_on_htslib_124_and_out_of_the_legacy_env(self):
+        lofreq = lock_packages("lofreq")
+        self.assertEqual(lofreq["lofreq"][0], "2.1.5")
+        self.assertEqual(lofreq["htslib"][0], "1.24")
+        self.assertEqual(toolrunner.TOOLS["lofreq"], ("condaLofreq", "lofreq"))
+        self.assertNotIn("lofreq", lock_packages("legacy"))
+        self.assertNotIn("lofreq", lock_packages("current"))
+
+    def test_the_env_file_pins_both(self):
+        text = read("envs", "lofreq.yml")
+        self.assertRegex(text, r"(?m)^\s*- lofreq=2\.1\.5$")
+        self.assertRegex(text, r"(?m)^\s*- htslib=1\.24$")
+
+    def test_its_bin_is_not_on_the_shared_path(self):
+        # lofreq puts its own bin first when it starts its wrapper, so the wrapper's bare `lofreq`,
+        # `bcftools` and `python` are this env's; on GRACy's PATH its htslib-1.24 tools would shadow
+        # nothing useful and could shadow current's.
+        import toolpath
+        self.assertNotIn("condaLofreq", toolpath.tool_path_env("/opt/gracy/", env={"PATH": ""})["PATH"])
 
 
 class TheInstaller(unittest.TestCase):

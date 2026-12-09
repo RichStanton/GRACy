@@ -171,3 +171,27 @@ This is step 1 (#193): nothing a tool does may change.
 - **The bar (#61):** every smoke mode of every module matches its golden (no golden changed);
   webin-cli 4.2.0 runs on openjdk 21.0.8; all 6 assembly modes byte-identical, each consensus call's
   "Applied N variants" equal to bcftools 1.11's.
+
+## Addendum: lofreq 2.1.5 in its own env; condaLegacy kept for good (#198, 2026-12-09)
+
+- **Its own env, `condaLofreq`:** every bioconda build of lofreq 2.1.5 (17 builds, the newest build 16)
+  pins `htslib <1.25`, so it can't share `current`'s htslib 1.25. The rule (decided grilling #198):
+  **an upgraded tool that can't share `current`'s libraries gets its own env until it can.**
+  `envs/lofreq.yml` pins `lofreq=2.1.5` and `htslib=1.24` (Python 3.11); `toolrunner.TOOLS` maps
+  `lofreq` there. It moves into `current` once a build against `current`'s htslib exists; `current`'s
+  pins stay (no htslib downgrade).
+- **Not on GRACy's PATH:** call-parallel's Python wrapper starts `lofreq`, `bcftools` and (by its
+  shebang) `python` by bare name. The `lofreq` binary puts its own bin first on PATH before it starts
+  the wrapper, so all three are this env's even with `condaLegacy`'s old 2.1.3.1 still installed
+  (#231); the merged VCF names bcftools 1.24, this env's.
+- **ADR-0005's patch kept:** 2.1.5's wrapper has the same `/` at its region-splitting stop. Patched
+  (`patch_lofreq.sh`, was `patch_condalegacy.sh`), it splits the genome as patched 2.1.3.1 did
+  (merlinVar, 4 threads: first region 1–14727; unpatched 2.1.5: 1–29455).
+- **`condaLegacy` stays, for good** (decided): ragout 2.3 (2019, needs Python <3.9) and mummer 3.23,
+  frozen at their last release. The fold into `tools` is dropped; #61's end state is `app` +
+  `current` + `condaSpades` + `condaLegacy` (+ `condaLofreq` while it needs its own htslib).
+- **The bar (#61, plus `--pp-threads` 1 and 4):** the same calls as 2.1.3.1 at 1 and 4 threads (3921
+  merlinVar records; CHROM/POS/REF/ALT, AF, QUAL and FILTER identical; snpTables byte-identical).
+  Bioconda's 2.1.5 wrapper merges regions with `bcftools concat` instead of `lofreq vcfset`, so the
+  VCFs differ only by AF's trailing zeros and header lines; both SNP-calling VCF goldens re-recorded
+  (approved).

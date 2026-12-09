@@ -128,7 +128,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   every alignment record is unchanged, MAPQ included. `smoke_snpcalling.manifest` was re-recorded again
   for #196 (picard 3.5.0): only the BAMs changed, by MarkDuplicates' `@PG` line (version, the new
   FLOW_* defaults); every record and the duplicates marked are unchanged. The no-dedup golden, which
-  never runs MarkDuplicates, still matched.
+  never runs MarkDuplicates, still matched. Both were re-recorded for #198 (lofreq 2.1.5): only the
+  VCFs changed, because bioconda's 2.1.5 wrapper merges its regions with `bcftools concat` instead of
+  `lofreq vcfset` (AF without trailing zeros, bcftools' and every region's header lines); the calls,
+  AF values, QUAL and FILTER are identical, at `--threads` 1 and 4 alike.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

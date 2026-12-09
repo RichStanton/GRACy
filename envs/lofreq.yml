@@ -1,0 +1,12 @@
+# lofreq 2.1.5 in its own env (#198, ADR-0008): every bioconda build of 2.1.5 pins htslib <1.25, so it
+# can't share condaCurrent's htslib 1.25. It moves into current once a build against 1.25 exists.
+# Installed as src/condaLofreq.
+name: lofreq
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11
+  - lofreq=2.1.5
+  - htslib=1.24

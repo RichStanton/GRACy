@@ -106,8 +106,8 @@ OUTPUT_SUFFIXES = ("_SNPs.vcf", "_SNPs.vcf_snpEffect.txt", "_SNPs.vcf_snpFreq.tx
 RUNNER_SUFFIXES = ("_logFile.txt", "_tools.log")
 
 
-def settings(dedup=True):
-    return {"numThreadsCombo": "4", "baseQualityCombo": "30", "deduplicationCombo": "Yes" if dedup else "No"}
+def settings(dedup=True, threads=4):
+    return {"numThreadsCombo": str(threads), "baseQualityCombo": "30", "deduplicationCombo": "Yes" if dedup else "No"}
 
 
 def expected_outputs(samples, failed):
@@ -164,7 +164,7 @@ def prepare_inputs(folder):
     return folder / GENOME, folder / (GENOME + "_annotation.gff"), folder / (GENOME + "_cds.fasta")
 
 
-def run_once(run_dir, failing=False, dedup=True, window=None):
+def run_once(run_dir, failing=False, dedup=True, window=None, threads=4):
     """Run the batch; return its output folder. With `window`, a dict, the batch runs through the
     real window instead (#140), which fills it in (see _batch_through_window)."""
     run_dir = Path(run_dir).resolve()
@@ -178,7 +178,7 @@ def run_once(run_dir, failing=False, dedup=True, window=None):
     pairs = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
     if failing:   # first, so the run also shows a failed sample doesn't leak into the next one
         pairs.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
-    chosen = settings(dedup)   # the window's dropdowns, as the earlier runs set them
+    chosen = settings(dedup, threads)   # the window's dropdowns, as the earlier runs set them
     run_settings = snpcallingpipeline.RunSettings(
         threads=int(chosen["numThreadsCombo"]), base_quality=int(chosen["baseQualityCombo"]),
         deduplication=chosen["deduplicationCombo"] == "Yes", reference_fasta=str(genome),
@@ -397,7 +397,11 @@ def main(argv=None):
     p.add_argument("--via-window", action="store_true",
                    help="with --with-failing-sample: run the batch through the real SNP calling window, "
                         "offscreen, and check its dialog and that it stayed responsive (#140)")
+    p.add_argument("--threads", type=int, default=4,
+                   help="lofreq --pp-threads and bowtie2 -p (default 4, the golden's; #198 runs 1 too)")
     args = p.parse_args(argv)
+    if args.threads != 4 and (args.golden or args.record or args.via_window):
+        p.error("--threads %d: the golden was recorded at 4 threads; compare runs at other counts by their VCFs" % args.threads)
     if args.via_window and not args.with_failing_sample:
         p.error("--via-window checks the --with-failing-sample batch's dialog; give both")
     if args.via_window and args.no_dedup:
@@ -419,7 +423,7 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i), failing, dedup, window) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing, dedup, window, args.threads) for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     if window is not None:

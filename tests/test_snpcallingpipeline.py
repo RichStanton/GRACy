@@ -209,7 +209,7 @@ class FakeTools(Batch):
         self.inst = FakeInstall()
         self.addCleanup(self.inst.cleanup)
         self.calls = os.path.join(self.dir, "calls.txt")
-        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades"):
+        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades", "condaLofreq"):
             for tool in self.TOOLS:
                 self.inst.tool(env, tool, 'echo "$(basename "$0") $*" >> %s' % self.calls)
         self.inst.tool("condaTools", "bowtie2-build", "")   # a script run by the env's python

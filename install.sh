@@ -16,10 +16,11 @@ chmod +x GRACy.py
 #   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools, bwa, bowtie2, tabix, bgzip, picard, java, varscan, bcftools
 #   tools   -> src/condaTools    every other bioinformatics tool, at the versions it had under Miniconda
 #   spades  -> src/condaSpades   SPAdes 4.x (ADR-0002)
-#   legacy  -> src/condaLegacy   ragout, mummer, lofreq (ADR-0005)
+#   legacy  -> src/condaLegacy   ragout, mummer: frozen at their last release (ADR-0005)
+#   lofreq  -> src/condaLofreq   lofreq 2.1.5, on htslib 1.24 until a build against 1.25 exists (#198)
 MINIFORGE_VERSION="26.9.4-2"
 MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
-ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:blastn spades:condaSpades:spades.py legacy:condaLegacy:ragout"
+ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:blastn spades:condaSpades:spades.py legacy:condaLegacy:ragout lofreq:condaLofreq:lofreq"
 
 touch src/installation.log
 if test -x "./src/miniforge/bin/conda"; then
@@ -79,8 +80,8 @@ rm -rf "$condaHome"
 
 # lofreq's call-parallel wrapper needs one Python 2 division restored under Python 3 (ADR-0005).
 # Applied on fresh and existing installs alike; harmless to repeat.
-if test -f "./src/condaLegacy/bin/lofreq2_call_pparallel.py"; then
-	bash ./src/scripts/utils/patch_condalegacy.sh "$(pwd)" || echo "lofreq call-parallel could not be patched. Please check the message above"
+if test -f "./src/condaLofreq/bin/lofreq2_call_pparallel.py"; then
+	bash ./src/scripts/utils/patch_lofreq.sh "$(pwd)" || echo "lofreq call-parallel could not be patched. Please check the message above"
 fi
 
 # The old envs are no longer used: src/conda (Miniconda, GRACy's Python and every tool before #193)

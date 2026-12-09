@@ -30,6 +30,23 @@ def vcf(records):
     return HEADER + "".join("merlinGenome\t%d\t.\t%s\t%s\t60\t%s\tDP=50\n" % r for r in records)
 
 
+class Threads(unittest.TestCase):
+    """#198: lofreq's bar runs SNP calling at --pp-threads 1 as well as 4 (the golden's)."""
+
+    def test_four_by_default_and_any_count_on_request(self):
+        m = load()
+        self.assertEqual(m.settings()["numThreadsCombo"], "4")
+        self.assertEqual(m.settings(threads=1)["numThreadsCombo"], "1")
+
+    def test_a_count_other_than_four_cannot_be_compared_with_the_golden(self):
+        import contextlib, io
+        m = load()
+        err = io.StringIO()
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(err):
+            m.main(["--threads", "1", "--golden", "x.manifest"])
+        self.assertIn("the golden was recorded at 4 threads", err.getvalue())
+
+
 class ReadVcf(unittest.TestCase):
 
     def test_reads_passing_records_only(self):

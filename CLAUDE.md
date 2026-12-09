@@ -48,8 +48,8 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
 explicit lock in `envs/` (ADR-0008): `src/condaApp` (GRACy's own Python 3.12, PyQt5 5.15),
 `src/condaCurrent` (each tool once its upgrade passed #61's bar: samtools 1.25, bwa, bowtie2, picard, varscan,
 java, tabix/bgzip, bcftools), `src/condaTools` (every
-other bioinformatics tool), `src/condaSpades` (ADR-0002) and
-`src/condaLegacy` (ragout, mummer, lofreq; ADR-0005). Edit an env in `envs/<env>.yml`, then
+other bioinformatics tool), `src/condaSpades` (ADR-0002), `src/condaLofreq` (lofreq 2.1.5 on htslib 1.24, #198) and
+`src/condaLegacy` (ragout, mummer; ADR-0005). Edit an env in `envs/<env>.yml`, then
 regenerate its lock with `envs/lock.sh` (`--add`/`--remove` change one package); re-running
 `install.sh` brings existing envs to a changed lock. An old `src/conda` (Miniconda, before #193) is unused. Tools are run through the command
 runner (`src/scripts/utils/toolrunner.py`, ADR-0004) in migrated code, which is all of assembly,

@@ -1,0 +1,13 @@
+# The current env (#61, ADR-0008): each bundled tool moves in here, at an exactly pinned version, once
+# its upgrade has passed the agreed bar; the tools env shrinks as they do. Installed as src/condaCurrent.
+# Python 3.11 is the newest every tool bound for it has a build for (khmer 3.0.0a3's stop at 3.11);
+# GRACy's own code never runs here.
+# The lock (current.lock) is what install.sh installs; regenerate it with envs/lock.sh.
+name: current
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.11
+  - samtools=1.25      # #194: from 1.3.1 (tools); brings the shared htslib 1.25

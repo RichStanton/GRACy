@@ -31,7 +31,7 @@ class VerifyToolchain(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         os.makedirs(os.path.join(self.root, "tests", "harness"))
         shutil.copy(SCRIPT, os.path.join(self.root, "tests", "harness"))
-        for env in ("condaApp", "condaTools", "condaLegacy", "condaSpades"):   # #193
+        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades"):   # #193, #194
             for interp in ("python", "perl"):
                 self.tool(env, interp, INTERPRETER)
 
@@ -49,7 +49,7 @@ class VerifyToolchain(unittest.TestCase):
         found = {}
         for line in out.splitlines():
             parts = line.split()
-            if len(parts) >= 3 and parts[0] in ("app", "tools", "legacy", "spades"):
+            if len(parts) >= 3 and parts[0] in ("app", "current", "tools", "legacy", "spades"):
                 found[(parts[0], parts[1])] = parts[2].rstrip(":")   # "MISSING-BIN: <path>"
         return found, out
 
@@ -90,6 +90,13 @@ class VerifyToolchain(unittest.TestCase):
         os.remove(os.path.join(self.root, "src", "condaApp", "bin", "python"))
         found, out = self.results()
         self.assertEqual(found.get(("app", "python")), "MISSING-BIN", out)
+
+    def test_samtools_is_checked_in_the_current_env(self):
+        # #194: samtools 1.25 moved into condaCurrent and out of condaTools.
+        self.tool("condaCurrent", "samtools")
+        found, out = self.results()
+        self.assertEqual(found.get(("current", "samtools")), "ok", out)
+        self.assertNotIn(("tools", "samtools"), found, out)
 
     def test_summary_no_longer_lists_fixed_issues_as_known_failures(self):
         text = open(SCRIPT).read()

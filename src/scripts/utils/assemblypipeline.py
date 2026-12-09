@@ -91,7 +91,8 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	remove_files("*.dict")   # picard refuses to overwrite an existing .dict
 	runner.run("picard", "CreateSequenceDictionary", "R="+reference)
 	runner.run("samtools", "faidx", reference)
-	runner.run("samtools", "mpileup", "-f", reference, "dedupped.bam", stdout="pileup.txt")
+	# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
+	runner.run("samtools", "mpileup", "-d", "250", "-f", reference, "dedupped.bam", stdout="pileup.txt")
 	runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
 	runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
 	runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
@@ -417,7 +418,8 @@ def _refine_assembly(s):
 
 			log("*  Looking for low coverage regions ")
 
-			runner.run("samtools", "mpileup", "-f", "newReference.fasta", "test_sorted.bam", stdout="finalPileup.txt")
+			# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
+			runner.run("samtools", "mpileup", "-d", "250", "-f", "newReference.fasta", "test_sorted.bam", stdout="finalPileup.txt")
 
 			log("*  Masking low coverage regions ")
 
@@ -645,7 +647,8 @@ def _final_consensus(s):
 		runner.run("samtools", "faidx", projectName+"_genome.fasta")
 		runner.run("samtools", "view", "-b", "-h", "-F", "1024", "dedupped.bam", stdout="dedupped_nodup.bam")
 		runner.run("bam2fastq", "-o", "deduppedReads#.fastq", "--aligned", "--no-unaligned", "--force", "dedupped_nodup.bam")
-		runner.run("samtools", "mpileup", "-f", projectName+"_genome.fasta", "dedupped.bam", stdout="pileup.txt")
+		# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
+		runner.run("samtools", "mpileup", "-d", "250", "-f", projectName+"_genome.fasta", "dedupped.bam", stdout="pileup.txt")
 		runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
 		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf", "-1", "deduppedReads_1.fastq", "-g", "1", "-2", "deduppedReads_2.fastq", "-r", projectName+"_genome.fasta", "-p", installationDirectory)
 		runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")

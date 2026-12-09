@@ -16,11 +16,12 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import toolrunner  # noqa: E402
 
-ENVS = {"app": "condaApp", "tools": "condaTools", "spades": "condaSpades", "legacy": "condaLegacy"}
+ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "spades": "condaSpades",
+        "legacy": "condaLegacy"}
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "bowtie2": "2.3.5.1", "samtools": "1.3.1", "bwa": "0.7.17", "blast": "2.9.0", "picard": "2.21.9",
+    "bowtie2": "2.3.5.1", "bwa": "0.7.17", "blast": "2.9.0", "picard": "2.21.9",
     "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "exonerate": "2.4.0", "trim-galore": "0.5.0",
     "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3", "lastz": "1.0.4",
     "cd-hit": "4.8.1", "cap3": "10.2011", "bedtools": "2.29.2", "fastx_toolkit": "0.0.14", "blat": "36",
@@ -28,6 +29,8 @@ TOOL_VERSIONS = {
     # what the tools read and write with, held too
     "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "r-base": "3.6.1", "perl": "5.26.2",
 }
+# Moved into the current env once each passed its step's bar (#61), pinned exactly.
+CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25"}   # #194
 
 
 def read(*parts):
@@ -106,6 +109,28 @@ class TheToolsEnv(unittest.TestCase):
         self.assertTrue(lock_packages("tools")["python"][0].startswith("3.7."))
 
 
+class TheCurrentEnv(unittest.TestCase):
+    """Each tool moves in at an exact version once it passes its step's bar, and leaves the tools env."""
+
+    def test_its_tools_at_their_pinned_versions(self):
+        packages = lock_packages("current")
+        for name, version in CURRENT_VERSIONS.items():
+            with self.subTest(package=name):
+                self.assertEqual(packages[name][0], version)
+        self.assertRegex(read("envs", "current.yml"), r"(?m)^\s*-\s*samtools=1\.25\b")
+
+    def test_python_311(self):
+        # The newest every tool bound for it has a build for (khmer 3.0.0a3's stop at 3.11).
+        self.assertTrue(lock_packages("current")["python"][0].startswith("3.11."))
+
+    def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
+        tools = lock_packages("tools")
+        for name in ("samtools",):
+            with self.subTest(tool=name):
+                self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
+                self.assertNotIn(name, tools)
+
+
 class TheInstaller(unittest.TestCase):
 
     def setUp(self):
@@ -132,6 +157,13 @@ class TheInstaller(unittest.TestCase):
             with self.subTest(env=env):
                 self.assertRegex(self.text, r"%s:%s\b" % (env, folder))
         self.assertIn('--file "./envs/$env.lock"', self.text)
+
+    def test_every_env_folder_and_miniforge_are_ignored(self):
+        # Each holds tens of thousands of files: untracked, they swamp git (and VS Code's git view).
+        ignored = {line.strip() for line in read(".gitignore").splitlines()}
+        for folder in list(ENVS.values()) + ["miniforge"]:
+            with self.subTest(folder=folder):
+                self.assertIn("src/%s/" % folder, ignored)
 
     def test_gracy_runs_on_the_app_env(self):
         self.assertIn('echo "#!"$installationPath"/src/condaApp/bin/python" >GRACy.py', self.text)

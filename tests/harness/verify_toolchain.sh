@@ -9,7 +9,8 @@
 #                its own env, src/condaSpades, #30 / ADR-0002)
 #   * varscan -> bare `java` not on PATH -> silent no-op (fixed: #33)
 #
-# For every tool the pipeline runs (toolrunner.TOOLS: src/condaTools, src/condaLegacy, src/condaSpades),
+# For every tool the pipeline runs (toolrunner.TOOLS: src/condaCurrent, src/condaTools, src/condaLegacy,
+# src/condaSpades),
 # and for GRACy's own Python (src/condaApp, #193),
 # it runs a minimal load-level invocation (--version/--help, or the interpreter for a script)
 # and classifies the result. Load-level only: it catches segfaults, missing shared libraries,
@@ -23,7 +24,8 @@
 set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 A="$R/src/condaApp/bin"             # GRACy's own Python 3.12 (#193, ADR-0008)
-C="$R/src/condaTools/bin"           # every tool at its Miniconda-era version (#193)
+CC="$R/src/condaCurrent/bin"        # each tool once its upgrade passed its bar (#61): samtools (#194)
+C="$R/src/condaTools/bin"           # every other tool, at its Miniconda-era version (#193)
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
 CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
 PY="$C/python"; PERL="$C/perl"
@@ -56,16 +58,18 @@ run () {  # run <env> <name> <cmd...>   — <cmd> is exactly how to load the too
   fi
 }
 
-echo "toolchain: $C"
+echo "toolchain: $CC, $C"
 echo "=== condaApp (GRACy's own Python, #193) ==="
 run app python          "$A/python" -c "import PyQt5.QtWidgets, Bio.SeqIO, Bio.pairwise2, matplotlib, numpy, PIL, tkinter"
 
-echo "=== condaTools (every tool, #193) ==="
+echo "=== condaCurrent (upgraded tools, #194) ==="
+run current samtools    "$CC/samtools" --version
+
+echo "=== condaTools (every other tool, #193) ==="
 run tools java          "$C/java" -version
 run tools bowtie2       "$C/bowtie2" --version
 run tools bowtie2-build "$PY" "$C/bowtie2-build" --version   # #!/usr/bin/env python wrapper
 run tools bwa           "$C/bwa"
-run tools samtools      "$C/samtools" --version
 run tools bedtools      "$C/bedtools" --version
 run tools bgzip         "$C/bgzip" --version
 run tools tabix         "$C/tabix" --version

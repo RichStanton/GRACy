@@ -12,13 +12,14 @@ chmod +x GRACy.py
 # envs/<env>.lock: the exact builds, nothing solved at install time. envs/<env>.yml is the readable
 # source; envs/lock.sh regenerates a lock from it. Re-running install.sh adds any missing env and
 # leaves the others as they are.
-#   app    -> src/condaApp     GRACy's own Python (3.12, PyQt5 5.15); GRACy.py and every module run on it
-#   tools  -> src/condaTools   every bioinformatics tool, at the versions it had under Miniconda
-#   spades -> src/condaSpades  SPAdes 4.x (ADR-0002)
-#   legacy -> src/condaLegacy  ragout, mummer, bcftools, lofreq (ADR-0005)
+#   app     -> src/condaApp      GRACy's own Python (3.12, PyQt5 5.15); GRACy.py and every module run on it
+#   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools 1.25 (#194)
+#   tools   -> src/condaTools    every other bioinformatics tool, at the versions it had under Miniconda
+#   spades  -> src/condaSpades   SPAdes 4.x (ADR-0002)
+#   legacy  -> src/condaLegacy   ragout, mummer, bcftools, lofreq (ADR-0005)
 MINIFORGE_VERSION="26.9.4-2"
 MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
-ENVS="app:condaApp:python tools:condaTools:samtools spades:condaSpades:spades.py legacy:condaLegacy:ragout"
+ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:bowtie2 spades:condaSpades:spades.py legacy:condaLegacy:ragout"
 
 touch src/installation.log
 if test -x "./src/miniforge/bin/conda"; then

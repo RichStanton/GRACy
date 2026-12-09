@@ -20,7 +20,7 @@ from test_toolrunner import RunnerTestCase, toolrunner, REPO  # noqa: E402
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 import alignment  # noqa: E402
 
-TOOLS = {"bowtie2": ("condaTools", "bowtie2"), "samtools": ("condaTools", "samtools"),
+TOOLS = {"bowtie2": ("condaTools", "bowtie2"), "samtools": ("condaCurrent", "samtools"),
          "bowtie2-build": ("condaTools", "python", "bowtie2-build")}   # the real entries (#193)
 
 
@@ -32,7 +32,7 @@ class AlignmentTestCase(RunnerTestCase):
         record = 'echo "%s $*" >> ' + self.calls
         self.inst.tool("condaTools", "bowtie2", record % "bowtie2")
         # `view` writes the BAM to stdout; `sort -o OUT IN` writes OUT
-        self.inst.tool("condaTools", "samtools", (record % "samtools") + '\n[ "$1" = view ] && echo BAM\n'
+        self.inst.tool("condaCurrent", "samtools", (record % "samtools") + '\n[ "$1" = view ] && echo BAM\n'
                        '[ "$1" = sort ] && echo SORTED > "$3"\nexit 0')
         self.inst.tool("condaTools", "python", record % "python")   # runs bowtie2-build
         self.cwd = os.getcwd()

@@ -118,7 +118,7 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	runner.run("tabix", "-f", "output_filtered.vcf.gz")
 
 	log("*  *  Creating consensus")
-	runner.run("bcftools", "consensus", "-f", reference, "output_filtered.vcf.gz", stdout=reference+"_con.fasta")   # -f, not stdin (#197)
+	runner.run("bcftools", "consensus", "-s", "-", "-f", reference, "output_filtered.vcf.gz", stdout=reference+"_con.fasta")   # -f, not stdin; -s -: every ALT, no IUPAC (#197)
 	shutil.move("output.vcf", vcfName)
 	shutil.move("output_filtered.vcf", filteredVcfName)
 	remove_files("test*")
@@ -664,7 +664,7 @@ def _final_consensus(s):
 		runner.run("tabix", "-f", "output_filtered.vcf.gz")
 		log("*  *  Creating consensus")
 
-		runner.run("bcftools", "consensus", "-f", projectName+"_genome.fasta", "output_filtered.vcf.gz", stdout=projectName+"_genome.fasta_con.fasta")   # -f, not stdin (#197)
+		runner.run("bcftools", "consensus", "-s", "-", "-f", projectName+"_genome.fasta", "output_filtered.vcf.gz", stdout=projectName+"_genome.fasta_con.fasta")   # -f, not stdin; -s -: every ALT, no IUPAC (#197)
 		shutil.move("output.vcf", "completeGenome.vcf")
 		shutil.move("output_filtered.vcf", "completeGenome_filtered.vcf")
 		remove_files("test*")

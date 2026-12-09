@@ -1,4 +1,4 @@
-"""`bcftools consensus` is given its reference with `-f`, never on stdin (#197).
+"""`bcftools consensus` is given its reference with `-f`, never on stdin, and `-s -` (#197).
 
 GRACy used to feed the reference FASTA on stdin with no `-f`; bcftools' manual never says that
 works, and only one example relies on it. Both sites (assembly's portion helper for stages 4 and 6,
@@ -9,6 +9,11 @@ The overlap probe runs hand-written variants that overlap each other through the
 bcftools (whichever env the runner names) and holds bcftools 1.25's output. bcftools 1.11 gives the
 same sequences, skips the same sites and applies the same count (#197's PR); only its opening
 "Note:" line is worded differently, and nothing reads it.
+
+`-s -` ("ignore samples and use REF,ALT") keeps bcftools 1.11's behaviour on varscan's VCF, which
+carries a sample column: given no sample, 1.11 applied every record's ALT whatever its genotype,
+while 1.25 reads the first sample's FORMAT/GT and writes an IUPAC code for each heterozygous call.
+An IUPAC base in the assembly then stops lastz in stage 6 (assembly --variant-reads, #197's bar).
 """
 
 import os
@@ -69,8 +74,38 @@ class ConsensusNamesItsReference(unittest.TestCase):
     def test_each_passes_f_and_nothing_on_stdin(self):
         for _path, call in consensus_calls():
             with self.subTest(call=call):
-                self.assertRegex(call, r'"consensus",\s*"-f",\s*\w')
+                self.assertRegex(call, r'"-f",\s*\w')
                 self.assertNotIn("stdin=", call)
+
+    def test_each_ignores_genotypes_with_s_dash(self):
+        for _path, call in consensus_calls():
+            with self.subTest(call=call):
+                self.assertRegex(call, r'"-s",\s*"-"')
+
+
+@unittest.skipUnless(all(os.path.exists(b) for b in (BCFTOOLS, BGZIP, TABIX)), "bundled bcftools/htslib not installed")
+class HeterozygousCallTakesItsAlt(unittest.TestCase):
+    """A varscan-shaped VCF (one sample, GT 0/1 and 1/1) with `-s -` gets each ALT, never an IUPAC code."""
+
+    def test_alt_applied_whatever_the_genotype(self):
+        work = tempfile.mkdtemp()
+        self.addCleanup(subprocess.run, ["rm", "-rf", work])
+        ref, vcf = os.path.join(work, "ref.fa"), os.path.join(work, "het.vcf")
+        with open(ref, "w") as fh:
+            fh.write(">c\nTTTTCTTTTTATTTTTTTTT\n")
+        with open(vcf, "w") as fh:
+            fh.write("##fileformat=VCFv4.2\n##contig=<ID=c,length=20>\n"
+                     '##FORMAT=<ID=GT,Number=1,Type=String,Description="Genotype">\n'
+                     "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tSample1\n"
+                     "c\t5\t.\tC\tG\t.\tPASS\t.\tGT\t0/1\n"
+                     "c\t11\t.\tA\tT\t.\tPASS\t.\tGT\t1/1\n")
+        with open(vcf + ".gz", "wb") as out:
+            subprocess.run([BGZIP, "-c", vcf], stdout=out, check=True)
+        subprocess.run([TABIX, "-f", vcf + ".gz"], check=True)
+        proc = subprocess.run([BCFTOOLS, "consensus", "-s", "-", "-f", ref, vcf + ".gz"], stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(proc.stdout.split()[1], "TTTTGTTTTTTTTTTTTTTT")
 
 
 

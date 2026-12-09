@@ -92,7 +92,7 @@ class StaleIndexSkipsVariants(unittest.TestCase):
         ref = os.path.join(self.work, contig + ".fa")
         with open(ref, "w") as fh:
             fh.write(">%s\nAAAAAAAAAACCCCCCCCCC\n" % contig)
-        out = self.sh(BCFTOOLS, "consensus", "-f", ref, "output_filtered.vcf.gz",
+        out = self.sh(BCFTOOLS, "consensus", "-s", "-", "-f", ref, "output_filtered.vcf.gz",
                       stdout=subprocess.PIPE).stdout.decode()   # as assembly calls it (#197)
         return out.splitlines()[1]
 

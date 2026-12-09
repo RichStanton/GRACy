@@ -33,13 +33,13 @@ _TOOLS = ("bam2fastq bedtools blastn blat cap3 cd-hit-est curl cutadapt "
           "normalize-by-median.py perl prinseq-lite.pl seqtk tblastn "
           "trim_galore").split()
 # Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
-# (#17, ADR-0005): ragout 2.3, mummer 3.23, bcftools 1.11, lofreq 2.1.3.1.
-_LEGACY = "bcftools lofreq nucmer ragout show-coords".split()
+# (#17, ADR-0005): ragout 2.3, mummer 3.23, lofreq 2.1.3.1 (bcftools moved to current, #197).
+_LEGACY = "lofreq nucmer ragout show-coords".split()
 
 # Upgraded, each once it passed its step's bar (#61), in the current env (src/condaCurrent, Python 3.11;
 # ADR-0008): samtools 1.25 (#194), bwa 0.7.19 and bowtie2 2.5.5 (#195); tabix and bgzip (htslib 1.25),
-# picard 3.5.0, java (openjdk 21) and varscan 2.4.6 (#196).
-_CURRENT = "samtools bwa bowtie2 tabix bgzip picard java varscan".split()
+# picard 3.5.0, java (openjdk 21) and varscan 2.4.6 (#196); bcftools 1.25 (#197).
+_CURRENT = "samtools bwa bowtie2 tabix bgzip picard java varscan bcftools".split()
 
 TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaCurrent", name) for name in _CURRENT})

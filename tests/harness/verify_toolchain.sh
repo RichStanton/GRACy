@@ -24,7 +24,7 @@
 set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 A="$R/src/condaApp/bin"             # GRACy's own Python 3.12 (#193, ADR-0008)
-CC="$R/src/condaCurrent/bin"        # each tool once its upgrade passed its bar (#61): samtools (#194), bwa, bowtie2 (#195), tabix, bgzip, picard, java, varscan (#196)
+CC="$R/src/condaCurrent/bin"        # each tool once its upgrade passed its bar (#61): samtools (#194), bwa, bowtie2 (#195), tabix, bgzip, picard, java, varscan (#196), bcftools (#197)
 C="$R/src/condaTools/bin"           # every other tool, at its Miniconda-era version (#193)
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
 CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
@@ -73,6 +73,7 @@ run current java        "$CC/java" -version
 run current webin-cli   "$CC/java" -jar "$R/src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar" -version   # ENA submission's, on this java (#196)
 run current picard      "$CC/picard" SortVcf --version
 run current varscan     "$CC/varscan"   # a wrapper running bare `java` (#33)
+run current bcftools    "$CC/bcftools" --version
 
 echo "=== condaTools (every other tool, #193) ==="
 run tools bedtools      "$C/bedtools" --version
@@ -102,7 +103,6 @@ run spades spades.py    "$CS/python" "$CS/spades.py" --version      # as toolrun
 run spades spades-core  "$CS/spades-core" no-such-config.info
 
 echo "=== condaLegacy (Python 3.6; ex-conda2 tools, ADR-0005) ==="
-run legacy bcftools     "$CL/bcftools" --version
 run legacy lofreq       "$CL/lofreq" version
 run legacy nucmer       "$CL/nucmer" --version
 run legacy show-coords  "$CL/show-coords"

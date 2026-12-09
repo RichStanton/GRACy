@@ -121,7 +121,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   Warning saying 2 of 3) and that a timer on the GUI thread kept ticking (no gap over 2 s). Run it
   whenever the window or `utils/qtbatch.py` changes. Both goldens were re-recorded for #193 (the tools
   env): only the BAMs changed, by bowtie2's path in their `@PG` line (`src/conda/bin` →
-  `src/condaTools/bin`); with that path mapped back they match the old goldens.
+  `src/condaTools/bin`); with that path mapped back they match the old goldens. Re-recorded again for #194
+  (samtools 1.25): only the BAMs changed, by two new `@PG` lines (samtools view and sort); every
+  alignment record is unchanged.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

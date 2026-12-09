@@ -83,3 +83,18 @@ This is step 1 (#193): nothing a tool does may change.
   GB), and rewrites `GRACy.py`'s shebang. The old `src/conda` can then be deleted by hand.
 - **A user's `~/.condarc` written by the old installer is left as it is.** GRACy no longer reads it,
   but other condas on the machine still do.
+
+## Addendum: the current env's first tool, samtools 1.25 (#194, 2026-12-09)
+
+- **`envs/current.yml` (Python 3.11) is created, as `src/condaCurrent`,** with `samtools=1.25` pinned
+  exactly (it brings the shared htslib 1.25). samtools leaves the tools env, whose lock loses only
+  samtools 1.3.1; tabix/bgzip 1.11 and htslib 1.10.2 stay there until #196. PATH order is
+  `condaCurrent`, `condaTools`, `condaLegacy`. On an existing install, `condaTools` keeps its unused
+  samtools 1.3.1 until that env goes (#200).
+- **`mpileup` keeps 1.3.1's depth cap:** samtools 1.9 raised the default from 250 to 8000, so the 3
+  assembly sites pass `-d 250` (guarded by `tests/test_mpileup_depth_cap.py`). Raising it is a change
+  of method, not of tool: #208.
+- **The bar (#61):** every smoke mode of every module byte-identical except the SNP-calling BAMs, whose
+  headers gain samtools 1.25's two `@PG` lines (view, sort); their `@HD`/`@SQ` lines and every alignment
+  record are unchanged, and the VCFs and tables are byte-identical. Those goldens were re-recorded
+  (approved).

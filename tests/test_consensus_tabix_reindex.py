@@ -92,9 +92,8 @@ class StaleIndexSkipsVariants(unittest.TestCase):
         ref = os.path.join(self.work, contig + ".fa")
         with open(ref, "w") as fh:
             fh.write(">%s\nAAAAAAAAAACCCCCCCCCC\n" % contig)
-        with open(ref) as fin:
-            out = self.sh(BCFTOOLS, "consensus", "output_filtered.vcf.gz",
-                          stdin=fin, stdout=subprocess.PIPE).stdout.decode()
+        out = self.sh(BCFTOOLS, "consensus", "-s", "-", "-f", ref, "output_filtered.vcf.gz",
+                      stdout=subprocess.PIPE).stdout.decode()   # as assembly calls it (#197)
         return out.splitlines()[1]
 
     def test_stale_index_not_older_than_data_makes_plain_tabix_skip_the_variant(self):

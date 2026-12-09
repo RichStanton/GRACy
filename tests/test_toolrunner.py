@@ -134,7 +134,7 @@ class TestToolResolution(RunnerTestCase):
         self.assertEqual(r.argv("bowtie2"), ["/opt/gracy/src/condaCurrent/bin/bowtie2"])
         self.assertEqual(r.argv("bowtie2-build"), ["/opt/gracy/src/condaCurrent/bin/python",
                                                    "/opt/gracy/src/condaCurrent/bin/bowtie2-build"])
-        self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/condaLegacy/bin/bcftools"])
+        self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/condaCurrent/bin/bcftools"])   # #197
         for tool in ("ragout", "nucmer", "show-coords", "lofreq"):     # the ex-conda2 tools (#17)
             self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaLegacy/bin/" + tool])
         self.assertEqual(r.argv("spades.py"), ["/opt/gracy/src/condaSpades/bin/python",

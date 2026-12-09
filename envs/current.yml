@@ -18,6 +18,9 @@ dependencies:
   # env's version (#195) until #200 moves perl.
   - perl=5.26.2
   - picard=3.5.0       # #196: from 2.21.9 (tools); needs Java 17+; KEY=value arguments still accepted
-  - openjdk=21.0.10    # #196: from 8 (tools); runs picard, varscan (bare `java`, this env first on PATH) and webin-cli
-  - r-base=4.6.2       # #196: from 3.6.1 (tools); picard CollectInsertSizeMetrics draws its histogram with R
+  - openjdk=21.0.8     # #196: from 8 (tools); runs picard, varscan (bare `java`, this env first on PATH) and webin-cli.
+                       # #197: 21.0.10 -> 21.0.8, whose build takes icu 75 (bcftools' r-base needs it)
+  - r-base=4.2.3       # #196: from 3.6.1 (tools); picard CollectInsertSizeMetrics draws its histogram with R.
+                       # #197: 4.6.2 -> 4.2.3, the only r-base beside bcftools 1.25 (its gsl 2.6) and icu 75
+  - bcftools=1.25      # #197: from 1.11 (legacy); its only htslib-1.25 build needs gsl 2.6
   - varscan=2.4.6      # #196: from 2.4.4 (tools); its changes are to mpileup2somatic, which GRACy doesn't use

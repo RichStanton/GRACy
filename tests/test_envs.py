@@ -31,7 +31,8 @@ TOOL_VERSIONS = {
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     "bwa": "0.7.19", "bowtie2": "2.5.5",       # #195
-                    "picard": "3.5.0", "openjdk": "21.0.10", "r-base": "4.6.2", "varscan": "2.4.6"}   # #196
+                    "picard": "3.5.0", "varscan": "2.4.6",                     # #196
+                    "openjdk": "21.0.8", "r-base": "4.2.3", "bcftools": "1.25"}   # #197 (re-pinned beside bcftools)
 
 
 def read(*parts):
@@ -155,6 +156,12 @@ class TheCurrentEnv(unittest.TestCase):
         for name in ("picard", "openjdk", "r-base"):
             with self.subTest(package=name):
                 self.assertNotIn(name, tools)
+
+    def test_bcftools_shares_its_htslib_and_left_the_legacy_env(self):
+        # #197: bcftools 1.25 beside samtools 1.25, on the one htslib.
+        self.assertEqual(toolrunner.TOOLS["bcftools"], ("condaCurrent", "bcftools"))
+        self.assertNotIn("bcftools", lock_packages("legacy"))
+        self.assertEqual(lock_packages("current")["htslib"][0], "1.25")
 
 
 class TheInstaller(unittest.TestCase):

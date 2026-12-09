@@ -145,3 +145,29 @@ This is step 1 (#193): nothing a tool does may change.
   byte-identical and SNP calling identical except the deduplicated BAMs' MarkDuplicates `@PG` line
   (every record and duplicate flag unchanged; that golden re-recorded, approved); after step 4,
   assembly byte-identical (varscan's only user). picard 3.5 with R 4.6 draws the same histogram.
+
+## Addendum: bcftools 1.25 to the current env (#197, 2026-12-09)
+
+- **Three commits, the bar after each:**
+  1. Both `bcftools consensus` calls in assembly name their reference with `-f` instead of reading it
+     on stdin (which bcftools' manual never documents). An overlap probe (`test_bcftools_consensus`:
+     a SNP inside a deletion, two SNPs at one site, deletions inside deletions, …) gives the same
+     sequences, skipped sites and applied count on 1.11 and 1.25.
+  2. bcftools 1.25 moves to the current env, on the same htslib 1.25 as samtools, and leaves the
+     legacy env.
+  3. Both calls pass **`-s -`** (ignore samples, apply every REF→ALT). Given no sample, 1.11 applied
+     every ALT; 1.25 reads the first sample's FORMAT/GT and writes an IUPAC code for each
+     heterozygous call. varscan's VCF has a sample column, so assembly `--variant-reads` got IUPAC
+     bases and lastz stopped in stage 6 (step 2's bar). With `-s -`, 1.25's output on that run's VCF
+     is byte-identical to 1.11's; a heterozygous-call probe pins it.
+- **r-base and openjdk re-pinned (decided):** bcftools 1.25's only htslib-1.25 build needs gsl 2.6;
+  r-base 4.6.2 needs gsl 2.7+ and openjdk 21.0.10 needs icu ≥78. The only solve is **r-base 4.2.3**
+  and **openjdk 21.0.8** (icu 75.1). picard needs only Java 17+ and draws its histogram on either R.
+  The current env was re-solved fresh; samtools, htslib and every tool build stayed. python moved
+  3.11.18 → 3.11.14 (the env's own Python; GRACy runs on `condaApp`'s).
+- **An updated env keeps what its lock dropped:** re-running `install.sh` on the old env left
+  libpython 3.11.18 beside python 3.11.14, both owning `libpython3.11.so`. The env was recreated
+  from its lock; the fix to `install.sh` is #231.
+- **The bar (#61):** every smoke mode of every module matches its golden (no golden changed);
+  webin-cli 4.2.0 runs on openjdk 21.0.8; all 6 assembly modes byte-identical, each consensus call's
+  "Applied N variants" equal to bcftools 1.11's.

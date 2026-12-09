@@ -16,7 +16,7 @@ chmod +x GRACy.py
 #   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools, bwa, bowtie2, tabix, bgzip, picard, java, varscan, bcftools
 #   tools   -> src/condaTools    every other bioinformatics tool, at the versions it had under Miniconda
 #   spades  -> src/condaSpades   SPAdes 4.x (ADR-0002)
-#   legacy  -> src/condaLegacy   ragout, mummer, bcftools, lofreq (ADR-0005)
+#   legacy  -> src/condaLegacy   ragout, mummer, lofreq (ADR-0005)
 MINIFORGE_VERSION="26.9.4-2"
 MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
 ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:blastn spades:condaSpades:spades.py legacy:condaLegacy:ragout"

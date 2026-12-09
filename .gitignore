@@ -5,6 +5,7 @@ src/condaApp/
 src/condaCurrent/
 src/condaTools/
 src/condaLegacy/
+src/condaLofreq/
 src/condaSpades/
 .claude/settings.local.json
 

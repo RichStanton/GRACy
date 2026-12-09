@@ -135,8 +135,9 @@ class TestToolResolution(RunnerTestCase):
         self.assertEqual(r.argv("bowtie2-build"), ["/opt/gracy/src/condaCurrent/bin/python",
                                                    "/opt/gracy/src/condaCurrent/bin/bowtie2-build"])
         self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/condaCurrent/bin/bcftools"])   # #197
-        for tool in ("ragout", "nucmer", "show-coords", "lofreq"):     # the ex-conda2 tools (#17)
+        for tool in ("ragout", "nucmer", "show-coords"):     # the ex-conda2 tools frozen at their last release (#17)
             self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaLegacy/bin/" + tool])
+        self.assertEqual(r.argv("lofreq"), ["/opt/gracy/src/condaLofreq/bin/lofreq"])   # 2.1.5, own env (#198)
         self.assertEqual(r.argv("spades.py"), ["/opt/gracy/src/condaSpades/bin/python",
                                                "/opt/gracy/src/condaSpades/bin/spades.py"])
 

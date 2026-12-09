@@ -33,8 +33,9 @@ _TOOLS = ("bam2fastq bedtools blastn blat cap3 cd-hit-est curl cutadapt "
           "normalize-by-median.py perl prinseq-lite.pl seqtk tblastn "
           "trim_galore").split()
 # Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
-# (#17, ADR-0005): ragout 2.3, mummer 3.23, lofreq 2.1.3.1 (bcftools moved to current, #197).
-_LEGACY = "lofreq nucmer ragout show-coords".split()
+# (#17, ADR-0005): ragout 2.3, mummer 3.23, frozen at their last release (bcftools moved to current,
+# #197; lofreq to its own env, #198).
+_LEGACY = "nucmer ragout show-coords".split()
 
 # Upgraded, each once it passed its step's bar (#61), in the current env (src/condaCurrent, Python 3.11;
 # ADR-0008): samtools 1.25 (#194), bwa 0.7.19 and bowtie2 2.5.5 (#195); tabix and bgzip (htslib 1.25),
@@ -44,6 +45,9 @@ _CURRENT = "samtools bwa bowtie2 tabix bgzip picard java varscan bcftools".split
 TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaCurrent", name) for name in _CURRENT})
 TOOLS.update({name: ("condaLegacy", name) for name in _LEGACY})
+# lofreq 2.1.5 in its own env (#198, ADR-0008): every build pins htslib <1.25, so it can't share
+# current's; it moves there once a build against current's htslib exists.
+TOOLS["lofreq"] = ("condaLofreq", "lofreq")
 TOOLS.update({
     "python3": ("condaApp", "python"),
     # A Python wrapper (`#!/usr/bin/env python3`), so it's run by its own env's python (#193), beside

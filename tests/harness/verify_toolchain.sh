@@ -27,6 +27,7 @@ A="$R/src/condaApp/bin"             # GRACy's own Python 3.12 (#193, ADR-0008)
 CC="$R/src/condaCurrent/bin"        # each tool once its upgrade passed its bar (#61): samtools (#194), bwa, bowtie2 (#195), tabix, bgzip, picard, java, varscan (#196), bcftools (#197)
 C="$R/src/condaTools/bin"           # every other tool, at its Miniconda-era version (#193)
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
+CF="$R/src/condaLofreq/bin"          # lofreq 2.1.5 on htslib 1.24 (#198)
 CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
 PY="$C/python"; PERL="$C/perl"
 seg=0; lib=0; missbin=0; wrap=0; ok=0
@@ -103,7 +104,7 @@ run spades spades.py    "$CS/python" "$CS/spades.py" --version      # as toolrun
 run spades spades-core  "$CS/spades-core" no-such-config.info
 
 echo "=== condaLegacy (Python 3.6; ex-conda2 tools, ADR-0005) ==="
-run legacy lofreq       "$CL/lofreq" version
+run lofreq lofreq       "$CF/lofreq" version
 run legacy nucmer       "$CL/nucmer" --version
 run legacy show-coords  "$CL/show-coords"
 run legacy ragout       "$CL/python" "$CL/ragout" --help

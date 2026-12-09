@@ -1,4 +1,5 @@
-# Tools frozen at their last release with the Python they need (ADR-0005). Installed as src/condaLegacy.
+# Tools frozen at their last release with the Python they need (ADR-0005): ragout and mummer, for good
+# (#198; lofreq moved to its own env). Installed as src/condaLegacy.
 name: legacy
 channels:
   - conda-forge
@@ -8,4 +9,3 @@ dependencies:
   - python=3.6
   - ragout=2.3
   - mummer=3.23
-  - lofreq=2.1.3.1

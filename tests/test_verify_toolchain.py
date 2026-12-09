@@ -31,7 +31,7 @@ class VerifyToolchain(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root)
         os.makedirs(os.path.join(self.root, "tests", "harness"))
         shutil.copy(SCRIPT, os.path.join(self.root, "tests", "harness"))
-        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades"):   # #193, #194
+        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades", "condaLofreq"):   # #193, #194, #198
             for interp in ("python", "perl"):
                 self.tool(env, interp, INTERPRETER)
 

@@ -16,13 +16,14 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENVS = {"app": ("condaApp", "python"), "current": ("condaCurrent", "samtools"),
-        "tools": ("condaTools", "blastn"), "spades": ("condaSpades", "spades.py"), "legacy": ("condaLegacy", "ragout")}
+        "tools": ("condaTools", "blastn"), "spades": ("condaSpades", "spades.py"), "legacy": ("condaLegacy", "ragout"),
+        "lofreq": ("condaLofreq", "lofreq")}
 
 FAKE_CONDA = r"""#!/bin/bash
 echo "$*" >> "%(log)s"
 # create/install -p <prefix> --file <lock>: make the env's check binary, as a real install would
 prefix=""; while [ $# -gt 0 ]; do [ "$1" = -p ] && prefix=$2; shift; done
-[ -n "$prefix" ] && mkdir -p "$prefix/bin" && for b in python samtools blastn spades.py ragout; do
+[ -n "$prefix" ] && mkdir -p "$prefix/bin" && for b in python samtools blastn spades.py ragout lofreq; do
   touch "$prefix/bin/$b"; chmod +x "$prefix/bin/$b"; done
 exit 0
 """

@@ -10,7 +10,6 @@ channels:
 dependencies:
   # 3.7.13 was an Anaconda build; this is conda-forge's nearest.
   - python=3.7.12
-  - varscan=2.4.4
   - blast=2.9.0
   - exonerate=2.4.0
   - lastz=1.0.4

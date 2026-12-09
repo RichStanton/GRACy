@@ -20,3 +20,4 @@ dependencies:
   - picard=3.5.0       # #196: from 2.21.9 (tools); needs Java 17+; KEY=value arguments still accepted
   - openjdk=21.0.10    # #196: from 8 (tools); runs picard, varscan (bare `java`, this env first on PATH) and webin-cli
   - r-base=4.6.2       # #196: from 3.6.1 (tools); picard CollectInsertSizeMetrics draws its histogram with R
+  - varscan=2.4.6      # #196: from 2.4.4 (tools); its changes are to mpileup2somatic, which GRACy doesn't use

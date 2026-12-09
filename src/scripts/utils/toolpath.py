@@ -2,7 +2,7 @@
 
 GRACy invokes its tools by absolute path (`<install>/src/condaTools/bin/<tool>`), so PATH is not
 needed to *find* them. The problem is what those tools do internally: some bundled wrappers
-shell out to bare command names. `src/condaTools/bin/varscan` runs plain `java`, so on a machine
+shell out to bare command names. The bundled `varscan` wrapper runs plain `java`, so on a machine
 with no system java it exits 127 — and because every call site uses `os.system(...)`, which
 discards the exit code, the pipeline carries on and applies an empty VCF.
 

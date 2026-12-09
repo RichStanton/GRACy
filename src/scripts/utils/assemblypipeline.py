@@ -304,7 +304,7 @@ def _scaffold(s):
 			gfFile = open("gapfillerlib.txt","w")
 			gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
 			gfFile.close()
-			runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-q", installationDirectory, "-l", "gapfillerlib.txt", "-s", "filledGenome.fasta", "-T", threads)
+			runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", "filledGenome.fasta", "-T", threads)
 			shutil.move("finalScaffold.fasta", "finalScaffold.fasta_beforeGapfilling")
 			shutil.copy("standard_output/standard_output.gapfilled.final.fa", "./finalScaffold.fasta")
 
@@ -594,7 +594,7 @@ def _final_consensus(s):
 				gfFile = open("gapfillerlib.txt","w")
 				gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
 				gfFile.close()
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-q", installationDirectory, "-l", "gapfillerlib.txt", "-s", "newGenome2.fasta", "-T", threads)
+				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", "newGenome2.fasta", "-T", threads)
 				shutil.copy("./standard_output/standard_output.gapfilled.final.fa", "newGenome2.fasta")
 				for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 					newGenome2seq = str(seq_record.seq)

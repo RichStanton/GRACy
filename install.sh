@@ -43,16 +43,33 @@ fi
 # A scratch HOME while conda runs, so no user config (~/.condarc, e.g. the one GRACy's old installer
 # wrote, which lists Anaconda's `defaults`) can change what is installed.
 condaHome=$(mktemp -d)
+# Each env keeps a copy of the lock it was installed from (.gracy-env.lock). An env whose copy differs
+# from envs/<env>.lock (an env step changed it, #195), or that has none, is brought up to the lock with
+# `conda install --file`: the lock's exact builds, nothing solved. The copy is written only on success,
+# so a failed update is tried again next time.
 for spec in $ENVS; do
 	env=${spec%%:*}; rest=${spec#*:}; folder=${rest%%:*}; check=${rest#*:}
+	lock="./envs/$env.lock"; copy="./src/$folder/.gracy-env.lock"
 	if test -x "./src/$folder/bin/$check"; then
-		echo "$folder env already installed"
+		if cmp -s "$lock" "$copy"; then
+			echo "$folder env up to date"
+			continue
+		fi
+		echo "Updating the $env env ($folder) to envs/$env.lock. Please wait...."
+		if HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/conda install -q -y -p "./src/$folder" \
+			--file "$lock" >> src/installation.log 2>&1; then
+			cp "$lock" "$copy"
+			echo "$folder env updated"
+		else
+			echo "$folder env was not updated. Please check file src/installation.log for details"
+		fi
 		continue
 	fi
 	echo "Installing the $env env ($folder). Please wait...."
 	HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/conda create -q -y -p "./src/$folder" \
-		--file "./envs/$env.lock" >> src/installation.log 2>&1
+		--file "$lock" >> src/installation.log 2>&1
 	if test -x "./src/$folder/bin/$check"; then
+		cp "$lock" "$copy"
 		echo "$folder env successfully installed"
 	else
 		echo "$folder env was not installed. Please check file src/installation.log for details"

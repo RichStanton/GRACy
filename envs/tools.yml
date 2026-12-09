@@ -13,7 +13,6 @@ dependencies:
   - openjdk=8.0.514
   - bowtie2=2.3.5.1
   - tbb=2020.2
-  - bwa=0.7.17
   - htslib=1.10.2      # tabix 1.11's; samtools moved to current (#194)
   - tabix=1.11
   - picard=2.21.9

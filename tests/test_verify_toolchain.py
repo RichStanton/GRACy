@@ -91,12 +91,15 @@ class VerifyToolchain(unittest.TestCase):
         found, out = self.results()
         self.assertEqual(found.get(("app", "python")), "MISSING-BIN", out)
 
-    def test_samtools_is_checked_in_the_current_env(self):
-        # #194: samtools 1.25 moved into condaCurrent and out of condaTools.
-        self.tool("condaCurrent", "samtools")
+    def test_the_current_envs_tools_are_checked_there(self):
+        # samtools 1.25 (#194) and bwa 0.7.19 (#195) moved into condaCurrent and out of condaTools.
+        for tool in ("samtools", "bwa"):
+            self.tool("condaCurrent", tool)
         found, out = self.results()
-        self.assertEqual(found.get(("current", "samtools")), "ok", out)
-        self.assertNotIn(("tools", "samtools"), found, out)
+        for tool in ("samtools", "bwa"):
+            with self.subTest(tool=tool):
+                self.assertEqual(found.get(("current", tool)), "ok", out)
+                self.assertNotIn(("tools", tool), found, out)
 
     def test_summary_no_longer_lists_fixed_issues_as_known_failures(self):
         text = open(SCRIPT).read()

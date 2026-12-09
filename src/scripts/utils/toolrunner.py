@@ -28,7 +28,7 @@ HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 # GRACy's own Python is the app env's (python3: src/condaApp, Python 3.12); every tool is in the tools
 # env at the version it had under Miniconda (src/condaTools, Python 3.7; #193, ADR-0008). There is no
 # Python 2 (#17).
-_TOOLS = ("bam2fastq bedtools bgzip blastn blat bowtie2 bwa cap3 cd-hit-est curl cutadapt "
+_TOOLS = ("bam2fastq bedtools bgzip blastn blat bowtie2 cap3 cd-hit-est curl cutadapt "
           "exonerate fastq_to_fasta fastuniq interleave-reads.py java jellyfish lastz makeblastdb "
           "normalize-by-median.py perl picard prinseq-lite.pl seqtk tabix tblastn "
           "trim_galore varscan").split()
@@ -37,8 +37,8 @@ _TOOLS = ("bam2fastq bedtools bgzip blastn blat bowtie2 bwa cap3 cd-hit-est curl
 _LEGACY = "bcftools lofreq nucmer ragout show-coords".split()
 
 # Upgraded, each once it passed its step's bar (#61), in the current env (src/condaCurrent, Python 3.11;
-# ADR-0008): samtools 1.25 (#194).
-_CURRENT = "samtools".split()
+# ADR-0008): samtools 1.25 (#194), bwa 0.7.19 (#195).
+_CURRENT = "samtools bwa".split()
 
 TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaCurrent", name) for name in _CURRENT})

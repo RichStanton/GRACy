@@ -212,8 +212,8 @@ class TheThreadsAndHashSize(Batch):
         self.addCleanup(self.inst.cleanup)
         self.calls = os.path.join(self.dir, "calls.txt")
         record = 'echo "$(basename "$0") $*" >> %s' % self.calls
-        for tool in ("bowtie2", "jellyfish"):
-            self.inst.tool("condaTools", tool, record)
+        self.inst.tool("condaCurrent", "bowtie2", record)   # #195
+        self.inst.tool("condaTools", "jellyfish", record)
         self.inst.tool("condaTools", "fastuniq", record + '\ntouch "$6" "$8"')   # -i list -t q -o <1> -p <2>
         self.inst.tool("condaCurrent", "samtools", record + '\necho "ref\t1\t10"')   # depth: one position, depth 10
         self.db = os.path.join(self.dir, "db.txt")

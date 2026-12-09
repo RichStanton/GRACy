@@ -69,7 +69,7 @@ class VerifyToolchain(unittest.TestCase):
     def test_missing_script_run_by_an_interpreter_is_missing_bin(self):
         # The interpreters exist; the scripts don't.
         found, out = self.results()
-        for key in (("tools", "interleave"), ("tools", "prinseq"), ("tools", "bowtie2-build"),
+        for key in (("tools", "interleave"), ("tools", "prinseq"), ("current", "bowtie2-build"),
                     ("legacy", "ragout")):
             self.assertEqual(found.get(key), "MISSING-BIN", (key, out))
 
@@ -92,11 +92,12 @@ class VerifyToolchain(unittest.TestCase):
         self.assertEqual(found.get(("app", "python")), "MISSING-BIN", out)
 
     def test_the_current_envs_tools_are_checked_there(self):
-        # samtools 1.25 (#194) and bwa 0.7.19 (#195) moved into condaCurrent and out of condaTools.
-        for tool in ("samtools", "bwa"):
+        # samtools 1.25 (#194), bwa 0.7.19 and bowtie2 2.5.5 (#195) moved into condaCurrent and out
+        # of condaTools; bowtie2-build is run by the current env's python.
+        for tool in ("samtools", "bwa", "bowtie2", "bowtie2-build"):
             self.tool("condaCurrent", tool)
         found, out = self.results()
-        for tool in ("samtools", "bwa"):
+        for tool in ("samtools", "bwa", "bowtie2", "bowtie2-build"):
             with self.subTest(tool=tool):
                 self.assertEqual(found.get(("current", tool)), "ok", out)
                 self.assertNotIn(("tools", tool), found, out)

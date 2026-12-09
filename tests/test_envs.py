@@ -21,7 +21,7 @@ ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "sp
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "bowtie2": "2.3.5.1", "blast": "2.9.0", "picard": "2.21.9",
+    "blast": "2.9.0", "picard": "2.21.9",
     "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "exonerate": "2.4.0", "trim-galore": "0.5.0",
     "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3", "lastz": "1.0.4",
     "cd-hit": "4.8.1", "cap3": "10.2011", "bedtools": "2.29.2", "fastx_toolkit": "0.0.14", "blat": "36",
@@ -31,7 +31,7 @@ TOOL_VERSIONS = {
 }
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
-                    "bwa": "0.7.19"}                           # #195
+                    "bwa": "0.7.19", "bowtie2": "2.5.5"}       # #195
 
 
 def read(*parts):
@@ -133,7 +133,7 @@ class TheCurrentEnv(unittest.TestCase):
 
     def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
         tools = lock_packages("tools")
-        for name in ("samtools", "bwa"):
+        for name in ("samtools", "bwa", "bowtie2"):
             with self.subTest(tool=name):
                 self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
                 self.assertNotIn(name, tools)

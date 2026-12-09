@@ -125,12 +125,15 @@ class TestToolResolution(RunnerTestCase):
         r = toolrunner.ToolRunner("/opt/gracy/")
         # #193 / ADR-0008: the tools in condaTools (today's versions), GRACy's own Python in condaApp,
         # an upgraded tool in condaCurrent (samtools 1.25, #194).
-        self.assertEqual(r.argv("bwa"), ["/opt/gracy/src/condaTools/bin/bwa"])
+        self.assertEqual(r.argv("blastn"), ["/opt/gracy/src/condaTools/bin/blastn"])
         self.assertEqual(r.argv("samtools"), ["/opt/gracy/src/condaCurrent/bin/samtools"])
+        self.assertEqual(r.argv("bwa"), ["/opt/gracy/src/condaCurrent/bin/bwa"])   # #195
         self.assertEqual(r.argv("python3"), ["/opt/gracy/src/condaApp/bin/python"])
-        # bowtie2-build is a Python wrapper (`#!/usr/bin/env python`): run by the tools env's Python.
-        self.assertEqual(r.argv("bowtie2-build"), ["/opt/gracy/src/condaTools/bin/python",
-                                                   "/opt/gracy/src/condaTools/bin/bowtie2-build"])
+        # bowtie2-build is a Python wrapper (`#!/usr/bin/env python3`): run by its env's Python, with
+        # bowtie2 in the current env (#195).
+        self.assertEqual(r.argv("bowtie2"), ["/opt/gracy/src/condaCurrent/bin/bowtie2"])
+        self.assertEqual(r.argv("bowtie2-build"), ["/opt/gracy/src/condaCurrent/bin/python",
+                                                   "/opt/gracy/src/condaCurrent/bin/bowtie2-build"])
         self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/condaLegacy/bin/bcftools"])
         for tool in ("ragout", "nucmer", "show-coords", "lofreq"):     # the ex-conda2 tools (#17)
             self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaLegacy/bin/" + tool])

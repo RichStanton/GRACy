@@ -50,22 +50,24 @@
   $Text::Wrap::columns = 61;
    require "getopts.pl";
 
-  use vars qw($opt_q $opt_m $opt_o $opt_v $opt_p $opt_k $opt_a $opt_z $opt_s $opt_b $opt_n $opt_l $opt_x $opt_u $opt_t $opt_T $opt_g $opt_r $opt_d $opt_S $opt_i);
-  &Getopts('q:m:o:v:p:k:a:z:s:b:n:l:x:u:t:T:g:r:d:S:i:');
+  use vars qw($opt_B $opt_m $opt_o $opt_v $opt_p $opt_k $opt_a $opt_z $opt_s $opt_b $opt_n $opt_l $opt_x $opt_u $opt_t $opt_T $opt_g $opt_r $opt_d $opt_S $opt_i);
+  &Getopts('B:m:o:v:p:k:a:z:s:b:n:l:x:u:t:T:g:r:d:S:i:');
    my ($keep, $trim, $gaps, $threads, $difference,$base_overlap,$min_overlap,$min_base_ratio,$base_name, $min_tig_overlap, $numiteration)= (0, 10,1,1, 50, 2,29, 0.7, "standard_output", 10,10);
 
   my $seplines = ("-" x 60)."\n";
   my $version = "[GapFiller_v1-11_Final]";
 #-------------------------------------------------READ OPTIONS
 
-  if(!($opt_l) || !($opt_s)){
+  if(!($opt_l) || !($opt_s) || !($opt_B)){
      print "ERROR: Parameter -l is required. Please insert a library file\n" if(!$opt_l);
      print "ERROR: Parameter -s is required. Please insert a scaffold fastA file\n" if(!$opt_s);
+     print "ERROR: Parameter -B is required. Please give the path of the bwa to run\n" if(!$opt_B);
      print "\nUsage: $0 $version\n\n";
 
      print "============ General Parameters ============\n";
      print "-l  Library file containing two paired-read files with insert size, error and orientation indication.\n";
      print "-s  Fasta file containing scaffold sequences used for extension.\n";
+     print "-B  The bwa to run (GRACy passes its own, from the command runner's table; #195).\n";
      print "============ Extension Parameters ============\n";
      print "-m  Minimum number of overlapping bases with the edge of the gap (default -m $min_overlap)\n";
      print "-o  Minimum number of reads needed to call a base during an extension (default -o $base_overlap)\n";
@@ -84,8 +86,6 @@
   }
   my $scaffold = $opt_s if($opt_s);
   my $libraryfile;
-  my $installationDirectory;
-  $installationDirectory = $opt_q;
 
 
   $libraryfile = $opt_l if ($opt_l);
@@ -212,7 +212,7 @@
 #BWA!
       if($aligner eq "bwa" || $aligner eq "bwasw"){
         my @readfiles= <$base_name/reads/$base_name.$aligner.reads.lib$ctlib*>;
-        my $bwapath = "$installationDirectory/src/condaTools/bin/bwa";
+        my $bwapath = $opt_B;    # given by GRACy (#195): never a path built here
         $bwapath =~ s/ /\\ /g;
         my $bwaout = $base_name . ".bwaIndex";
         my $filesize = -s "$contigFile";

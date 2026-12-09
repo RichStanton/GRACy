@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # test_toolrunn
 import assemblyconf  # noqa: E402
 import assemblypipeline  # noqa: E402
 import batch  # noqa: E402
-from test_toolrunner import FakeInstall  # noqa: E402
+from test_toolrunner import FakeInstall, toolrunner  # noqa: E402
 
 TEMPLATE = os.path.join(REPO, "tests", "fixtures", "smoke_assembly.conf.template")
 GOOD_RECORD = "@r1/1\nACGT\n+\nIIII\n"
@@ -141,7 +141,8 @@ class RunSettingsReachTheTools(BatchFolder):
         self.args = os.path.join(self.dir, "args.txt")
 
     def recording_tool(self, name):
-        self.inst.tool("condaTools", name, 'echo "$@" > %s; exit 1' % self.args)
+        # in the tool's env from the real table, so the stub follows a tool an env step moves (#195)
+        self.inst.tool(toolrunner.TOOLS[name][0], name, 'echo "$@" > %s; exit 1' % self.args)
 
     def recorded(self):
         with open(self.args) as fh:
@@ -169,7 +170,7 @@ class RunSettingsReachTheTools(BatchFolder):
                     "data/merlinReference/merlinGenome_190000_200000_f.txt"):
             os.makedirs(os.path.dirname(os.path.join(self.inst.root, rel)), exist_ok=True)
             open(os.path.join(self.inst.root, rel), "w").close()
-        self.inst.tool("condaTools", "python", "exit 0")   # bowtie2-build runs through it (#193)
+        self.inst.tool("condaCurrent", "python", "exit 0")   # bowtie2-build runs through it (#193, #195)
         self.recording_tool("bowtie2")
         result = self.run_one(self.conf("s", Reads_quality_filter="no", Denovo_assembly="no"), threads=7)
         self.assertEqual(result.stage, "3 (scaffolding)")

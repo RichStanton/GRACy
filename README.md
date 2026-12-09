@@ -28,7 +28,7 @@ Run it from the folder GRACy will live in. **Its path must not contain whitespac
 stops without changing anything. The folder is fixed at install time: moving it afterwards breaks
 the install.
 
-This runs once. It installs Miniforge (`src/miniforge/`) and GRACy's Conda environments from the exact lists in `envs/`: `src/condaApp/` (GRACy's own Python), `src/condaCurrent/` (the tools already upgraded to a current version), `src/condaTools/` (the other bioinformatics tools), and `src/condaSpades/` and `src/condaLegacy/` for tools that need their own. It downloads a few GB. An existing install keeps its environments; an old `src/conda/` from before December 2026 is no longer used and can be deleted once the new ones are in. Re-running it on an existing install adds any env that is missing. After installation, `GRACy.py` is updated with the correct paths for your system.
+This runs once. It installs Miniforge (`src/miniforge/`) and GRACy's Conda environments from the exact lists in `envs/`: `src/condaApp/` (GRACy's own Python), `src/condaCurrent/` (the tools already upgraded to a current version), `src/condaTools/` (the other bioinformatics tools), and `src/condaSpades/` and `src/condaLegacy/` for tools that need their own. It downloads a few GB. Re-running it on an existing install brings each environment up to date with `envs/`, after a `git pull` that changes them; an old `src/conda/` from before December 2026 is no longer used and can be deleted once the new ones are in. It also adds any env that is missing. After installation, `GRACy.py` is updated with the correct paths for your system.
 
 ---
 

@@ -89,12 +89,10 @@ https://conda.anaconda.org/bioconda/linux-64/perl-scalar-list-utils-1.52-pl526h5
 https://conda.anaconda.org/bioconda/linux-64/perl-socket-2.027-pl526_1.tar.bz2#bbce777723970c529b99e0beaa09ec1c
 https://conda.anaconda.org/bioconda/linux-64/perl-xsloader-0.24-pl526_0.tar.bz2#878d48f2a6bdff58c7b9589e3b25ff6b
 https://conda.anaconda.org/bioconda/noarch/prinseq-0.20.4-hdfd78af_5.tar.bz2#9195a90f4068324f20293c972a401851
-https://conda.anaconda.org/conda-forge/linux-64/tbb-2020.2-h4bd325d_4.tar.bz2#850df84d9b8261b73102a8fce99f820f
 https://conda.anaconda.org/conda-forge/linux-64/tk-8.6.12-h27826a3_0.tar.bz2#5b8c42eb62e9fc961af70bdd6a26e168
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libx11-1.8.14-hb83e432_0.conda#e7752792cb214013a34e265cc0838352
 https://conda.anaconda.org/conda-forge/linux-64/zlib-1.2.11-h166bdaf_1014.tar.bz2#def3b82d1a03aa695bb38ac1dd072ff2
 https://conda.anaconda.org/bioconda/linux-64/bedtools-2.29.2-hc088bd4_0.tar.bz2#eb78eac3093e3559bebd89b2b7f6b260
-https://conda.anaconda.org/bioconda/linux-64/bwa-0.7.17-h7132678_9.tar.bz2#c167f9d48bdec8e91adab782080d0242
 https://conda.anaconda.org/conda-forge/linux-64/bwidget-1.10.1-hfc2019e_3.conda#38d3e0382f3f10344ac30772dec58035
 https://conda.anaconda.org/bioconda/linux-64/cd-hit-4.8.1-h5b5514e_6.tar.bz2#9c396d1f79f6b0cdffc2fd875e4dbf9a
 https://conda.anaconda.org/conda-forge/linux-64/gcc_linux-64-7.5.0-h47867f9_33.tar.bz2#3a31c3f430a31184a5d07e67d3b24e2c
@@ -136,7 +134,6 @@ https://conda.anaconda.org/bioconda/linux-64/perl-list-moreutils-0.428-pl526_1.t
 https://conda.anaconda.org/bioconda/linux-64/perl-pathtools-3.75-pl526h14c3975_1.tar.bz2#4ac5eb7fe5450b7a28c9dc5423c7c293
 https://conda.anaconda.org/bioconda/linux-64/perl-time-local-1.28-pl526_1.tar.bz2#d24b02d0c1a45310c46fb48c691f51ce
 https://conda.anaconda.org/conda-forge/linux-64/python-3.7.12-hb7a2778_100_cpython.tar.bz2#2d94b3e6a9fdaf83f6955d008c8011a7
-https://conda.anaconda.org/bioconda/linux-64/bowtie2-2.3.5.1-py37he513fc3_0.tar.bz2#60bbea8fc2fadb0fa59f229dcd596e92
 https://conda.anaconda.org/conda-forge/noarch/bz2file-0.98-py_0.tar.bz2#784154d757e590f1f26c2427207bfe7a
 https://conda.anaconda.org/conda-forge/linux-64/curl-7.68.0-hf8cf82a_0.tar.bz2#966380ffbd349045294dfb3d4a6d8363
 https://conda.anaconda.org/conda-forge/linux-64/cython-0.29.32-py37hd23a5d3_0.tar.bz2#5f8cf7c67c0b750545758d37a3321a5c

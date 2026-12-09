@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parents[2]
 READS_DIR = REPO / "testDataset" / "reads"
 INDEX = REPO / "data" / "merlinReference" / "hcmv"
 OUT_DIR = REPO / "tests" / "fixtures" / "coverage_gap"
-BOWTIE2 = REPO / "src" / "condaTools" / "bin" / "bowtie2"
+BOWTIE2 = REPO / "src" / "condaCurrent" / "bin" / "bowtie2"   # #195
 
 # 1-based, inclusive, Merlin coordinates (decisions on #58)
 WINDOW_A = (60001, 61000)

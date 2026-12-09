@@ -11,9 +11,11 @@ the ones it ran before; only bowtie2's option order is now fixed (see align_pe).
 
 
 def bowtie2_index(runner, installation_directory, fasta, name, quiet=False):
-    """`bowtie2-build fasta name [-q]` (a Python wrapper, run by the tools env's python: toolrunner.TOOLS, #193)."""
-    runner.run("bowtie2-build", fasta, name,
-               *(["-q"] if quiet else []))
+    """`bowtie2-build [-q] fasta name` (a Python wrapper, run by its env's python: toolrunner.TOOLS).
+
+    -q goes before the positionals: the wrapper sizes the index from the second-to-last argument (#195).
+    """
+    runner.run("bowtie2-build", *(["-q"] if quiet else []), fasta, name)
 
 
 def align_pe(runner, index, read1, read2, prefix, threads=None, bowtie2_args=(), view_args=(), progress=None):

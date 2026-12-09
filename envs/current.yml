@@ -11,3 +11,9 @@ channels:
 dependencies:
   - python=3.11
   - samtools=1.25      # #194: from 1.3.1 (tools); brings the shared htslib 1.25
+  - bwa=0.7.19         # #195: from 0.7.17 (tools); "alignments identical to v0.7.17" (its NEWS)
+  - bowtie2=2.5.5      # #195: from 2.3.5.1 (tools, with its tbb); bowtie2-build runs on this env's python
+  # bwa needs perl. This env's bin is first on PATH, so its perl is the one every `#!/usr/bin/env perl`
+  # tool script gets (trim_galore, prinseq-lite.pl, fastqc, the bowtie2 wrapper): held at the tools
+  # env's version (#195) until #200 moves perl.
+  - perl=5.26.2

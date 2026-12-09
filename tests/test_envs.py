@@ -21,7 +21,7 @@ ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "sp
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "bowtie2": "2.3.5.1", "bwa": "0.7.17", "blast": "2.9.0", "picard": "2.21.9",
+    "blast": "2.9.0", "picard": "2.21.9",
     "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "exonerate": "2.4.0", "trim-galore": "0.5.0",
     "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3", "lastz": "1.0.4",
     "cd-hit": "4.8.1", "cap3": "10.2011", "bedtools": "2.29.2", "fastx_toolkit": "0.0.14", "blat": "36",
@@ -30,7 +30,8 @@ TOOL_VERSIONS = {
     "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "r-base": "3.6.1", "perl": "5.26.2",
 }
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
-CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25"}   # #194
+CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
+                    "bwa": "0.7.19", "bowtie2": "2.5.5"}       # #195
 
 
 def read(*parts):
@@ -123,9 +124,16 @@ class TheCurrentEnv(unittest.TestCase):
         # The newest every tool bound for it has a build for (khmer 3.0.0a3's stop at 3.11).
         self.assertTrue(lock_packages("current")["python"][0].startswith("3.11."))
 
+    def test_its_perl_is_the_tools_envs_while_both_have_one(self):
+        # Its bin is first on PATH, so `#!/usr/bin/env perl` scripts (trim_galore, prinseq, fastqc, the
+        # bowtie2 wrapper) run its perl: moving perl is #200's step, not a side effect of another (#195).
+        current, tools = lock_packages("current"), lock_packages("tools")
+        if "perl" in current and "perl" in tools:
+            self.assertEqual(current["perl"][0], tools["perl"][0])
+
     def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
         tools = lock_packages("tools")
-        for name in ("samtools",):
+        for name in ("samtools", "bwa", "bowtie2"):
             with self.subTest(tool=name):
                 self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
                 self.assertNotIn(name, tools)
@@ -156,7 +164,8 @@ class TheInstaller(unittest.TestCase):
         for env, folder in ENVS.items():
             with self.subTest(env=env):
                 self.assertRegex(self.text, r"%s:%s\b" % (env, folder))
-        self.assertIn('--file "./envs/$env.lock"', self.text)
+        self.assertIn('lock="./envs/$env.lock"', self.text)
+        self.assertRegex(self.text, r'conda create -q -y -p "\./src/\$folder" \\\n\s*--file "\$lock"')
 
     def test_every_env_folder_and_miniforge_are_ignored(self):
         # Each holds tens of thousands of files: untracked, they swamp git (and VS Code's git view).

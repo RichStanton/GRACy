@@ -65,7 +65,9 @@ class InstallRunsThePatcher(unittest.TestCase):
         # it must not sit inside the "already installed" skip, or existing installs never get it
         # after the loop that creates (or skips) every env, condaLegacy among them (#193)
         self.assertGreater(text.index("patch_condalegacy.sh"), text.index("legacy:condaLegacy"))
-        self.assertGreater(text.index("patch_condalegacy.sh"), text.index('echo "$folder env already installed"'))
+        # and after an update too (#195): updating condaLegacy from its lock reinstalls the unpatched wrapper
+        self.assertGreater(text.index("patch_condalegacy.sh"), text.index('echo "$folder env up to date"'))
+        self.assertGreater(text.index("patch_condalegacy.sh"), text.index('echo "$folder env updated"'))
 
     @unittest.skipUnless(os.path.exists(INSTALLED), "src/condaLegacy not installed")
     def test_the_installed_wrapper_is_patched(self):

@@ -644,7 +644,9 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 2. Installs Miniforge (a pinned release, conda-forge only) in `src/miniforge` if absent (ADR-0008)
 3. Creates each missing env from its explicit lock, `envs/<env>.lock` (every build, nothing solved),
    with conda run under a scratch `HOME` so no user config adds a channel; it never writes conda
-   config. Existing envs are left as they are; re-running adds any that is missing.
+   config. Each env keeps a copy of the lock it was made from (`.gracy-env.lock`); when `envs/` has a
+   newer lock, an existing env is brought to it (`conda install --file`, which adds and replaces but
+   never removes) and its copy is rewritten only on success (#195). Re-running adds any missing env.
 4. Applies the one-line lofreq patch to `src/condaLegacy` (ADR-0005)
 5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused
 
@@ -652,16 +654,20 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 - `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.86; ADR-0008): GRACy's own Python, the `python3`
   that runs `GRACy.py`, every module and every helper script. Nothing else.
 - `src/condaCurrent` (Python 3.11; ADR-0008): each tool once its upgrade passed #61's bar, pinned
-  exactly: samtools 1.25 (#194; its `mpileup` keeps 1.3.1's `-d 250` cap, #208 to raise it).
+  exactly: samtools 1.25 (#194; its `mpileup` keeps 1.3.1's `-d 250` cap, #208 to raise it), bwa
+  0.7.19 and bowtie2 2.5.5 (#195; `bowtie2-build` is run by this env's Python). perl is held at the
+  tools env's 5.26.2 until #200: this env's bin is first on PATH, so `#!/usr/bin/env perl` tools
+  (trim_galore, prinseq, fastqc, GapFiller) run on it. GapFiller is given the bwa to run (`-B`).
 - `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); the
-  steps #195–#200 move them into `condaCurrent` one at a time, then remove this env.
-  `bowtie2-build` (a Python wrapper) is run by this env's Python.
+  steps #195–#200 move them into `condaCurrent` one at a time, then remove this env. An existing
+  install keeps the old copies of moved tools here, unused, until then.
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, held at their old versions
   (ADR-0005). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
 - `src/conda` (Miniconda, Python 3.7; ADR-0001, superseded): older installs still have it, unused.
 - Each env is `envs/<env>.yml` (exact versions) plus `envs/<env>.lock` (every build), regenerated with
-  `envs/lock.sh`. PATH (`toolpath`) gets `condaCurrent`, then `condaTools`, then `condaLegacy` (#194).
+  `envs/lock.sh` (a fresh solve; `--add <env> spec…` / `--remove <env> name…` change only those
+  packages, #195). PATH (`toolpath`) gets `condaCurrent`, then `condaTools`, then `condaLegacy` (#194).
 
 **Runtime:**
 ```bash

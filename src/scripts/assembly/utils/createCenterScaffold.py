@@ -106,7 +106,7 @@ if "N" in centerScaffold:
     gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
     gfFile.close()
     centerScaffoldFile = bestAlignment[0]+"_"+str(bestAlignment[3])+"_"+str(bestAlignment[4])+"_f.txt"
-    runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-q", installationDirectory, "-l", "gapfillerlib.txt", "-s", centerScaffoldFile, "-T", numThreads)
+    runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", centerScaffoldFile, "-T", numThreads)
     shutil.copy("./standard_output/standard_output.gapfilled.final.fa", centerScaffoldFile)
 
 

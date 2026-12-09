@@ -13,13 +13,13 @@ chmod +x GRACy.py
 # source; envs/lock.sh regenerates a lock from it. Re-running install.sh adds any missing env and
 # leaves the others as they are.
 #   app     -> src/condaApp      GRACy's own Python (3.12, PyQt5 5.15); GRACy.py and every module run on it
-#   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools 1.25 (#194)
+#   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools, bwa, bowtie2
 #   tools   -> src/condaTools    every other bioinformatics tool, at the versions it had under Miniconda
 #   spades  -> src/condaSpades   SPAdes 4.x (ADR-0002)
 #   legacy  -> src/condaLegacy   ragout, mummer, bcftools, lofreq (ADR-0005)
 MINIFORGE_VERSION="26.9.4-2"
 MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
-ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:bowtie2 spades:condaSpades:spades.py legacy:condaLegacy:ragout"
+ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:blastn spades:condaSpades:spades.py legacy:condaLegacy:ragout"
 
 touch src/installation.log
 if test -x "./src/miniforge/bin/conda"; then
@@ -43,16 +43,33 @@ fi
 # A scratch HOME while conda runs, so no user config (~/.condarc, e.g. the one GRACy's old installer
 # wrote, which lists Anaconda's `defaults`) can change what is installed.
 condaHome=$(mktemp -d)
+# Each env keeps a copy of the lock it was installed from (.gracy-env.lock). An env whose copy differs
+# from envs/<env>.lock (an env step changed it, #195), or that has none, is brought up to the lock with
+# `conda install --file`: the lock's exact builds, nothing solved. The copy is written only on success,
+# so a failed update is tried again next time.
 for spec in $ENVS; do
 	env=${spec%%:*}; rest=${spec#*:}; folder=${rest%%:*}; check=${rest#*:}
+	lock="./envs/$env.lock"; copy="./src/$folder/.gracy-env.lock"
 	if test -x "./src/$folder/bin/$check"; then
-		echo "$folder env already installed"
+		if cmp -s "$lock" "$copy"; then
+			echo "$folder env up to date"
+			continue
+		fi
+		echo "Updating the $env env ($folder) to envs/$env.lock. Please wait...."
+		if HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/conda install -q -y -p "./src/$folder" \
+			--file "$lock" >> src/installation.log 2>&1; then
+			cp "$lock" "$copy"
+			echo "$folder env updated"
+		else
+			echo "$folder env was not updated. Please check file src/installation.log for details"
+		fi
 		continue
 	fi
 	echo "Installing the $env env ($folder). Please wait...."
 	HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/conda create -q -y -p "./src/$folder" \
-		--file "./envs/$env.lock" >> src/installation.log 2>&1
+		--file "$lock" >> src/installation.log 2>&1
 	if test -x "./src/$folder/bin/$check"; then
+		cp "$lock" "$copy"
 		echo "$folder env successfully installed"
 	else
 		echo "$folder env was not installed. Please check file src/installation.log for details"

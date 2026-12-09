@@ -123,7 +123,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   env): only the BAMs changed, by bowtie2's path in their `@PG` line (`src/conda/bin` →
   `src/condaTools/bin`); with that path mapped back they match the old goldens. Re-recorded again for #194
   (samtools 1.25): only the BAMs changed, by two new `@PG` lines (samtools view and sort); every
-  alignment record is unchanged.
+  alignment record is unchanged. Re-recorded again for #195 (bowtie2 2.5.5 in the current env): only
+  the BAMs changed, by bowtie2's `@PG` line (version and `bowtie2-align-s-v256` in `src/condaCurrent/bin`);
+  every alignment record is unchanged, MAPQ included.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

@@ -49,8 +49,11 @@ class TestEnsureToolPath(unittest.TestCase):
         os.environ["PATH"] = "/usr/bin"
         self.toolpath.ensure_tool_path(REPO + "/")
         parts = os.environ["PATH"].split(os.pathsep)
-        self.assertEqual(parts[0], os.path.join(REPO, "src", "condaTools", "bin"))   # #193
-        self.assertEqual(parts[1], os.path.join(REPO, "src", "condaLegacy", "bin"))
+        # current first (#194), so a tool that starts another by bare name gets the upgraded copy;
+        # then tools (#193), then condaLegacy.
+        self.assertEqual(parts[0], os.path.join(REPO, "src", "condaCurrent", "bin"))
+        self.assertEqual(parts[1], os.path.join(REPO, "src", "condaTools", "bin"))
+        self.assertEqual(parts[2], os.path.join(REPO, "src", "condaLegacy", "bin"))
 
     def test_preserves_existing_path(self):
         os.environ["PATH"] = "/usr/bin:/bin"

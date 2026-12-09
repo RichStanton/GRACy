@@ -19,7 +19,8 @@ import os
 # (e.g. Sibelia) by bare name, so its bin must be on PATH too.
 # The tools env replaced the Miniconda base env (#193, ADR-0008); the app env isn't needed on PATH:
 # GRACy runs its own Python by full path.
-_BIN_DIRS = (("src", "condaTools", "bin"), ("src", "condaLegacy", "bin"))
+# current first (#194): a tool that starts another by bare name gets the upgraded copy.
+_BIN_DIRS = (("src", "condaCurrent", "bin"), ("src", "condaTools", "bin"), ("src", "condaLegacy", "bin"))
 
 
 def _bin_dirs(installation_directory):

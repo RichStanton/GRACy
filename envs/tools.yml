@@ -1,4 +1,4 @@
-# Every bioinformatics tool GRACy runs, at the version it had in the Miniconda base env (#193,
+# Every bioinformatics tool not yet in the current env, at the version it had in the Miniconda base env (#193,
 # ADR-0008): steps #194-#200 move them, one change at a time. Installed as src/condaTools.
 # Python 3.7 is the tools' own (khmer, cutadapt and bowtie2-build need it), not GRACy's.
 # The lock (tools.lock) is what install.sh installs; regenerate it with envs/lock.sh.
@@ -14,8 +14,7 @@ dependencies:
   - bowtie2=2.3.5.1
   - tbb=2020.2
   - bwa=0.7.17
-  - samtools=1.3.1
-  - htslib=1.10.2
+  - htslib=1.10.2      # tabix 1.11's; samtools moved to current (#194)
   - tabix=1.11
   - picard=2.21.9
   - varscan=2.4.4

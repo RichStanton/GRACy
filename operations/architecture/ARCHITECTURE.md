@@ -651,15 +651,17 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 **Conda environments** (each tool's env is one entry in `src/scripts/utils/toolrunner.py`'s table):
 - `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.86; ADR-0008): GRACy's own Python, the `python3`
   that runs `GRACy.py`, every module and every helper script. Nothing else.
+- `src/condaCurrent` (Python 3.11; ADR-0008): each tool once its upgrade passed #61's bar, pinned
+  exactly: samtools 1.25 (#194; its `mpileup` keeps 1.3.1's `-d 250` cap, #208 to raise it).
 - `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); the
-  steps #194–#200 move them into a `current` env (Python 3.11) one at a time, then remove this env.
+  steps #195–#200 move them into `condaCurrent` one at a time, then remove this env.
   `bowtie2-build` (a Python wrapper) is run by this env's Python.
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, held at their old versions
   (ADR-0005). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
 - `src/conda` (Miniconda, Python 3.7; ADR-0001, superseded): older installs still have it, unused.
 - Each env is `envs/<env>.yml` (exact versions) plus `envs/<env>.lock` (every build), regenerated with
-  `envs/lock.sh`. PATH (`toolpath`) gets `condaTools`, then `condaLegacy`.
+  `envs/lock.sh`. PATH (`toolpath`) gets `condaCurrent`, then `condaTools`, then `condaLegacy` (#194).
 
 **Runtime:**
 ```bash

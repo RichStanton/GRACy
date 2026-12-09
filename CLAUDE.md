@@ -46,7 +46,8 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
 `install.sh` prepends a shebang to `GRACy.py` pointing at `./src/condaApp/bin/python`, installs
 **Miniforge** under `src/miniforge` (conda-forge and bioconda only), and creates each env from its
 explicit lock in `envs/` (ADR-0008): `src/condaApp` (GRACy's own Python 3.12, PyQt5 5.15),
-`src/condaTools` (every bioinformatics tool, bowtie2, samtools, …), `src/condaSpades` (ADR-0002) and
+`src/condaCurrent` (each tool once its upgrade passed #61's bar: samtools 1.25), `src/condaTools` (every
+other bioinformatics tool, bowtie2, bwa, …), `src/condaSpades` (ADR-0002) and
 `src/condaLegacy` (ragout, mummer, bcftools, lofreq; ADR-0005). Edit an env in `envs/<env>.yml`, then
 regenerate its lock with `envs/lock.sh`. An old `src/conda` (Miniconda, before #193) is unused. Tools are run through the command
 runner (`src/scripts/utils/toolrunner.py`, ADR-0004) in migrated code, which is all of assembly,

@@ -2,6 +2,7 @@ src/conda/
 src/conda2/
 src/miniforge/
 src/condaApp/
+src/condaCurrent/
 src/condaTools/
 src/condaLegacy/
 src/condaSpades/

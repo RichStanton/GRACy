@@ -119,7 +119,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   window offscreen, with deduplication on and the same settings chosen in its widgets (not with
   `--no-dedup`: a window test checks the dropdown's value); it also checks the end-of-batch dialog (a
   Warning saying 2 of 3) and that a timer on the GUI thread kept ticking (no gap over 2 s). Run it
-  whenever the window or `utils/qtbatch.py` changes.
+  whenever the window or `utils/qtbatch.py` changes. Both goldens were re-recorded for #193 (the tools
+  env): only the BAMs changed, by bowtie2's path in their `@PG` line (`src/conda/bin` →
+  `src/condaTools/bin`); with that path mapped back they match the old goldens.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it
@@ -152,7 +154,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   percentages were checked against the counts. It was re-recorded again for #76: the original-reads
   rows and plots now describe the raw reads, and filtered-reads rows and `_nh_tr_covPlot` plots were
   added. The filtered rows equal the old "original" values exactly, and the reads and deduplicated plots
-  are unchanged.
+  are unchanged. It was re-recorded for #193 (the app env's matplotlib 3.5.3 → 3.11.2): only the 24
+  coverage plots changed, which look the same; the coverage data they draw is unchanged.
 
 - **Genotyping** (#66): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
   (~1 min 15 s). Each `jellyfish count -m 17 -s 100M` peaks at ~367 MB resident (#149; with the old
@@ -163,7 +166,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `genotypeplot.plot_genotypes` directly, with no window. Sanity, against Merlin's genotypes in
   `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes
   (actual: 13/13); merlinVar in ≥ 11 (actual: 12, no call for ul73, whose G4D k-mers its SNPs break).
-  Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs. Since the
+  Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs (re-recorded
+  for #193, the app env's matplotlib 3.5.3 → 3.11.2: only the PNG changed, and it looks the same). Since the
   command-runner migration (#47), the runner's `HH:MM:SS OK tool` log lines, `<sample>_1_tools.log`
   and `batch_summary.txt` are left out of the fingerprint (the golden predates them; the summary is
   checked instead). `--with-failing-sample` adds a sample the input check rejects (one quality line cut

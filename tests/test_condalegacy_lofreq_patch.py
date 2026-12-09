@@ -63,7 +63,9 @@ class InstallRunsThePatcher(unittest.TestCase):
         text = open(os.path.join(REPO, "install.sh")).read()
         self.assertIn("patch_condalegacy.sh", text)
         # it must not sit inside the "already installed" skip, or existing installs never get it
-        self.assertGreater(text.index("patch_condalegacy.sh"), text.index('echo "condaLegacy env already installed"'))
+        # after the loop that creates (or skips) every env, condaLegacy among them (#193)
+        self.assertGreater(text.index("patch_condalegacy.sh"), text.index("legacy:condaLegacy"))
+        self.assertGreater(text.index("patch_condalegacy.sh"), text.index('echo "$folder env already installed"'))
 
     @unittest.skipUnless(os.path.exists(INSTALLED), "src/condaLegacy not installed")
     def test_the_installed_wrapper_is_patched(self):

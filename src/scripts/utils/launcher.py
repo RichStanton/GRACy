@@ -27,7 +27,7 @@ class LaunchError(Exception):
 
 def module_command(installation_directory, script):
     """[bundled python, module script, installation directory]: what GRACy.py always ran."""
-    return [installation_directory + "src/conda/bin/python",
+    return [installation_directory + "src/condaApp/bin/python",   # the app env (#193)
             installation_directory + "src/scripts/" + script,
             installation_directory]
 

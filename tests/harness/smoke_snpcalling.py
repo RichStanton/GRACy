@@ -285,7 +285,7 @@ def _batch_through_window(pairs, chosen, settings, window):
 import re  # noqa: E402
 import subprocess  # noqa: E402
 
-SAMTOOLS = REPO / "src" / "conda" / "bin" / "samtools"
+SAMTOOLS = REPO / "src" / "condaTools" / "bin" / "samtools"
 DROP = [r"^##fileDate="]                                       # the VCF's run date
 REPLACE = [
     (r"lofreq2_call_parallel\w+", "lofreq2_call_parallel<TMP>"),  # lofreq's random temp folder
@@ -413,6 +413,7 @@ def main(argv=None):
         outs = [o.resolve() for o in args.outputs]
         print("checking existing outputs: %s" % ", ".join(map(str, outs)))
     else:
+        (REPO / "tests" / "_results").mkdir(parents=True, exist_ok=True)  # absent in a fresh clone (gitignored)
         base = (args.run_dir.resolve() if args.run_dir else
                 Path(tempfile.mkdtemp(prefix="smoke_snpcalling_%s_" % time.strftime("%Y%m%d_%H%M%S"),
                                       dir=str(REPO / "tests" / "_results"))))

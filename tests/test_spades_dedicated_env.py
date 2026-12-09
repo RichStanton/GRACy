@@ -28,14 +28,15 @@ class InstallCreatesDedicatedEnv(unittest.TestCase):
             self.text = fh.read()
 
     def test_creates_condaspades_env_with_spades4(self):
-        self.assertIn("create -p ./src/condaSpades", self.text,
-                      "install.sh must create the dedicated src/condaSpades env")
-        self.assertIn("spades=4", self.text, "install.sh must install SPAdes 4.x")
+        # Since #193 each env is created from its lock (envs/spades.lock -> src/condaSpades).
+        self.assertIn("spades:condaSpades", self.text, "install.sh must create the dedicated src/condaSpades env")
+        with open(os.path.join(REPO, "envs", "spades.lock")) as fh:
+            self.assertRegex(fh.read(), r"/spades-4\.", "the spades env must hold SPAdes 4.x")
 
-    def test_does_not_install_spades312_in_base(self):
-        # The segfaulting build must no longer be installed into the py37 base env.
-        self.assertNotIn("conda install -c bioconda -y  spades=3.12", self.text,
-                         "spades=3.12 must not be installed into the base env (it segfaults, #30)")
+    def test_no_spades_in_the_tools_env(self):
+        # The segfaulting 3.12 build must never come back with the tools (#30).
+        with open(os.path.join(REPO, "envs", "tools.lock")) as fh:
+            self.assertNotIn("/spades-", fh.read())
 
 
 class CallSitesUseDedicatedEnv(unittest.TestCase):

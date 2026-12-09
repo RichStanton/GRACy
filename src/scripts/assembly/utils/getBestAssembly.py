@@ -80,7 +80,9 @@ for b in range(2):
             csumn2=min(csum[csum >= n2])
             ind=numpy.where(csum == csumn2)
 
-            n50 = all_len[int(ind[0])]
+            # The cumulative sum rises strictly, so exactly one index matches: ind[0][0] (numpy 2
+            # refuses int() of a 1-element array, which numpy 1.21 allowed; #193).
+            n50 = all_len[int(ind[0][0])]
             # Was `fold -1 FILE | grep -c N`: the number of "N" characters in the whole file.
             with open("./outputSpades_"+str(a)+"_"+str(b)+"/scaffolds.fasta") as scaffolds:
                 numN = str(scaffolds.read().count("N"))

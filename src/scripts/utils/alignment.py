@@ -11,8 +11,8 @@ the ones it ran before; only bowtie2's option order is now fixed (see align_pe).
 
 
 def bowtie2_index(runner, installation_directory, fasta, name, quiet=False):
-    """`bowtie2-build fasta name [-q]` (bowtie2-build is a Python script, run by the bundled python)."""
-    runner.run("python3", installation_directory + "src/conda/bin/bowtie2-build", fasta, name,
+    """`bowtie2-build fasta name [-q]` (a Python wrapper, run by the tools env's python: toolrunner.TOOLS, #193)."""
+    runner.run("bowtie2-build", fasta, name,
                *(["-q"] if quiet else []))
 
 

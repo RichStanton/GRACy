@@ -1,5 +1,8 @@
 src/conda/
 src/conda2/
+src/miniforge/
+src/condaApp/
+src/condaTools/
 src/condaLegacy/
 src/condaSpades/
 .claude/settings.local.json
@@ -23,6 +26,7 @@ __pycache__/
 src/Miniconda3-py37_23.1.0-1-Linux-x86_64.sh
 src/Miniconda3-latest-Linux-x86_64.sh
 src/Miniconda2-latest-Linux-x86_64.sh
+src/Miniforge3-*-Linux-x86_64.sh
 
 # Generated launcher — install.sh builds it from src/.GRACy_main.py (issue #9)
 GRACy.py

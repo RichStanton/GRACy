@@ -2,7 +2,7 @@
 
 NEVER CONTACTS ENA. Three layers keep it that way:
   - curl and webin-cli are recording stubs: a `curl` first on PATH, and a stand-in install tree
-    (the real src/scripts symlinked in) whose src/conda/bin/java is a stub. Each call is recorded
+    (the real src/scripts symlinked in) whose src/condaTools/bin/java is a stub. Each call is recorded
     (password masked) and answered with a canned ENA-style reply holding fake accessions;
   - the password is a sentinel that must appear in no file under the run folder;
   - the run happens with no network (the .sh wrapper runs it under `unshare -rn`), and it refuses
@@ -462,12 +462,12 @@ def write_stub(path, tool):
 
 def make_install_tree(root):
     """A stand-in installation directory: the real src/scripts (the module's submission.xml template
-    and webin-cli jar) and stubs src/conda/bin/java and src/conda/bin/curl."""
+    and webin-cli jar) and stubs src/condaTools/bin/java and src/condaTools/bin/curl."""
     root = Path(root)
     (root / "src").mkdir(parents=True, exist_ok=True)
     os.symlink(str(REPO / "src" / "scripts"), str(root / "src" / "scripts"))
-    write_stub(root / "src" / "conda" / "bin" / "java", "java")
-    write_stub(root / "src" / "conda" / "bin" / "curl", "curl")   # the runner's curl (#50)
+    write_stub(root / "src" / "condaTools" / "bin" / "java", "java")
+    write_stub(root / "src" / "condaTools" / "bin" / "curl", "curl")   # the runner's curl (#50)
     return root
 
 
@@ -749,6 +749,7 @@ def main(argv=None):
                   "runs this under `unshare -rn`." % "; ".join(reachable))
             return 2
         print("network   : unreachable (as required)")
+        (REPO / "tests" / "_results").mkdir(parents=True, exist_ok=True)  # absent in a fresh clone (gitignored)
         base = (args.run_dir.resolve() if args.run_dir else
                 Path(tempfile.mkdtemp(prefix="smoke_dbsubmission_%s_" % time.strftime("%Y%m%d_%H%M%S"),
                                       dir=str(REPO / "tests" / "_results"))))

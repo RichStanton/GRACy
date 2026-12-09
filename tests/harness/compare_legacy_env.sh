@@ -18,7 +18,7 @@
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 RUN="$(cd "${1:?usage: compare_legacy_env.sh <merlinVar smoke run dir>}" && pwd)"
-OLD="$REPO/src/conda2/bin"; NEW="$REPO/src/condaLegacy/bin"; BASE="$REPO/src/conda/bin"
+OLD="$REPO/src/conda2/bin"; NEW="$REPO/src/condaLegacy/bin"; BASE="$REPO/src/condaTools/bin"
 for d in "$OLD" "$NEW"; do [ -d "$d" ] || { echo "FATAL: $d not found"; exit 2; }; done
 S="$RUN/merlin"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/compare_legacy_XXXXXX")"

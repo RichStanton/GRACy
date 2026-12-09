@@ -38,7 +38,7 @@ with its committed test**.
 Tests live in `tests/` (stdlib `unittest`, no extra deps):
 
 ```bash
-src/conda/bin/python -m unittest discover -s tests -v
+src/condaApp/bin/python -m unittest discover -s tests -v
 ```
 
 **CI** (`.github/workflows/tests.yml`) runs this fast suite on every push to `master` and every PR.
@@ -97,7 +97,7 @@ When Claude works unattended, autonomy is bounded by the triage-label gate:
   account; that token has been revoked.) The user's interactive terminal `git` may sign in as a
   different account; if a push from there gets a 403, push from Claude's side.
 - **Run tests with the bundled interpreter**, headless: `QT_QPA_PLATFORM=offscreen
-  src/conda/bin/python -m unittest discover -s tests`.
+  src/condaApp/bin/python -m unittest discover -s tests`.
 
 ## Other rules
 

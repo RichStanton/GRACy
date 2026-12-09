@@ -63,7 +63,7 @@ class Install(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
         self.install = os.path.join(self.dir, "install") + "/"
-        bins = self.install + "src/conda/bin/"
+        bins = self.install + "src/condaTools/bin/"   # curl and java (#193)
         os.makedirs(bins)
         for name, text in (("curl", CURL), ("java", JAVA)):
             with open(bins + name, "w") as fh:

@@ -24,11 +24,11 @@ bash install.sh
 ```
 
 Run it from the folder GRACy will live in. **Its path must not contain whitespace or any of `"`
-`'` `\` `$` `` ` ``** (Miniconda can't install into such a path); `install.sh` checks this first and
+`'` `\` `$` `` ` ``** (conda can't install into such a path); `install.sh` checks this first and
 stops without changing anything. The folder is fixed at install time: moving it afterwards breaks
 the install.
 
-This runs once. It installs the bundled Conda environments (`src/conda/`, plus `src/condaSpades/` and `src/condaLegacy/` for tools that need their own) containing all required tools. Re-running it on an existing install adds any env that is missing. After installation, `GRACy.py` is updated with the correct paths for your system.
+This runs once. It installs Miniforge (`src/miniforge/`) and GRACy's Conda environments from the exact lists in `envs/`: `src/condaApp/` (GRACy's own Python), `src/condaTools/` (the bioinformatics tools), and `src/condaSpades/` and `src/condaLegacy/` for tools that need their own. It downloads a few GB. An existing install keeps its environments; an old `src/conda/` from before December 2026 is no longer used and can be deleted once the new ones are in. Re-running it on an existing install adds any env that is missing. After installation, `GRACy.py` is updated with the correct paths for your system.
 
 ---
 
@@ -132,8 +132,8 @@ there are no problems; the confs then become the window's selection, ready to Ru
 edited by hand first. The same is available without the window, for HPC and scripts:
 
 ```
-src/conda/bin/python src/scripts/assembly/make_confs.py --reads clean/*_nh_tr_dd_[12].fastq --out batch/
-src/conda/bin/python src/scripts/assembly/make_confs.py --reads clean/*.fastq --fill raw/*.fastq \
+src/condaApp/bin/python src/scripts/assembly/make_confs.py --reads clean/*_nh_tr_dd_[12].fastq --out batch/
+src/condaApp/bin/python src/scripts/assembly/make_confs.py --reads clean/*.fastq --fill raw/*.fastq \
     --template lab.conf --out batch/
 ```
 

@@ -25,8 +25,10 @@ HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 
 # Tool name -> (conda env under src/, binary name[, script run by that env's python]).
 # One table, so moving a tool between envs (#17, ADR-0002-style upgrades) is a one-line change.
-# The interpreter is named explicitly: python3 (src/conda, Py 3.7). There is no Python 2 (#17).
-_CONDA = ("bam2fastq bedtools bgzip blastn blat bowtie2 bowtie2-build bwa cap3 cd-hit-est curl cutadapt "
+# GRACy's own Python is the app env's (python3: src/condaApp, Python 3.12); every tool is in the tools
+# env at the version it had under Miniconda (src/condaTools, Python 3.7; #193, ADR-0008). There is no
+# Python 2 (#17).
+_TOOLS = ("bam2fastq bedtools bgzip blastn blat bowtie2 bwa cap3 cd-hit-est curl cutadapt "
           "exonerate fastq_to_fasta fastuniq interleave-reads.py java jellyfish lastz makeblastdb "
           "normalize-by-median.py perl picard prinseq-lite.pl samtools seqtk tabix tblastn "
           "trim_galore varscan").split()
@@ -34,10 +36,12 @@ _CONDA = ("bam2fastq bedtools bgzip blastn blat bowtie2 bowtie2-build bwa cap3 c
 # (#17, ADR-0005): ragout 2.3, mummer 3.23, bcftools 1.11, lofreq 2.1.3.1.
 _LEGACY = "bcftools lofreq nucmer ragout show-coords".split()
 
-TOOLS = {name: ("conda", name) for name in _CONDA}
+TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaLegacy", name) for name in _LEGACY})
 TOOLS.update({
-    "python3": ("conda", "python"),
+    "python3": ("condaApp", "python"),
+    # A Python wrapper (`#!/usr/bin/env python`), so it's run by its own env's python (#193).
+    "bowtie2-build": ("condaTools", "python", "bowtie2-build"),
     # SPAdes 4.x lives in its own env and is run by that env's python (ADR-0002).
     "spades.py": ("condaSpades", "python", "spades.py"),
 })

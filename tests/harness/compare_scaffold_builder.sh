@@ -13,7 +13,7 @@ set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ORIGINAL_REF="${ORIGINAL_REF:-55418de}"
 PY2="$REPO/src/conda2/bin/python"
-PY3="$REPO/src/conda/bin/python"
+PY3="$REPO/src/condaApp/bin/python"
 [ -x "$PY2" ] || { echo "FATAL: Python 2 env not found at $PY2"; exit 2; }
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/compare_sb_XXXXXX")"
 git -C "$REPO" show "$ORIGINAL_REF:src/scripts/assembly/utils/scaffold_builder.py" > "$WORK/scaffold_builder_py2.py" \

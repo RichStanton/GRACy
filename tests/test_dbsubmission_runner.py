@@ -150,7 +150,7 @@ class SourceGuard(unittest.TestCase):
         self.assertTrue(all(indent(l) > indent(lines[match]) for l in lines[match + 1:i] if l.strip()))
 
     def test_curl_is_a_bundled_tool(self):
-        self.assertEqual(toolrunner.ToolRunner("/x/").argv("curl"), ["/x/src/conda/bin/curl"])
+        self.assertEqual(toolrunner.ToolRunner("/x/").argv("curl"), ["/x/src/condaTools/bin/curl"])
 
 
 if __name__ == "__main__":

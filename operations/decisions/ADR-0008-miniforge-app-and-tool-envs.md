@@ -1,0 +1,85 @@
+# ADR-0008 — Miniforge, an app env separate from the tool envs, each env locked
+
+- **Status:** accepted
+- **Date:** 2026-12-08
+- **Supersedes:** [ADR-0001](ADR-0001-pin-miniconda3-py37.md) (pin Miniconda3 to a Python 3.7 build)
+
+## Context
+
+Before this, GRACy ran on Miniconda 23.1 with a Python 3.7 base env (ADR-0001) that held both GRACy's
+own Python (PyQt5 5.9.2, Biopython 1.76, matplotlib, numpy) and about 25 pinned bioinformatics tools.
+The tools' old builds only solve with Python ≤ 3.7, which is why the whole env was pinned to an
+end-of-life Python.
+
+`install.sh` also installed from Anaconda's `defaults`/`anaconda` channels. Their terms need a paid
+licence for organisations of 200+ people, which Anaconda has enforced with universities since 2024.
+And its `conda config --add channels bioconda` wrote `~/.condarc` in the user's home, listing
+`defaults`, so every later conda on the machine picked Anaconda's channels up too.
+
+#61 (grilled 2026-12-07) decided to split the two, then move the tools one step at a time (#194–#200).
+This is step 1 (#193): nothing a tool does may change.
+
+## Decision
+
+1. **Miniforge, pinned to a release** (`MINIFORGE_VERSION` in `install.sh`, 26.9.4-2), installed in
+   `src/miniforge`. Only **conda-forge** and **bioconda**. The one exception is bam2fastq 1.1.0, which
+   exists only on its author's channel (`yuxiang`) until #200 replaces it.
+2. **Separate envs, each a folder under `src/`**, the layout `condaSpades` and `condaLegacy` already had:
+
+   | Env file | Folder | What |
+   |---|---|---|
+   | `envs/app.yml` | `src/condaApp` | GRACy's own Python: **3.12**, PyQt5 5.15, Biopython 1.86, matplotlib, numpy, Pillow. `GRACy.py`, every module and every helper script (`python3`) run on it. |
+   | `envs/tools.yml` | `src/condaTools` | Every tool at **its Miniconda-era version**, on the Python 3.7 they need. |
+   | `envs/spades.yml` | `src/condaSpades` | SPAdes 4.2.0 (ADR-0002), unchanged. |
+   | `envs/legacy.yml` | `src/condaLegacy` | ragout, mummer, bcftools, lofreq (ADR-0005), unchanged. |
+
+   The runner's table (`toolrunner.TOOLS`) maps each tool to its env. `bowtie2-build`, a Python
+   wrapper, is run by the tools env's Python. PATH (`toolpath`) gets `condaTools`, then `condaLegacy`.
+3. **Each env has a file and an explicit lock.** `envs/<env>.yml` holds exact versions for what GRACy
+   and its tools use directly. `envs/<env>.lock` (`conda list --explicit --md5`) holds every build, and
+   is what `install.sh` installs, so nothing is solved at install time. `envs/lock.sh` regenerates a
+   lock from its file. The spades and legacy locks were first written from the installed envs, so
+   fresh installs match the envs already in use.
+4. **`install.sh` is one `conda create --file envs/<env>.lock` per missing env.** It runs conda with a
+   scratch `HOME`, so no user config can add a channel, and it never writes conda config. Re-running it
+   installs any missing env and leaves the others alone. **The old `src/conda` is left in place** with a
+   note that it can be deleted, as #17 did with `src/conda2`.
+5. **The path to the end state** (from grilling #194–#200). Each tool moves into a **`current` env**
+   (`envs/current.yml`, **Python 3.11**: the newest that every tool in it has a build for, since
+   khmer 3.0.0a3's builds stop at 3.11) once it passes its step's bar, and `tools` shrinks to empty and
+   is removed (#200). PATH order is `current`, `tools`, `condaLegacy` (#195). An upgraded tool that
+   can't share `current`'s libraries gets its own env until it can (#198: lofreq 2.1.5 pins htslib
+   < 1.25). `condaLegacy` stays for good, for tools frozen at their last release (ragout 2.3 needs
+   Python ≤ 3.8, and mummer 3.23 goes with it). End state: `app` + `current` + `condaSpades` + `condaLegacy`.
+
+## Why
+
+- **Split, not one env:** GRACy's Python can only leave 3.7 if the tools stop sharing its env. The runner
+  already mapped tools to envs, so the split is a table change, not a rewrite.
+- **Sibling folders, not `src/miniforge/envs/…`:** they keep the runner's "one folder under `src/` per
+  env" and match `condaSpades`/`condaLegacy`. **Reusing `src/conda`** would have meant deleting a
+  working 8 GB env on re-install, with nothing to fall back on.
+- **Locks, not files alone:** a file with exact versions still solves at install time, and the builds it
+  picks drift as channels change. The lock pins every build.
+- **Biopython 1.86, not the newest (1.88):** 1.86 is the newest that still has `Bio.pairwise2`
+  (annotation, the two joiners) and still skips text before a FASTA's first record. 1.87 raises on it,
+  and the failing-sample smoke test's `broken.fasta` must reach makeblastdb.
+- **What had to change with the channels** (none of it in a tool): Python 3.7.13 → 3.7.12 and
+  openjdk 8.0.152 → 8.0.514 (Anaconda builds; conda-forge's nearest), curl 7.69.1 → 7.68.0 (7.69.1
+  conflicts with r-base 3.6.1, which picard's histogram needs), and about 50 system libraries. The
+  libraries the tools read and write with are held: htslib 1.10.2, dnaio 0.3 and xopen 0.7.3
+  (cutadapt's), screed 1.0.4 (khmer's), fastqc 0.11.8, r-base 3.6.1, perl 5.26.2.
+
+## Consequences
+
+- **The bar for this step:** every golden byte-identical except the genotype plot PNG (a new
+  matplotlib), approved side by side. Any other difference is a bug.
+- **Python 3.12 / numpy 2 changes in GRACy's code:** `getBestAssembly.py`'s N50 index
+  (`int(ind[0][0])`), and the genotyping import guard checks only Qt and matplotlib, since Biopython's
+  SeqIO imports numpy itself.
+- **`Bio.pairwise2` is deprecated.** A later Biopython will remove it, so the joiners and annotation
+  will need `Bio.Align.PairwiseAligner`, with their own bar.
+- **Existing installs:** re-running `install.sh` adds Miniforge, `condaApp` and `condaTools` (several
+  GB), and rewrites `GRACy.py`'s shebang. The old `src/conda` can then be deleted by hand.
+- **A user's `~/.condarc` written by the old installer is left as it is.** GRACy no longer reads it,
+  but other condas on the machine still do.

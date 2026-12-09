@@ -22,38 +22,26 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTALL_SH = os.path.join(REPO, "install.sh")
-CONDA_PY = os.path.join(REPO, "src", "conda", "bin", "python")
+CONDA_PY = os.path.join(REPO, "src", "condaTools", "bin", "python")   # khmer is in the tools env (#193)
 
 
 class InstallLibgompGuard(unittest.TestCase):
-    def setUp(self):
-        with open(INSTALL_SH) as fh:
-            self.text = fh.read()
+    """khmer's _khmer extension needs libgomp.so.1 at import, and the bioconda khmer package doesn't
+    pull it in: the tools env names it (#11; an env file and lock since #193)."""
 
-    def test_install_sh_installs_libgomp(self):
-        self.assertIn(
-            "conda install -c conda-forge -y libgomp",
-            self.text,
-            "install.sh must install libgomp — khmer's _khmer extension needs libgomp.so.1 "
-            "at import, and the bioconda khmer package does not pull it into the py37 env.",
-        )
-
-    def test_libgomp_installed_before_khmer(self):
-        libgomp_at = self.text.find("libgomp")
-        khmer_at = self.text.find("khmer=3.0.0")
-        self.assertNotEqual(libgomp_at, -1, "no libgomp install found in install.sh")
-        self.assertNotEqual(khmer_at, -1, "no khmer install found in install.sh")
-        self.assertLess(
-            libgomp_at, khmer_at,
-            "libgomp must be installed before khmer so the khmer install/import can resolve "
-            "its OpenMP runtime.",
-        )
+    def test_the_tools_env_has_libgomp_with_khmer(self):
+        with open(os.path.join(REPO, "envs", "tools.yml")) as fh:
+            self.assertRegex(fh.read(), r"(?m)^\s*- libgomp\b")
+        with open(os.path.join(REPO, "envs", "tools.lock")) as fh:
+            lock = fh.read()
+        self.assertRegex(lock, r"/libgomp-\d")
+        self.assertIn("/khmer-3.0.0a3-", lock)
 
 
 class KhmerImportsGuard(unittest.TestCase):
     """The real thing: on a machine with the toolchain, khmer must import."""
 
-    @unittest.skipUnless(os.path.exists(CONDA_PY), "bundled toolchain (src/conda) not installed")
+    @unittest.skipUnless(os.path.exists(CONDA_PY), "the tools env (src/condaTools) not installed")
     def test_khmer_imports_in_bundled_env(self):
         result = subprocess.run(
             [CONDA_PY, "-c", "import khmer; print(khmer.__version__)"],

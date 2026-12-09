@@ -4,7 +4,7 @@
 read 1 and read 2, paired by the caller) and the **run settings** (`RunSettings`), report progress
 through a `log` callable (default `print`), and `genotype_batch` returns `batch.SampleResult`s. The
 genotyping window (`genotypingQt.py`) is a thin layer over them; the smoke harness and scripts call
-them directly. Nothing here imports Qt, numpy or matplotlib. The genotype plot is `genotypeplot.py`.
+them directly. Nothing here imports Qt or matplotlib (Biopython's SeqIO brings numpy itself, #193). The genotype plot is `genotypeplot.py`.
 
 The pipeline was moved here from the window's `runGenotyping` without changing its logic (#134): the
 sample's steps are still one function, and it still works with relative paths in the **scratch

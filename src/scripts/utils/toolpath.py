@@ -1,8 +1,8 @@
 """Put GRACy's bundled conda bin directories on PATH — see issue #33.
 
-GRACy invokes its tools by absolute path (`<install>/src/conda/bin/<tool>`), so PATH is not
+GRACy invokes its tools by absolute path (`<install>/src/condaTools/bin/<tool>`), so PATH is not
 needed to *find* them. The problem is what those tools do internally: some bundled wrappers
-shell out to bare command names. `src/conda/bin/varscan` runs plain `java`, so on a machine
+shell out to bare command names. `src/condaTools/bin/varscan` runs plain `java`, so on a machine
 with no system java it exits 127 — and because every call site uses `os.system(...)`, which
 discards the exit code, the pipeline carries on and applies an empty VCF.
 
@@ -17,7 +17,9 @@ import os
 
 # condaLegacy replaced the Python 2 conda2 env (#17, ADR-0005); Ragout finds its helper programs
 # (e.g. Sibelia) by bare name, so its bin must be on PATH too.
-_BIN_DIRS = (("src", "conda", "bin"), ("src", "condaLegacy", "bin"))
+# The tools env replaced the Miniconda base env (#193, ADR-0008); the app env isn't needed on PATH:
+# GRACy runs its own Python by full path.
+_BIN_DIRS = (("src", "condaTools", "bin"), ("src", "condaLegacy", "bin"))
 
 
 def _bin_dirs(installation_directory):

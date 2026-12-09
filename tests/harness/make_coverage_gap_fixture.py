@@ -19,7 +19,7 @@ writes the sorted names (without /1 or /2) to tests/fixtures/coverage_gap/; the 
 the FASTQs by name at run time, so no aligner runs at test time and nothing large is committed.
 
 Usage (needs the bundled toolchain; ~1 min):
-    src/conda/bin/python tests/harness/make_coverage_gap_fixture.py [--threads N]
+    src/condaApp/bin/python tests/harness/make_coverage_gap_fixture.py [--threads N]
 """
 import argparse
 import os
@@ -31,7 +31,7 @@ REPO = Path(__file__).resolve().parents[2]
 READS_DIR = REPO / "testDataset" / "reads"
 INDEX = REPO / "data" / "merlinReference" / "hcmv"
 OUT_DIR = REPO / "tests" / "fixtures" / "coverage_gap"
-BOWTIE2 = REPO / "src" / "conda" / "bin" / "bowtie2"
+BOWTIE2 = REPO / "src" / "condaTools" / "bin" / "bowtie2"
 
 # 1-based, inclusive, Merlin coordinates (decisions on #58)
 WINDOW_A = (60001, 61000)

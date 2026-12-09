@@ -123,8 +123,12 @@ class TestToolResolution(RunnerTestCase):
 
     def test_default_table_maps_tools_to_their_env(self):
         r = toolrunner.ToolRunner("/opt/gracy/")
-        self.assertEqual(r.argv("samtools"), ["/opt/gracy/src/conda/bin/samtools"])
-        self.assertEqual(r.argv("python3"), ["/opt/gracy/src/conda/bin/python"])
+        # #193 / ADR-0008: the tools in condaTools (today's versions), GRACy's own Python in condaApp.
+        self.assertEqual(r.argv("samtools"), ["/opt/gracy/src/condaTools/bin/samtools"])
+        self.assertEqual(r.argv("python3"), ["/opt/gracy/src/condaApp/bin/python"])
+        # bowtie2-build is a Python wrapper (`#!/usr/bin/env python`): run by the tools env's Python.
+        self.assertEqual(r.argv("bowtie2-build"), ["/opt/gracy/src/condaTools/bin/python",
+                                                   "/opt/gracy/src/condaTools/bin/bowtie2-build"])
         self.assertEqual(r.argv("bcftools"), ["/opt/gracy/src/condaLegacy/bin/bcftools"])
         for tool in ("ragout", "nucmer", "show-coords", "lofreq"):     # the ex-conda2 tools (#17)
             self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaLegacy/bin/" + tool])
@@ -142,7 +146,7 @@ class TestToolResolution(RunnerTestCase):
         # Every `src/<env>/bin/<tool>` that live code calls must be in the table, in the same env,
         # so migrating a call can never silently switch environment.
         import re
-        pattern = re.compile(r'src/(conda|condaLegacy|condaSpades)/bin/([A-Za-z0-9_.+-]+)')
+        pattern = re.compile(r'src/(conda\w*)/bin/([A-Za-z0-9_.+-]+)')
         used = set()
         for dirpath, _, files in os.walk(os.path.join(REPO, "src", "scripts")):
             for f in files:
@@ -159,6 +163,7 @@ class TestToolResolution(RunnerTestCase):
                 continue   # the interpreter is named python3 (checked above)
             if env == "condaSpades" and binary == "spades.py":
                 continue   # checked above
+            self.assertNotEqual(env, "conda", "src/conda/bin/%s: the old Miniconda env is gone (#193)" % binary)
             with self.subTest(tool=binary):
                 self.assertEqual(r.argv(binary), ["/x/src/%s/bin/%s" % (env, binary)])
 
@@ -242,12 +247,12 @@ class TestToolEnvironment(RunnerTestCase):
     def test_tools_can_call_other_bundled_tools_by_bare_name(self):
         # #33: the bundled varscan wrapper runs plain `java`; it must resolve to our conda bin
         # even when the parent's PATH doesn't include it.
-        self.inst.tool("conda", "fakejava", 'echo "java ran"')
-        self.inst.tool("conda", "wrapper", "fakejava")
+        self.inst.tool("condaTools", "fakejava", 'echo "java ran"')   # the tools env is on PATH (#193)
+        self.inst.tool("condaTools", "wrapper", "fakejava")
         saved = os.environ["PATH"]
         os.environ["PATH"] = "/usr/bin:/bin"
         try:
-            out = self.runner({"wrapper": ("conda", "wrapper")}).run("wrapper")
+            out = self.runner({"wrapper": ("condaTools", "wrapper")}).run("wrapper")
         finally:
             os.environ["PATH"] = saved
         self.assertEqual(out, "java ran\n")

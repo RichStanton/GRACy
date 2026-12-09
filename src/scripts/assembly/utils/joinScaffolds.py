@@ -187,7 +187,7 @@ while True:
 		reference = str(seq_record.seq)
 
 	print("Indexing.....")
-	runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", "toElong.fasta", "toElong")
+	runner.run("bowtie2-build", "toElong.fasta", "toElong")
 	print("Aligning.....")
 	runner.run("bowtie2", "--local", "--very-fast-local", "-k", "3", "-p", numThreads, "-x", "toElong", "-1", read1, "-2", read2, "-S", projectName+".sam")
 

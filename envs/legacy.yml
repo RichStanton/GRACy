@@ -1,0 +1,12 @@
+# Tools frozen at their last release with the Python they need (ADR-0005). Installed as src/condaLegacy.
+name: legacy
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.6
+  - ragout=2.3
+  - mummer=3.23
+  - bcftools=1.11
+  - lofreq=2.1.3.1

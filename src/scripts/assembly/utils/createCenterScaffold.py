@@ -20,7 +20,7 @@ shutil.copy(installationDirectory+"src/scripts/assembly/utils/center_recepie.rcp
 
 
 #new bit
-runner.run("python3", installationDirectory+"src/conda/bin/bowtie2-build", "merlinGenome_190000_200000_f.txt", "reference")
+runner.run("bowtie2-build", "merlinGenome_190000_200000_f.txt", "reference")
 runner.run("bowtie2", "-x", "reference", "-1", "../1_cleanReads/"+projectName+"_hq_1.fastq", "-2", "../1_cleanReads/"+projectName+"_hq_2.fastq", "-S", "alignment.sam", "-p", numThreads)
 runner.run("samtools", "view", "-h", "-Sb", "alignment.sam", stdout="alignment.bam")
 runner.run("samtools", "view", "-F", "12", "-b", "alignment.bam", stdout="botMapped.bam")

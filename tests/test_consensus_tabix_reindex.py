@@ -26,8 +26,8 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSEMBLY = os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")
-TABIX = os.path.join(REPO, "src", "conda", "bin", "tabix")
-BGZIP = os.path.join(REPO, "src", "conda", "bin", "bgzip")
+TABIX = os.path.join(REPO, "src", "condaTools", "bin", "tabix")
+BGZIP = os.path.join(REPO, "src", "condaTools", "bin", "bgzip")
 BCFTOOLS = os.path.join(REPO, "src", "condaLegacy", "bin", "bcftools")
 
 VCF = ("##fileformat=VCFv4.2\n##contig=<ID={contig},length=20>\n"

@@ -11,12 +11,8 @@ dependencies:
   # 3.7.13 was an Anaconda build; this is conda-forge's nearest.
   - python=3.7.12
   - blast=2.9.0
-  - exonerate=2.4.0
   - lastz=1.0.4
   - bedtools=2.29.2
-  - cd-hit=4.8.1
-  - cap3=10.2011
-  - blat=36
   - jellyfish=2.2.10
   - cutadapt=2.6
   - dnaio=0.3          # cutadapt's FASTQ reader and writer, held with it

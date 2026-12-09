@@ -43,7 +43,6 @@ https://conda.anaconda.org/conda-forge/linux-64/sed-4.10-h529d415_1.conda#7c1a88
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libice-1.1.2-h280c20c_0.conda#85c9442aec283b4e464fa9ecc484a2f3
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libxau-1.0.12-h7cc23a3_2.conda#da33efee1a93603d92e06d4a2b68def6
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libxdmcp-1.1.5-h7cc23a3_2.conda#eabfc45786244de252090cf8d55128a8
-https://conda.anaconda.org/bioconda/linux-64/cap3-10.2011-h779adbc_3.tar.bz2#5da1aae29223f77beaed0be0946488c5
 https://conda.anaconda.org/conda-forge/linux-64/expat-2.11.0-hd2095e1_0.conda#6c3af4208262d8f183890c457a74afcb
 https://conda.anaconda.org/conda-forge/linux-64/gettext-tools-0.25.1-h0e23cf9_2.conda#34cbda88de5f6fb5b1b967510b9c1df3
 https://conda.anaconda.org/conda-forge/linux-64/graphite2-1.3.15-h54a6638_1.conda#f9fe2984587fa8235a6af6004760cd18
@@ -93,7 +92,6 @@ https://conda.anaconda.org/conda-forge/linux-64/xorg-libx11-1.8.14-hb83e432_0.co
 https://conda.anaconda.org/conda-forge/linux-64/zlib-1.2.11-h166bdaf_1014.tar.bz2#def3b82d1a03aa695bb38ac1dd072ff2
 https://conda.anaconda.org/bioconda/linux-64/bedtools-2.29.2-hc088bd4_0.tar.bz2#eb78eac3093e3559bebd89b2b7f6b260
 https://conda.anaconda.org/conda-forge/linux-64/bwidget-1.10.1-hfc2019e_3.conda#38d3e0382f3f10344ac30772dec58035
-https://conda.anaconda.org/bioconda/linux-64/cd-hit-4.8.1-h5b5514e_6.tar.bz2#9c396d1f79f6b0cdffc2fd875e4dbf9a
 https://conda.anaconda.org/conda-forge/linux-64/gcc_linux-64-7.5.0-h47867f9_33.tar.bz2#3a31c3f430a31184a5d07e67d3b24e2c
 https://conda.anaconda.org/conda-forge/linux-64/gettext-0.25.1-h0e23cf9_2.conda#9b6567ae3ec9c82e453d1a1c289746c9
 https://conda.anaconda.org/conda-forge/linux-64/gfortran_impl_linux-64-7.5.0-h56cb351_20.tar.bz2#8f897b30195bd3a2251b4c51c3cc91cf
@@ -118,7 +116,6 @@ https://conda.anaconda.org/conda-forge/linux-64/wget-1.20.3-ha56f1ee_1.tar.bz2#6
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libxext-1.3.7-h7cc23a3_1.conda#e5b6b28536b81b3f4cb20db4668a4642
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libxrender-0.9.13-h7cc23a3_0.conda#7249ce52789c3680e889e7335a2e1c3e
 https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.2-h8a70e8d_1.tar.bz2#3db63b53bb194dbaa7dc3d8833e98da2
-https://conda.anaconda.org/bioconda/linux-64/blat-36-0.tar.bz2#52e633cd8d1be7194b6f5692396f019b
 https://conda.anaconda.org/bioconda/linux-64/entrez-direct-26.0-h1079eea_0.conda#eb37fd2fbf2bc8192c550999a3bbc5c3
 https://conda.anaconda.org/conda-forge/linux-64/freetype-2.10.4-h0708190_1.tar.bz2#4a06f2ac2e5bfae7b6b245171c3f07aa
 https://conda.anaconda.org/conda-forge/linux-64/gfortran_linux-64-7.5.0-h78c8a43_33.tar.bz2#b2879010fb369f4012040f7a27657cd8
@@ -152,7 +149,6 @@ https://conda.anaconda.org/conda-forge/noarch/screed-1.0.4-pyh9f0ad1d_0.tar.bz2#
 https://conda.anaconda.org/bioconda/noarch/xopen-0.7.3-py_0.tar.bz2#ab0a57604100736fb19c421c0c0828c1
 https://conda.anaconda.org/conda-forge/linux-64/cairo-1.16.0-hcf35c78_1003.tar.bz2#6b996a9e9337b64a7477942b84d3afe5
 https://conda.anaconda.org/bioconda/linux-64/dnaio-0.3-py37h14c3975_1.tar.bz2#d58d26d5cac1482ffbb60c91a31a9222
-https://conda.anaconda.org/bioconda/linux-64/exonerate-2.4.0-h09da616_5.tar.bz2#dd6c2ac6f76273563b907acaa180903f
 https://conda.anaconda.org/bioconda/linux-64/khmer-3.0.0a3-py37h2c368fa_3.tar.bz2#0ae728aabaf6f91e640f1aacdadfd918
 https://conda.anaconda.org/bioconda/linux-64/cutadapt-2.6-py37h516909a_0.tar.bz2#48f1d0769c5beb8eea2988a7e9c5d51c
 https://conda.anaconda.org/conda-forge/linux-64/harfbuzz-2.4.0-h9f30f68_3.tar.bz2#c2ab1218b36ce66f20133ebcec2c00fe

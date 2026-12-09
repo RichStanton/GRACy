@@ -122,3 +122,26 @@ This is step 1 (#193): nothing a tool does may change.
   alignment record (MAPQ included) is unchanged, and the VCFs and tables are byte-identical. Those
   goldens were re-recorded (approved). The shipped prebuilt `.bt2` indexes were built by an older
   bowtie2 and are read unchanged by 2.5.5; they were not rebuilt.
+
+## Addendum: picard, java, varscan, tabix and bgzip to the current env (#196, 2026-12-09)
+
+- **Four commits, the bar after each:**
+  1. Assembly reads picard's mean insert size by column name (the row after `MEDIAN_INSERT_SIZE`), not
+     line 8 column 6, so a change to the comment lines above the table can't move it. picard 2.21.9
+     and 3.5.0 give the same number on the same BAM; both outputs are test fixtures.
+  2. tabix and bgzip are htslib 1.25's (already in the current env since #194); tabix 1.11 and its
+     htslib 1.10.2 leave the tools env.
+  3. picard 3.5.0 (needs Java 17+) with **openjdk 21.0.10** and **r-base 4.6.2** (the insert-size
+     histogram); `java` moves too, so picard, varscan's wrapper and webin-cli 4.2.0 share one Java.
+     picard 2.21.9, openjdk 8 and r-base 3.6.1 leave the tools env.
+  4. varscan 2.4.4 → 2.4.6 (changes only to `mpileup2somatic`, unused).
+- **A fresh solve for step 3:** `lock.sh --add` freezes the env's packages, and r-base needs older or
+  rebuilt shared libraries than the env had. The whole current env was re-solved instead; among its
+  existing packages only icu (79.1 → 78.3), libpsl and libsqlite moved; every tool's build stayed.
+  `--add` remains the default; a fresh solve is for a step whose new package can't be added on top.
+- **webin-cli runs on Java 21:** the ENA smoke test stubs `java`, so `verify_toolchain.sh` runs the
+  real jar (`-version`) on the current env's Java.
+- **The bar (#61):** assembly byte-identical after every step (6 modes); after step 3, ENA submission
+  byte-identical and SNP calling identical except the deduplicated BAMs' MarkDuplicates `@PG` line
+  (every record and duplicate flag unchanged; that golden re-recorded, approved); after step 4,
+  assembly byte-identical (varscan's only user). picard 3.5 with R 4.6 draws the same histogram.

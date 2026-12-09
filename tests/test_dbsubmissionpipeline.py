@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "dbsubmission", "utils")
 
 import batch  # noqa: E402
 import dbsubmissionpipeline as dp  # noqa: E402
+import toolrunner  # noqa: E402
 
 PASSWORD = "S3NT1NEL-pw"
 
@@ -63,9 +64,9 @@ class Install(unittest.TestCase):
         self.dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.dir)
         self.install = os.path.join(self.dir, "install") + "/"
-        bins = self.install + "src/condaTools/bin/"   # curl and java (#193)
-        os.makedirs(bins)
-        for name, text in (("curl", CURL), ("java", JAVA)):
+        for name, text in (("curl", CURL), ("java", JAVA)):   # each where the runner runs it from
+            bins = self.install + "src/" + toolrunner.TOOLS[name][0] + "/bin/"
+            os.makedirs(bins, exist_ok=True)
             with open(bins + name, "w") as fh:
                 fh.write(text)
             os.chmod(bins + name, os.stat(bins + name).st_mode | stat.S_IXUSR)

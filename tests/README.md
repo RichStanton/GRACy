@@ -125,7 +125,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   (samtools 1.25): only the BAMs changed, by two new `@PG` lines (samtools view and sort); every
   alignment record is unchanged. Re-recorded again for #195 (bowtie2 2.5.5 in the current env): only
   the BAMs changed, by bowtie2's `@PG` line (version and `bowtie2-align-s-v256` in `src/condaCurrent/bin`);
-  every alignment record is unchanged, MAPQ included.
+  every alignment record is unchanged, MAPQ included. `smoke_snpcalling.manifest` was re-recorded again
+  for #196 (picard 3.5.0): only the BAMs changed, by MarkDuplicates' `@PG` line (version, the new
+  FLOW_* defaults); every record and the duplicates marked are unchanged. The no-dedup golden, which
+  never runs MarkDuplicates, still matched.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

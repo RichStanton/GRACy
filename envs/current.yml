@@ -10,10 +10,14 @@ channels:
   - nodefaults
 dependencies:
   - python=3.11
-  - samtools=1.25      # #194: from 1.3.1 (tools); brings the shared htslib 1.25
+  - samtools=1.25      # #194: from 1.3.1 (tools); brings the shared htslib 1.25, whose tabix and bgzip GRACy runs (#196)
   - bwa=0.7.19         # #195: from 0.7.17 (tools); "alignments identical to v0.7.17" (its NEWS)
   - bowtie2=2.5.5      # #195: from 2.3.5.1 (tools, with its tbb); bowtie2-build runs on this env's python
   # bwa needs perl. This env's bin is first on PATH, so its perl is the one every `#!/usr/bin/env perl`
   # tool script gets (trim_galore, prinseq-lite.pl, fastqc, the bowtie2 wrapper): held at the tools
   # env's version (#195) until #200 moves perl.
   - perl=5.26.2
+  - picard=3.5.0       # #196: from 2.21.9 (tools); needs Java 17+; KEY=value arguments still accepted
+  - openjdk=21.0.10    # #196: from 8 (tools); runs picard, varscan (bare `java`, this env first on PATH) and webin-cli
+  - r-base=4.6.2       # #196: from 3.6.1 (tools); picard CollectInsertSizeMetrics draws its histogram with R
+  - varscan=2.4.6      # #196: from 2.4.4 (tools); its changes are to mpileup2somatic, which GRACy doesn't use

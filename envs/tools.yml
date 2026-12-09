@@ -8,13 +8,8 @@ channels:
   - bioconda
   - nodefaults
 dependencies:
-  # 3.7.13 and openjdk 8.0.152 were Anaconda builds; these are conda-forge's nearest.
+  # 3.7.13 was an Anaconda build; this is conda-forge's nearest.
   - python=3.7.12
-  - openjdk=8.0.514
-  - htslib=1.10.2      # tabix 1.11's; samtools moved to current (#194)
-  - tabix=1.11
-  - picard=2.21.9
-  - varscan=2.4.4
   - blast=2.9.0
   - exonerate=2.4.0
   - lastz=1.0.4
@@ -37,6 +32,5 @@ dependencies:
   - fastx_toolkit=0.0.14
   - perl=5.26.2
   - perl-perl4-corelibs
-  - r-base=3.6.1       # picard CollectInsertSizeMetrics draws its histogram with R
   # bam2fastq exists only on its author's channel; #200 replaces it.
   - yuxiang::bam2fastq=1.1.0

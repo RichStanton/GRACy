@@ -658,8 +658,12 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   0.7.19 and bowtie2 2.5.5 (#195; `bowtie2-build` is run by this env's Python). perl is held at the
   tools env's 5.26.2 until #200: this env's bin is first on PATH, so `#!/usr/bin/env perl` tools
   (trim_galore, prinseq, fastqc, GapFiller) run on it. GapFiller is given the bwa to run (`-B`).
+  #196 added tabix and bgzip (htslib 1.25's), picard 3.5.0 with r-base 4.6.2 (the insert-size
+  histogram), varscan 2.4.6, and `java` (openjdk 21.0.10), which runs picard, varscan's wrapper (bare
+  `java`, found on PATH) and ENA submission's webin-cli 4.2.0. Assembly reads picard's mean insert
+  size by column name (`assemblypipeline.insert_size`), not by line and column.
 - `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); the
-  steps #195–#200 move them into `condaCurrent` one at a time, then remove this env. An existing
+  steps #197–#200 move the rest into `condaCurrent` one at a time, then remove this env. An existing
   install keeps the old copies of moved tools here, unused, until then.
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, held at their old versions

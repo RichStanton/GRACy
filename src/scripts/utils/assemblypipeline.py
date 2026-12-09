@@ -61,6 +61,23 @@ def portion_reference(start, end):
 	return "finalScaffold_"+start+"_"+end+"_f.txt"
 
 
+def insert_size(metricsFile):
+	"""picard CollectInsertSizeMetrics' MEAN_INSERT_SIZE, as text, found by name: the row after the
+	header row that starts MEDIAN_INSERT_SIZE (#196). It was line 8, column 6, which depends on the
+	comment lines picard writes above the table."""
+	with open(metricsFile) as metrics:
+		lines = metrics.read().split("\n")
+	for number, line in enumerate(lines[:-1]):
+		header = line.rstrip("\r").split("\t")
+		if header[0] == "MEDIAN_INSERT_SIZE" and "MEAN_INSERT_SIZE" in header:
+			values = lines[number + 1].rstrip("\r").split("\t")
+			column = header.index("MEAN_INSERT_SIZE")
+			if column < len(values) and values[column].strip():
+				return values[column].strip()
+			break
+	raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
+
+
 def bowtiePE(reference,read1,read2,numTh,runner):
 	installationDirectory = runner.installation_directory
 	# Through the command runner (#42), so a failed alignment fails the sample; the shared chain (#13).
@@ -268,12 +285,7 @@ def _scaffold(s):
 
 		bowtiePE("../2_spadesAssembly/scaffolds.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner)
 		runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
-		# Was `head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1`: column 6 of line 8.
-		with open("insert_size_metrics.txt") as metrics:
-			metricLines = metrics.read().split("\n")
-		insertSize = metricLines[7].split("\t")[5].rstrip() if len(metricLines) > 7 and len(metricLines[7].split("\t")) > 5 else ""
-		if insertSize == "":
-			raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
+		insertSize = insert_size("insert_size_metrics.txt")
 		log("insertSize "+insertSize)
 
 		log("*  Insert size = "+insertSize)
@@ -584,12 +596,7 @@ def _final_consensus(s):
 							subReads.write(readLine)
 				bowtiePE("newGenome2.fasta","subsample_1.fastq","subsample_2.fastq",threads,runner)
 				runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
-				# Was `head -8 insert_size_metrics.txt | tail -2 | cut -f 6 | tail -1`: column 6 of line 8.
-				with open("insert_size_metrics.txt") as metrics:
-					metricLines = metrics.read().split("\n")
-				insertSize = metricLines[7].split("\t")[5].rstrip() if len(metricLines) > 7 and len(metricLines[7].split("\t")) > 5 else ""
-				if insertSize == "":
-					raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
+				insertSize = insert_size("insert_size_metrics.txt")
 				log(insertSize)
 				gfFile = open("gapfillerlib.txt","w")
 				gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")

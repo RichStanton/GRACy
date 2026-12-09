@@ -11,8 +11,6 @@ dependencies:
   # 3.7.13 and openjdk 8.0.152 were Anaconda builds; these are conda-forge's nearest.
   - python=3.7.12
   - openjdk=8.0.514
-  - htslib=1.10.2      # tabix 1.11's; samtools moved to current (#194)
-  - tabix=1.11
   - picard=2.21.9
   - varscan=2.4.4
   - blast=2.9.0

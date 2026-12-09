@@ -22,13 +22,23 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+import toolrunner  # noqa: E402
+
 ASSEMBLY = os.path.join(REPO, "src", "scripts", "utils", "assemblypipeline.py")
-TABIX = os.path.join(REPO, "src", "condaTools", "bin", "tabix")
-BGZIP = os.path.join(REPO, "src", "condaTools", "bin", "bgzip")
-BCFTOOLS = os.path.join(REPO, "src", "condaLegacy", "bin", "bcftools")
+
+
+def _bin(tool):
+    """The tool as the runner runs it (its env from the table: tabix/bgzip moved to current in #196)."""
+    env, *argv = toolrunner.TOOLS[tool]
+    return os.path.join(REPO, "src", env, "bin", argv[-1])
+
+
+TABIX, BGZIP, BCFTOOLS = _bin("tabix"), _bin("bgzip"), _bin("bcftools")
 
 VCF = ("##fileformat=VCFv4.2\n##contig=<ID={contig},length=20>\n"
        "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n{contig}\t3\t.\tA\tG\t.\tPASS\t.\n")

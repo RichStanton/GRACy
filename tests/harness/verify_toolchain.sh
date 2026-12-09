@@ -67,12 +67,12 @@ run current samtools    "$CC/samtools" --version
 run current bwa         "$CC/bwa"
 run current bowtie2     "$CC/bowtie2" --version
 run current bowtie2-build "$CC/python" "$CC/bowtie2-build" --version   # #!/usr/bin/env python3 wrapper
+run current bgzip       "$CC/bgzip" --version
+run current tabix       "$CC/tabix" --version
 
 echo "=== condaTools (every other tool, #193) ==="
 run tools java          "$C/java" -version
 run tools bedtools      "$C/bedtools" --version
-run tools bgzip         "$C/bgzip" --version
-run tools tabix         "$C/tabix" --version
 run tools blastn        "$C/blastn" -version
 run tools tblastn       "$C/tblastn" -version
 run tools makeblastdb   "$C/makeblastdb" -version

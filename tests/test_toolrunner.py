@@ -252,7 +252,7 @@ class TestToolEnvironment(RunnerTestCase):
     def test_tools_can_call_other_bundled_tools_by_bare_name(self):
         # #33: the bundled varscan wrapper runs plain `java`; it must resolve to our conda bin
         # even when the parent's PATH doesn't include it.
-        self.inst.tool("condaTools", "fakejava", 'echo "java ran"')   # the tools env is on PATH (#193)
+        self.inst.tool("condaCurrent", "fakejava", 'echo "java ran"')   # java is current's (#196), on PATH
         self.inst.tool("condaTools", "wrapper", "fakejava")
         saved = os.environ["PATH"]
         os.environ["PATH"] = "/usr/bin:/bin"

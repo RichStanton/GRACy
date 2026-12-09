@@ -57,6 +57,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import module_smoke as ms  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src" / "scripts" / "utils"))
+import toolrunner  # noqa: E402
+
 REPO = ms.REPO
 FIXTURES = REPO / "tests" / "fixtures" / "dbsubmission"
 SAMPLES = ("sampleA", "sampleB")
@@ -462,12 +465,13 @@ def write_stub(path, tool):
 
 def make_install_tree(root):
     """A stand-in installation directory: the real src/scripts (the module's submission.xml template
-    and webin-cli jar) and stubs src/condaTools/bin/java and src/condaTools/bin/curl."""
+    and webin-cli jar) and stubs for java and curl, each in the env the runner runs it from (java in
+    condaCurrent since #196, curl in condaTools)."""
     root = Path(root)
     (root / "src").mkdir(parents=True, exist_ok=True)
     os.symlink(str(REPO / "src" / "scripts"), str(root / "src" / "scripts"))
-    write_stub(root / "src" / "condaTools" / "bin" / "java", "java")
-    write_stub(root / "src" / "condaTools" / "bin" / "curl", "curl")   # the runner's curl (#50)
+    for tool in ("java", "curl"):   # the runner's curl since #50
+        write_stub(root / "src" / toolrunner.TOOLS[tool][0] / "bin" / tool, tool)
     return root
 
 

@@ -17,3 +17,6 @@ dependencies:
   # tool script gets (trim_galore, prinseq-lite.pl, fastqc, the bowtie2 wrapper): held at the tools
   # env's version (#195) until #200 moves perl.
   - perl=5.26.2
+  - picard=3.5.0       # #196: from 2.21.9 (tools); needs Java 17+; KEY=value arguments still accepted
+  - openjdk=21.0.10    # #196: from 8 (tools); runs picard, varscan (bare `java`, this env first on PATH) and webin-cli
+  - r-base=4.6.2       # #196: from 3.6.1 (tools); picard CollectInsertSizeMetrics draws its histogram with R

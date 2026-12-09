@@ -13,7 +13,7 @@ chmod +x GRACy.py
 # source; envs/lock.sh regenerates a lock from it. Re-running install.sh adds any missing env and
 # leaves the others as they are.
 #   app     -> src/condaApp      GRACy's own Python (3.12, PyQt5 5.15); GRACy.py and every module run on it
-#   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools, bwa, bowtie2, tabix, bgzip
+#   current -> src/condaCurrent  each tool once its upgrade passed its bar (#61): samtools, bwa, bowtie2, tabix, bgzip, picard, java
 #   tools   -> src/condaTools    every other bioinformatics tool, at the versions it had under Miniconda
 #   spades  -> src/condaSpades   SPAdes 4.x (ADR-0002)
 #   legacy  -> src/condaLegacy   ragout, mummer, bcftools, lofreq (ADR-0005)

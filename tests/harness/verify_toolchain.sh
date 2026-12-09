@@ -24,7 +24,7 @@
 set -u
 R="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 A="$R/src/condaApp/bin"             # GRACy's own Python 3.12 (#193, ADR-0008)
-CC="$R/src/condaCurrent/bin"        # each tool once its upgrade passed its bar (#61): samtools (#194), bwa, bowtie2 (#195)
+CC="$R/src/condaCurrent/bin"        # each tool once its upgrade passed its bar (#61): samtools (#194), bwa, bowtie2 (#195), tabix, bgzip, picard, java (#196)
 C="$R/src/condaTools/bin"           # every other tool, at its Miniconda-era version (#193)
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
 CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
@@ -69,9 +69,11 @@ run current bowtie2     "$CC/bowtie2" --version
 run current bowtie2-build "$CC/python" "$CC/bowtie2-build" --version   # #!/usr/bin/env python3 wrapper
 run current bgzip       "$CC/bgzip" --version
 run current tabix       "$CC/tabix" --version
+run current java        "$CC/java" -version
+run current webin-cli   "$CC/java" -jar "$R/src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar" -version   # ENA submission's, on this java (#196)
+run current picard      "$CC/picard" SortVcf --version
 
 echo "=== condaTools (every other tool, #193) ==="
-run tools java          "$C/java" -version
 run tools bedtools      "$C/bedtools" --version
 run tools blastn        "$C/blastn" -version
 run tools tblastn       "$C/tblastn" -version
@@ -87,7 +89,6 @@ run tools jellyfish     "$C/jellyfish" --version
 run tools lastz         "$C/lastz" --version
 run tools seqtk         "$C/seqtk"
 run tools bam2fastq     "$C/bam2fastq" --version
-run tools picard        "$C/picard" SortVcf --version
 run tools varscan       "$C/varscan"
 run tools trim_galore   "$PERL" "$C/trim_galore" --version
 run tools prinseq       "$PERL" "$C/prinseq-lite.pl" --version

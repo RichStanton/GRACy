@@ -4,8 +4,8 @@
 # platform: linux-64
 # created-by: conda 26.9.4
 @EXPLICIT
-https://conda.anaconda.org/yuxiang/linux-64/bam2fastq-1.1.0-0.tar.bz2#4c245bb5f841d8ec8eb524fa3cc9d1e2
 https://conda.anaconda.org/conda-forge/noarch/_r-mutex-1.0.1-anacondar_1.tar.bz2#19f9db5f4f1b7f5ef5f6d67207f25f38
+https://conda.anaconda.org/yuxiang/linux-64/bam2fastq-1.1.0-0.tar.bz2#4c245bb5f841d8ec8eb524fa3cc9d1e2
 https://conda.anaconda.org/conda-forge/noarch/ca-certificates-2026.11.20-hbd8a1cb_0.conda#05f63e1cbcb57e737619f989a2b8c8b3
 https://conda.anaconda.org/conda-forge/noarch/font-ttf-dejavu-sans-mono-2.37-hab24e00_0.tar.bz2#0c96522c6bdaed4b1566d11387caaf45
 https://conda.anaconda.org/bioconda/linux-64/gnuplot-4.6.0-1.tar.bz2#f4b308e91d24240111a481df5ad90804
@@ -15,7 +15,6 @@ https://conda.anaconda.org/conda-forge/linux-64/libgcc-devel_linux-64-7.5.0-hda0
 https://conda.anaconda.org/conda-forge/linux-64/libgfortran4-7.5.0-h14aa051_20.tar.bz2#a072eab836c3a9578ce72b5640ce592d
 https://conda.anaconda.org/conda-forge/linux-64/libgomp-16.2.0-he0feb66_7.conda#d904c7ddd95e026254b4b80808ee9e12
 https://conda.anaconda.org/conda-forge/linux-64/libstdcxx-devel_linux-64-7.5.0-hb016644_20.tar.bz2#31d5500f621954679ee41d7f5d1089fb
-https://conda.anaconda.org/conda-forge/linux-64/openjdk-8.0.514-ha29393d_0.conda#9c4ae38fa23812d1ecd0d7ada1c221b5
 https://conda.anaconda.org/conda-forge/linux-64/python_abi-3.7-4_cp37m.conda#d5fa71a1bac31ad985348ffff6b399c4
 https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda#abccc3810d2b97e570dee487f2b46e38
 https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda#a9f577daf3de00bca7c3c76c0ecbd1de
@@ -160,5 +159,3 @@ https://conda.anaconda.org/bioconda/linux-64/cutadapt-2.6-py37h516909a_0.tar.bz2
 https://conda.anaconda.org/conda-forge/linux-64/harfbuzz-2.4.0-h9f30f68_3.tar.bz2#c2ab1218b36ce66f20133ebcec2c00fe
 https://conda.anaconda.org/conda-forge/linux-64/pango-1.42.4-h7062337_4.tar.bz2#cb86ea27a4aceb0e9d7e1f8d59a7e3f3
 https://conda.anaconda.org/bioconda/linux-64/trim-galore-0.5.0-0.tar.bz2#ff26d44db91ef5d72f4467f7320eb9cd
-https://conda.anaconda.org/conda-forge/linux-64/r-base-3.6.1-h3a67422_6.tar.bz2#3fbd8586f2629cbe72924b3341b13f18
-https://conda.anaconda.org/bioconda/noarch/picard-2.21.9-0.tar.bz2#21da5c0fcc250691508de8eee549330b

@@ -78,6 +78,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **ID card**: a sample's genotyping result (`<sample>_1_IDCard.txt`): for each of the 13
   hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
   the matching reads. The genotyping Plot action draws one ring per ID card.
+- **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
+  which may blend the strains. Genotyping flags a **likely mixed** sample, as a warning, when its ID
+  card shows a second genotype in several genes (#237). (Not "co-infection" or "multi-strain sample".)
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
   which genotyping looks for in a sample's reads. GRACy ships two (filtered, the default, and
   unfiltered); a user may choose their own.

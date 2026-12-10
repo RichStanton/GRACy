@@ -28,3 +28,4 @@ dependencies:
   - cd-hit=4.8.1       # #199: moved unchanged (tools); its last release
   - cap3=10.2011       # #199: moved unchanged (tools); its last release
   - lastz=1.04.60     # #199: from 1.04.00 (bioconda "1.0.4", tools)
+  - blast=2.17.0      # #199: from 2.9.0 (tools)

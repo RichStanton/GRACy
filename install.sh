@@ -20,7 +20,7 @@ chmod +x GRACy.py
 #   lofreq  -> src/condaLofreq   lofreq 2.1.5, on htslib 1.24 until a build against 1.25 exists (#198)
 MINIFORGE_VERSION="26.9.4-2"
 MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
-ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:blastn spades:condaSpades:spades.py legacy:condaLegacy:ragout lofreq:condaLofreq:lofreq"
+ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:bedtools spades:condaSpades:spades.py legacy:condaLegacy:ragout lofreq:condaLofreq:lofreq"
 
 touch src/installation.log
 if test -x "./src/miniforge/bin/conda"; then

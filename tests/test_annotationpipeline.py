@@ -20,6 +20,7 @@ sys.path.insert(0, UTILS)
 
 import batch  # noqa: E402
 import annotationpipeline as ap  # noqa: E402
+import toolrunner  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_toolrunner import FakeInstall  # noqa: E402
 
@@ -819,8 +820,8 @@ class TheGenomeIsUsedAsACopy(Batch):
         self.addCleanup(self.inst.cleanup)
         self.calls = os.path.join(self.dir, "calls.txt")
         record = 'echo "$(basename "$0") $*" >> %s' % self.calls
-        for tool in ("makeblastdb", "tblastn", "exonerate"):
-            self.inst.tool("condaTools", tool, record)
+        for tool in ("makeblastdb", "tblastn", "exonerate"):   # in whichever env runs them (#199)
+            self.inst.tool(toolrunner.TOOLS[tool][0], tool, record)
         # The lncRNA step (python3 lncRNA_annotation.py) writes its two outputs where it runs.
         self.inst.tool("condaApp", "python", record + "\ntouch lncRNA140875_lncrna_seqs.fasta lncRNA140875_lncrna_gff3.gff")
         db = os.path.join(self.inst.root, "src", "scripts", "annotation", "proteinDB")

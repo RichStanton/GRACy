@@ -664,9 +664,13 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   size by column name (`assemblypipeline.insert_size`), not by line and column. #197 added bcftools
   1.25 (assembly's consensus, given its reference with `-f` and `-s -` so every ALT applies, never an IUPAC code), which pinned r-base at 4.2.3 and
   openjdk at 21.0.8: bcftools' only htslib-1.25 build needs gsl 2.6, and those are the versions that
-  share it.
-- `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); the
-  steps #199–#200 move the rest into `condaCurrent` one at a time, then remove this env. An existing
+  share it. #199 moved exonerate 2.4.0, cd-hit 4.8.1 and cap3 unchanged (their last releases) and
+  added lastz 1.04.60 and blast 2.17.0 (blastn, tblastn, makeblastdb; `makeblastdb` builds v5
+  databases); blat, never called, is gone.
+- `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); #200
+  moves the rest into `condaCurrent`. bedtools stays here at 2.29.2 (#199): from 2.30 its `bamtofastq`
+  writes each read twice, and 2.29.2 can't share `condaCurrent`'s xz, so this env stays until a
+  bedtools release carries the fix. An existing
   install keeps the old copies of moved tools here, unused, until then.
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLofreq` (Python 3.11): lofreq 2.1.5 with htslib 1.24 (#198). Every bioconda build of 2.1.5

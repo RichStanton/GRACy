@@ -25,10 +25,10 @@ HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 
 # Tool name -> (conda env under src/, binary name[, script run by that env's python]).
 # One table, so moving a tool between envs (#17, ADR-0002-style upgrades) is a one-line change.
-# GRACy's own Python is the app env's (python3: src/condaApp, Python 3.12); every tool is in the tools
-# env at the version it had under Miniconda (src/condaTools, Python 3.7; #193, ADR-0008). There is no
-# Python 2 (#17).
-_TOOLS = "bedtools".split()
+# GRACy's own Python is the app env's (python3: src/condaApp, Python 3.12). The tools env (src/condaTools,
+# Python 3.7; #193, ADR-0008) holds only bedtools, at 2.29.2 (#199, #200): from 2.30 its bamtofastq writes
+# each read twice. There is no Python 2 (#17).
+_TOOLS = ["bedtools"]
 # Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
 # (#17, ADR-0005): ragout 2.3, mummer 3.23, frozen at their last release (bcftools moved to current,
 # #197; lofreq to its own env, #198).

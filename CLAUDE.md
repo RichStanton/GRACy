@@ -47,8 +47,8 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
 **Miniforge** under `src/miniforge` (conda-forge and bioconda only), and creates each env from its
 explicit lock in `envs/` (ADR-0008): `src/condaApp` (GRACy's own Python 3.12, PyQt5 5.15),
 `src/condaCurrent` (each tool once its upgrade passed #61's bar: samtools 1.25, bwa, bowtie2, picard, varscan,
-java, tabix/bgzip, bcftools, exonerate, cd-hit, cap3, lastz, blast), `src/condaTools` (every
-other bioinformatics tool), `src/condaSpades` (ADR-0002), `src/condaLofreq` (lofreq 2.1.5 on htslib 1.24, #198) and
+java, tabix/bgzip, bcftools, exonerate, cd-hit, cap3, lastz, blast, perl, curl and the reads tools), `src/condaTools`
+(bedtools 2.29.2 only, held: #199), `src/condaSpades` (ADR-0002), `src/condaLofreq` (lofreq 2.1.5 on htslib 1.24, #198) and
 `src/condaLegacy` (ragout, mummer; ADR-0005). Edit an env in `envs/<env>.yml`, then
 regenerate its lock with `envs/lock.sh` (`--add`/`--remove` change one package); re-running
 `install.sh` brings existing envs to a changed lock. An old `src/conda` (Miniconda, before #193) is unused. Tools are run through the command

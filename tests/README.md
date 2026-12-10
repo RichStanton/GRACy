@@ -201,7 +201,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
 - **ENA submission** (#70): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`
   (~15 s). **It never contacts ENA.** curl and webin-cli are recording stubs: a `curl` put first on PATH
   (after `setupUi`, which puts the conda bins first, and conda ships a real curl), and a stand-in install
-  tree, with the real `src/scripts` symlinked in, whose `src/condaTools/bin/java` is a stub. Each call is
+  tree, with the real `src/scripts` symlinked in, whose `src/condaCurrent/bin/java` is a stub. Each call is
   recorded with the password masked, and gets a canned ENA-style reply with fake accessions
   (PRJEB99001, ERS/ERX/ERR 900000n). The password is a sentinel that must appear in no file. The wrapper
   runs under `unshare -rn` (no network) with stdin from `/dev/null` (the module reads stdin, #90), and the
@@ -222,7 +222,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   sample got the reads table's last sample accession. The table must now hold each sample's own; the
   golden was re-recorded for the fix, and only `existing/accessionNumbersTable.txt` changed.
   Since the command-runner migration (#50), curl and webin-cli run from the install tree
-  (`src/condaTools/bin/curl` is stubbed too). `<sample>_logFile.txt`, `<sample>_tools.log`,
+  (`src/condaCurrent/bin/curl` is stubbed too; java and curl moved there in #196 and #200). `<sample>_logFile.txt`, `<sample>_tools.log`,
   `project_logFile.txt`, `project_tools.log` and `batch_summary.txt` are listed but left out of the
   fingerprint (the golden predates them; the summary is checked instead), and the one dialog must be
   the end-of-batch summary. The sentinel check covers the new logs: the password is a runner secret

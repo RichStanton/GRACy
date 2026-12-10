@@ -655,9 +655,9 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   that runs `GRACy.py`, every module and every helper script. Nothing else.
 - `src/condaCurrent` (Python 3.11; ADR-0008): each tool once its upgrade passed #61's bar, pinned
   exactly: samtools 1.25 (#194; its `mpileup` keeps 1.3.1's `-d 250` cap, #208 to raise it), bwa
-  0.7.19 and bowtie2 2.5.5 (#195; `bowtie2-build` is run by this env's Python). perl is held at the
-  tools env's 5.26.2 until #200: this env's bin is first on PATH, so `#!/usr/bin/env perl` tools
-  (trim_galore, prinseq, fastqc, GapFiller) run on it. GapFiller is given the bwa to run (`-B`).
+  0.7.19 and bowtie2 2.5.5 (#195; `bowtie2-build` is run by this env's Python). Its perl (5.32.1, #200) runs
+  every Perl script: this env's bin is first on PATH, so `#!/usr/bin/env perl` tools (trim_galore,
+  prinseq, fastqc) run on it too. GapFiller is given the bwa to run (`-B`).
   #196 added tabix and bgzip (htslib 1.25's), picard 3.5.0 with r-base (the insert-size
   histogram), varscan 2.4.6, and `java` (openjdk 21), which runs picard, varscan's wrapper (bare
   `java`, found on PATH) and ENA submission's webin-cli 4.2.0. Assembly reads picard's mean insert
@@ -666,12 +666,15 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   openjdk at 21.0.8: bcftools' only htslib-1.25 build needs gsl 2.6, and those are the versions that
   share it. #199 moved exonerate 2.4.0, cd-hit 4.8.1 and cap3 unchanged (their last releases) and
   added lastz 1.04.60 and blast 2.17.0 (blastn, tblastn, makeblastdb; `makeblastdb` builds v5
-  databases); blat, never called, is gone.
-- `src/condaTools` (Python 3.7): every other tool, at the version it had under Miniconda (#193); #200
-  moves the rest into `condaCurrent`. bedtools stays here at 2.29.2 (#199): from 2.30 its `bamtofastq`
+  databases); blat, never called, is gone. #200 moved perl, curl (ENA submission's uploads), khmer,
+  prinseq, fastuniq and fastx_toolkit unchanged, and added trim-galore 0.6.11 with cutadapt 5.2
+  (trim_galore is given the runner's cutadapt), seqtk 1.5 and jellyfish 2.3.1 (`kmer-jellyfish`).
+  bam2fastq is gone: `bamfastq.bam_to_fastq` writes a BAM's read pairs with `samtools collate` and
+  `samtools fastq`.
+- `src/condaTools` (Python 3.7): only bedtools 2.29.2, held (#199, #200): from 2.30 its `bamtofastq`
   writes each read twice, and 2.29.2 can't share `condaCurrent`'s xz, so this env stays until a
-  bedtools release carries the fix. An existing
-  install keeps the old copies of moved tools here, unused, until then.
+  bedtools release carries the fix. An existing install keeps the old copies of moved tools here,
+  unused (`install.sh` never removes packages, #231).
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLofreq` (Python 3.11): lofreq 2.1.5 with htslib 1.24 (#198). Every bioconda build of 2.1.5
   pins htslib <1.25, so it can't share `condaCurrent`'s; it moves there once a build against 1.25

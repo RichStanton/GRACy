@@ -1,6 +1,5 @@
-# Every bioinformatics tool not yet in the current env, at the version it had in the Miniconda base env (#193,
-# ADR-0008): steps #194-#200 move them, one change at a time. Installed as src/condaTools.
-# Python 3.7 is the tools' own (khmer and cutadapt need it), not GRACy's.
+# What's left of the Miniconda-era tools env (#193, ADR-0008) after steps #194-#200 moved every other tool to the
+# current env: bedtools 2.29.2, held (#199). Installed as src/condaTools. Its Python 3.7 is the old env's.
 # The lock (tools.lock) is what install.sh installs; regenerate it with envs/lock.sh.
 name: tools
 channels:

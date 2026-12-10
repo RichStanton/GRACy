@@ -126,7 +126,8 @@ class TestToolResolution(RunnerTestCase):
         # #193 / ADR-0008: the tools in condaTools (today's versions), GRACy's own Python in condaApp,
         # an upgraded tool in condaCurrent (samtools 1.25, #194).
         self.assertEqual(r.argv("bedtools"), ["/opt/gracy/src/condaTools/bin/bedtools"])   # held (#199)
-        for tool in ("exonerate", "cd-hit-est", "cap3", "lastz", "blastn", "tblastn", "makeblastdb"):   # #199
+        for tool in ("exonerate", "cd-hit-est", "cap3", "lastz", "blastn", "tblastn", "makeblastdb",   # #199
+                     "perl", "curl"):   # #200
             self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaCurrent/bin/" + tool])
         self.assertEqual(r.argv("samtools"), ["/opt/gracy/src/condaCurrent/bin/samtools"])
         self.assertEqual(r.argv("bwa"), ["/opt/gracy/src/condaCurrent/bin/bwa"])   # #195

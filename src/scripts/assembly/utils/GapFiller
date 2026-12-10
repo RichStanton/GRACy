@@ -48,10 +48,12 @@
   my $totalReadFiles :shared;
 
   $Text::Wrap::columns = 61;
-   require "getopts.pl";
+   # #200: was `require "getopts.pl"` (perl4-corelibs, which has no build for perl 5.32); core
+   # Getopt::Std's getopts sets the same $opt_<x> variables.
+   use Getopt::Std;
 
   use vars qw($opt_B $opt_m $opt_o $opt_v $opt_p $opt_k $opt_a $opt_z $opt_s $opt_b $opt_n $opt_l $opt_x $opt_u $opt_t $opt_T $opt_g $opt_r $opt_d $opt_S $opt_i);
-  &Getopts('B:m:o:v:p:k:a:z:s:b:n:l:x:u:t:T:g:r:d:S:i:');
+  getopts('B:m:o:v:p:k:a:z:s:b:n:l:x:u:t:T:g:r:d:S:i:');
    my ($keep, $trim, $gaps, $threads, $difference,$base_overlap,$min_overlap,$min_base_ratio,$base_name, $min_tig_overlap, $numiteration)= (0, 10,1,1, 50, 2,29, 0.7, "standard_output", 10,10);
 
   my $seplines = ("-" x 60)."\n";

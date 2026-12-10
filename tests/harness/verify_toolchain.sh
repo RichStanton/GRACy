@@ -29,7 +29,7 @@ C="$R/src/condaTools/bin"           # every other tool, at its Miniconda-era ver
 CL="$R/src/condaLegacy/bin"          # replaced the Python 2 conda2 env (#17, ADR-0005)
 CF="$R/src/condaLofreq/bin"          # lofreq 2.1.5 on htslib 1.24 (#198)
 CS="$R/src/condaSpades/bin"          # SPAdes 4.2.0, its own env (#30, ADR-0002)
-PY="$C/python"; PERL="$C/perl"
+PY="$C/python"; PERL="$CC/perl"   # perl 5.32.1 runs every Perl script (#200)
 seg=0; lib=0; missbin=0; wrap=0; ok=0
 
 run () {  # run <env> <name> <cmd...>   — <cmd> is exactly how to load the tool
@@ -75,6 +75,8 @@ run current webin-cli   "$CC/java" -jar "$R/src/scripts/dbsubmission/utils/webin
 run current picard      "$CC/picard" SortVcf --version
 run current varscan     "$CC/varscan"   # a wrapper running bare `java` (#33)
 run current bcftools    "$CC/bcftools" --version
+run current perl        "$CC/perl" -e 'require Getopt::Std; require threads'   # GapFiller's (#200)
+run current curl        "$CC/curl" --version
 
 echo "=== condaTools (every other tool, #193) ==="
 run tools bedtools      "$C/bedtools" --version

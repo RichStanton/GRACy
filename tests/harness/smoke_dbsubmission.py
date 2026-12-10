@@ -2,7 +2,7 @@
 
 NEVER CONTACTS ENA. Three layers keep it that way:
   - curl and webin-cli are recording stubs: a `curl` first on PATH, and a stand-in install tree
-    (the real src/scripts symlinked in) whose src/condaTools/bin/java is a stub. Each call is recorded
+    (the real src/scripts symlinked in) whose src/condaCurrent/bin/java is a stub. Each call is recorded
     (password masked) and answered with a canned ENA-style reply holding fake accessions;
   - the password is a sentinel that must appear in no file under the run folder;
   - the run happens with no network (the .sh wrapper runs it under `unshare -rn`), and it refuses
@@ -466,7 +466,7 @@ def write_stub(path, tool):
 def make_install_tree(root):
     """A stand-in installation directory: the real src/scripts (the module's submission.xml template
     and webin-cli jar) and stubs for java and curl, each in the env the runner runs it from (java in
-    condaCurrent since #196, curl in condaTools)."""
+    condaCurrent since #196, curl since #200)."""
     root = Path(root)
     (root / "src").mkdir(parents=True, exist_ok=True)
     os.symlink(str(REPO / "src" / "scripts"), str(root / "src" / "scripts"))

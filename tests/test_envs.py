@@ -25,7 +25,7 @@ TOOL_VERSIONS = {
     "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3",
     "bedtools": "2.29.2", "fastx_toolkit": "0.0.14",
     # what the tools read and write with, held too
-    "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "perl": "5.26.2",
+    "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8",
 }
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
@@ -34,7 +34,8 @@ CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     "openjdk": "21.0.8", "r-base": "4.2.3", "bcftools": "1.25",   # #197 (re-pinned beside bcftools)
                     "exonerate": "2.4.0", "cd-hit": "4.8.1", "cap3": "10.2011",   # #199, moved unchanged
                     "lastz": "1.04.60",   # #199
-                    "blast": "2.17.0"}   # #199
+                    "blast": "2.17.0",   # #199
+                    "perl": "5.32.1", "curl": "8.23.0"}   # #200
 
 
 def read(*parts):
@@ -127,12 +128,17 @@ class TheCurrentEnv(unittest.TestCase):
         # The newest every tool bound for it has a build for (khmer 3.0.0a3's stop at 3.11).
         self.assertTrue(lock_packages("current")["python"][0].startswith("3.11."))
 
-    def test_its_perl_is_the_tools_envs_while_both_have_one(self):
-        # Its bin is first on PATH, so `#!/usr/bin/env perl` scripts (trim_galore, prinseq, fastqc, the
-        # bowtie2 wrapper) run its perl: moving perl is #200's step, not a side effect of another (#195).
-        current, tools = lock_packages("current"), lock_packages("tools")
-        if "perl" in current and "perl" in tools:
-            self.assertEqual(current["perl"][0], tools["perl"][0])
+    def test_perl_and_curl_are_run_from_it(self):
+        # #200: perl 5.32.1, what bioconda's Perl packages build against. Its bin is first on PATH, so
+        # every `#!/usr/bin/env perl` script (trim_galore, prinseq, fastqc) runs it too. curl does
+        # ENA submission's uploads. perl-perl4-corelibs has no 5.32 build; GapFiller's one use of it,
+        # getopts.pl, is core Getopt::Std now.
+        for name in ("perl", "curl"):
+            with self.subTest(tool=name):
+                self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
+        for env in ENVS:
+            with self.subTest(env=env):
+                self.assertNotIn("perl-perl4-corelibs", lock_packages(env))
 
     def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
         tools = lock_packages("tools")

@@ -2,8 +2,8 @@
 
 GRACy's own Python (the app env) is separate from the bioinformatics tools (the tools env, every tool
 at the version it had under Miniconda), and only conda-forge and bioconda are used: Anaconda's own
-channels need a paid licence for organisations of 200+ people. bam2fastq alone comes from its
-author's channel until #200 replaces it. These are text checks on the repo: they run without conda.
+channels need a paid licence for organisations of 200+ people (bam2fastq, on its author's channel
+only, was replaced by samtools in #200). These are text checks on the repo: they run without conda.
 """
 
 import os
@@ -22,7 +22,7 @@ CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.o
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
     "jellyfish": "2.2.10", "cutadapt": "2.6", "trim-galore": "0.5.0",
-    "bam2fastq": "1.1.0", "seqtk": "1.3", "bedtools": "2.29.2",
+    "seqtk": "1.3", "bedtools": "2.29.2",
     # what the tools read and write with, held too
     "dnaio": "0.3", "xopen": "0.7.3", "fastqc": "0.11.8",
 }
@@ -70,10 +70,7 @@ class EveryEnvIsDescribed(unittest.TestCase):
         for env in ENVS:
             for name, (version, url) in lock_packages(env).items():
                 with self.subTest(env=env, package=name):
-                    if env == "tools" and name == "bam2fastq":   # its author's channel only, until #200
-                        self.assertTrue(url.startswith("https://conda.anaconda.org/yuxiang/"), url)
-                    else:
-                        self.assertTrue(url.startswith(CHANNELS), url)
+                    self.assertTrue(url.startswith(CHANNELS), url)
 
     def test_the_env_files_name_no_anaconda_channel(self):
         for env in ENVS:

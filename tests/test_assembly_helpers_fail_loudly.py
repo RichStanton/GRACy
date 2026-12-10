@@ -119,7 +119,7 @@ class TestStage3Helpers(HelperTestCase):
         self.tool(env("bowtie2-build"), "bowtie2-build", "pass")    # a python script, run by its env's python
         self.tool(env("bowtie2"), "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
         ran_after = os.path.join(self.work, "ran_after_failure")
-        for later in ("samtools", "bam2fastq", "lastz"):
+        for later in ("samtools", "lastz"):
             self.tool(env(later), later, "touch %s" % ran_after)
         proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2")
         self.assertNotEqual(proc.returncode, 0, "bowtie2 failed but the helper reported success")

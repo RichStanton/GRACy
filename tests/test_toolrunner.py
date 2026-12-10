@@ -145,6 +145,12 @@ class TestToolResolution(RunnerTestCase):
         self.assertEqual(r.argv("spades.py"), ["/opt/gracy/src/condaSpades/bin/python",
                                                "/opt/gracy/src/condaSpades/bin/spades.py"])
 
+    def test_bam2fastq_is_gone(self):
+        # #200: samtools writes a BAM's pairs (bamfastq.bam_to_fastq); bam2fastq was on its author's
+        # channel only.
+        with self.assertRaises(toolrunner.UnknownToolError):
+            toolrunner.ToolRunner("/opt/gracy/").argv("bam2fastq")
+
     def test_python2_is_gone(self):
         # #17 / ADR-0005: no Python 2 anywhere; scaffold_builder.py runs on python3.
         with self.assertRaises(toolrunner.UnknownToolError):

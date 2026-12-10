@@ -32,6 +32,7 @@ import intermediates
 import gapreport
 import endrebuild
 from alignment import bowtie2_index, align_pe
+from bamfastq import bam_to_fastq
 import batch
 
 
@@ -653,7 +654,7 @@ def _final_consensus(s):
 		runner.run("picard", "CreateSequenceDictionary", "R="+projectName+"_genome.fasta")
 		runner.run("samtools", "faidx", projectName+"_genome.fasta")
 		runner.run("samtools", "view", "-b", "-h", "-F", "1024", "dedupped.bam", stdout="dedupped_nodup.bam")
-		runner.run("bam2fastq", "-o", "deduppedReads#.fastq", "--aligned", "--no-unaligned", "--force", "dedupped_nodup.bam")
+		bam_to_fastq(runner, "dedupped_nodup.bam", "deduppedReads", which="aligned")   # #200
 		# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
 		runner.run("samtools", "mpileup", "-d", "250", "-f", projectName+"_genome.fasta", "dedupped.bam", stdout="pileup.txt")
 		runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")

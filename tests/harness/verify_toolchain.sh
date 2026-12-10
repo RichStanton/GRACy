@@ -92,7 +92,6 @@ run current fastq_to_fasta "$CC/fastq_to_fasta" -h
 run current fastuniq    "$CC/fastuniq"
 run tools jellyfish     "$C/jellyfish" --version
 run tools seqtk         "$C/seqtk"
-run tools bam2fastq     "$C/bam2fastq" --version
 run tools trim_galore   "$PERL" "$C/trim_galore" --version
 run current prinseq     "$PERL" "$CC/prinseq-lite.pl" --version
 run current interleave  "$CC/python" "$CC/interleave-reads.py" --help

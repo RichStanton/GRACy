@@ -12,4 +12,3 @@ dependencies:
   - python=3.7.12
   - bedtools=2.29.2   # #199: held; 2.30+ bamtofastq writes each read twice, and 2.29.2 cannot join current (xz 5.2)
   - jellyfish=2.2.10
-  - seqtk=1.3

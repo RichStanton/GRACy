@@ -78,7 +78,7 @@ class TestGetBestAssembly(HelperTestCase):
 
     def setUp(self):
         super().setUp()
-        self.tool("condaTools", "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
+        self.tool(toolrunner.TOOLS["seqtk"][0], "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
         self.tool("condaSpades", "python", FAKE_SPADES)
         self.tool("condaSpades", "spades.py", "")
         self.r1 = self.write("s_1.fastq", READS50)

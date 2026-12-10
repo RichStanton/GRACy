@@ -11,7 +11,6 @@ dependencies:
   # 3.7.13 was an Anaconda build; this is conda-forge's nearest.
   - python=3.7.12
   - blast=2.9.0
-  - lastz=1.0.4
   - bedtools=2.29.2   # #199: held; 2.30+ bamtofastq writes each read twice, and 2.29.2 cannot join current (xz 5.2)
   - jellyfish=2.2.10
   - cutadapt=2.6

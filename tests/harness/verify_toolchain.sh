@@ -85,10 +85,10 @@ run current cap3        "$CC/cap3"
 run current cd-hit-est  "$CC/cd-hit-est" -h
 run tools cutadapt      "$C/cutadapt" --version
 run current exonerate   "$CC/exonerate" --version
+run current lastz       "$CC/lastz" --version
 run tools fastq_to_fasta "$C/fastq_to_fasta" -h
 run tools fastuniq      "$C/fastuniq"
 run tools jellyfish     "$C/jellyfish" --version
-run tools lastz         "$C/lastz" --version
 run tools seqtk         "$C/seqtk"
 run tools bam2fastq     "$C/bam2fastq" --version
 run tools trim_galore   "$PERL" "$C/trim_galore" --version

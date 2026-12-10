@@ -29,7 +29,7 @@ HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 # env at the version it had under Miniconda (src/condaTools, Python 3.7; #193, ADR-0008). There is no
 # Python 2 (#17).
 _TOOLS = ("bam2fastq bedtools blastn curl cutadapt "
-          "fastq_to_fasta fastuniq interleave-reads.py jellyfish lastz makeblastdb "
+          "fastq_to_fasta fastuniq interleave-reads.py jellyfish makeblastdb "
           "normalize-by-median.py perl prinseq-lite.pl seqtk tblastn "
           "trim_galore").split()
 # Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
@@ -40,8 +40,8 @@ _LEGACY = "nucmer ragout show-coords".split()
 # Upgraded, each once it passed its step's bar (#61), in the current env (src/condaCurrent, Python 3.11;
 # ADR-0008): samtools 1.25 (#194), bwa 0.7.19 and bowtie2 2.5.5 (#195); tabix and bgzip (htslib 1.25),
 # picard 3.5.0, java (openjdk 21) and varscan 2.4.6 (#196); bcftools 1.25 (#197); exonerate, cd-hit and
-# cap3, moved unchanged (#199; blat, never called, removed).
-_CURRENT = "samtools bwa bowtie2 tabix bgzip picard java varscan bcftools exonerate cd-hit-est cap3".split()
+# cap3, moved unchanged, and lastz 1.04.60 (#199; blat, never called, removed; bedtools held in tools).
+_CURRENT = "samtools bwa bowtie2 tabix bgzip picard java varscan bcftools exonerate cd-hit-est cap3 lastz".split()
 
 TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaCurrent", name) for name in _CURRENT})

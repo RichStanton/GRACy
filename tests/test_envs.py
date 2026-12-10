@@ -23,7 +23,7 @@ CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.o
 TOOL_VERSIONS = {
     "blast": "2.9.0",
     "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "trim-galore": "0.5.0",
-    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3", "lastz": "1.0.4",
+    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3",
     "bedtools": "2.29.2", "fastx_toolkit": "0.0.14",
     # what the tools read and write with, held too
     "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "perl": "5.26.2",
@@ -33,7 +33,8 @@ CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     "bwa": "0.7.19", "bowtie2": "2.5.5",       # #195
                     "picard": "3.5.0", "varscan": "2.4.6",                     # #196
                     "openjdk": "21.0.8", "r-base": "4.2.3", "bcftools": "1.25",   # #197 (re-pinned beside bcftools)
-                    "exonerate": "2.4.0", "cd-hit": "4.8.1", "cap3": "10.2011"}   # #199, moved unchanged
+                    "exonerate": "2.4.0", "cd-hit": "4.8.1", "cap3": "10.2011",   # #199, moved unchanged
+                    "lastz": "1.04.60"}   # #199
 
 
 def read(*parts):
@@ -135,7 +136,7 @@ class TheCurrentEnv(unittest.TestCase):
 
     def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
         tools = lock_packages("tools")
-        for name in ("samtools", "bwa", "bowtie2", "varscan", "exonerate", "cap3"):
+        for name in ("samtools", "bwa", "bowtie2", "varscan", "exonerate", "cap3", "lastz"):
             with self.subTest(tool=name):
                 self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
                 self.assertNotIn(name, tools)

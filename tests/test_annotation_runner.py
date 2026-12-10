@@ -18,7 +18,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = [os.path.join(REPO, "src", "scripts", "annotation", f) for f in ("annotationQt.py", "lncRNA_annotation.py")]
 FILES.append(os.path.join(REPO, "src", "scripts", "utils", "annotationpipeline.py"))   # the steps, since #136
 PYTHON = os.path.join(REPO, "src", "condaApp", "bin", "python")
-MAKEBLASTDB = os.path.join(REPO, "src", "condaTools", "bin", "makeblastdb")
+MAKEBLASTDB = os.path.join(REPO, "src", "condaCurrent", "bin", "makeblastdb")   # blast 2.17.0 (#199)
 
 
 class SourceGuard(unittest.TestCase):

@@ -21,10 +21,9 @@ ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "sp
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "blast": "2.9.0",
-    "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "exonerate": "2.4.0", "trim-galore": "0.5.0",
-    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3", "lastz": "1.0.4",
-    "cd-hit": "4.8.1", "cap3": "10.2011", "bedtools": "2.29.2", "fastx_toolkit": "0.0.14", "blat": "36",
+    "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "trim-galore": "0.5.0",
+    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3",
+    "bedtools": "2.29.2", "fastx_toolkit": "0.0.14",
     # what the tools read and write with, held too
     "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "perl": "5.26.2",
 }
@@ -32,7 +31,10 @@ TOOL_VERSIONS = {
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     "bwa": "0.7.19", "bowtie2": "2.5.5",       # #195
                     "picard": "3.5.0", "varscan": "2.4.6",                     # #196
-                    "openjdk": "21.0.8", "r-base": "4.2.3", "bcftools": "1.25"}   # #197 (re-pinned beside bcftools)
+                    "openjdk": "21.0.8", "r-base": "4.2.3", "bcftools": "1.25",   # #197 (re-pinned beside bcftools)
+                    "exonerate": "2.4.0", "cd-hit": "4.8.1", "cap3": "10.2011",   # #199, moved unchanged
+                    "lastz": "1.04.60",   # #199
+                    "blast": "2.17.0"}   # #199
 
 
 def read(*parts):
@@ -134,10 +136,23 @@ class TheCurrentEnv(unittest.TestCase):
 
     def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
         tools = lock_packages("tools")
-        for name in ("samtools", "bwa", "bowtie2", "varscan"):
+        for name in ("samtools", "bwa", "bowtie2", "varscan", "exonerate", "cap3", "lastz"):
             with self.subTest(tool=name):
                 self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
                 self.assertNotIn(name, tools)
+        self.assertEqual(toolrunner.TOOLS["cd-hit-est"], ("condaCurrent", "cd-hit-est"))   # #199
+        self.assertNotIn("cd-hit", tools)
+        for name in ("blastn", "tblastn", "makeblastdb"):   # the blast package (#199)
+            self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
+        self.assertNotIn("blast", tools)
+
+    def test_blat_is_not_installed(self):
+        # #199: installed, never called; removed from the install (ADR-0008).
+        self.assertNotIn("blat", toolrunner.TOOLS)
+        for env in ENVS:
+            with self.subTest(env=env):
+                self.assertNotIn("blat", lock_packages(env))
+                self.assertNotRegex(read("envs", env + ".yml"), r"(?m)^\s*-\s*blat\b")
 
     def test_tabix_and_bgzip_are_its_htslibs(self):
         # #196: htslib 1.25 (from #194) ships both; tabix 1.11 and its htslib 1.10.2 left the tools env.

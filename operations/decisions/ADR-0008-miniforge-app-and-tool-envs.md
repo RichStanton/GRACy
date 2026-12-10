@@ -195,3 +195,29 @@ This is step 1 (#193): nothing a tool does may change.
   Bioconda's 2.1.5 wrapper merges regions with `bcftools concat` instead of `lofreq vcfset`, so the
   VCFs differ only by AF's trailing zeros and header lines; both SNP-calling VCF goldens re-recorded
   (approved).
+
+## Addendum: the annotation tools to the current env; bedtools held (#199, 2026-12-10)
+
+- **Moved unchanged, at their last releases:** exonerate 2.4.0, cd-hit 4.8.1, cap3 10.2011. **blat
+  removed:** installed but never called.
+- **Upgraded:** lastz 1.04.00 → 1.04.60 (bioconda's "1.0.4" is lastz 1.04.00, 2017-03-12) and
+  blast 2.9.0 → 2.17.0 (blastn, tblastn, makeblastdb).
+- **bedtools held at 2.29.2, in `tools`** (decision 5: a tool that fails is held). From 2.30.0,
+  `bamtofastq` writes every record twice (bedtools2 issues #956, #1058, #1132; fixed on master after
+  2.31.1, the latest release). `joinScaffolds.py` feeds its output to cd-hit-est. The bar never
+  reached it (the joiner is the fallback); measured on the joiner's own input, 2.31.1 wrote the same
+  489 reads twice each. 2.29.2 can't join `current` (it needs xz 5.2; `current` has 5.8), so
+  `tools` doesn't empty here. `tests/test_bedtools_bamtofastq.py` fails on a bedtools that repeats
+  records; move bedtools once a release carries the fix. `install.sh` marks `tools` by bedtools now.
+- **BLAST+'s release notes were unreadable** (NCBI's Bookshelf page answers with a CAPTCHA), so
+  2.9.0's and 2.17.0's `-help` were diffed: `makeblastdb` builds v5 databases by default (was v4;
+  GRACy builds each database fresh) and splits at 3GB (was 1GB); `-task`, `-evalue`, `-dust`, outfmt
+  6's columns and `-num_threads` keep their defaults; `-out` names must be under 256 characters
+  (GRACy's are ≤ 28).
+- **Measured directly, beyond the bar:** lastz's three GRACy calls on 7 HCMV genomes,
+  byte-identical. blastn's calls (default megablast and `-task blastn`), byte-identical. tblastn
+  (40 loci × 7 genomes): the same hits, but 43 of 280 outputs differ in bit score (+1 to +26),
+  e-value and some HSP ends.
+- **The bar, after each step:** every golden matched (genotyping, SNP calling, reads filtering, ENA
+  submission and annotation in all three modes; 6 assembly modes with the consensus calls' applied
+  counts unchanged). Annotation picks the same models with 2.17.0's tblastn.

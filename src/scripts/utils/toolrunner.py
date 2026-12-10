@@ -28,9 +28,9 @@ HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 # GRACy's own Python is the app env's (python3: src/condaApp, Python 3.12); every tool is in the tools
 # env at the version it had under Miniconda (src/condaTools, Python 3.7; #193, ADR-0008). There is no
 # Python 2 (#17).
-_TOOLS = ("bam2fastq bedtools blastn blat cap3 cd-hit-est curl cutadapt "
-          "exonerate fastq_to_fasta fastuniq interleave-reads.py jellyfish lastz makeblastdb "
-          "normalize-by-median.py perl prinseq-lite.pl seqtk tblastn "
+_TOOLS = ("bam2fastq bedtools curl cutadapt "
+          "fastq_to_fasta fastuniq interleave-reads.py jellyfish "
+          "normalize-by-median.py perl prinseq-lite.pl seqtk "
           "trim_galore").split()
 # Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
 # (#17, ADR-0005): ragout 2.3, mummer 3.23, frozen at their last release (bcftools moved to current,
@@ -39,8 +39,11 @@ _LEGACY = "nucmer ragout show-coords".split()
 
 # Upgraded, each once it passed its step's bar (#61), in the current env (src/condaCurrent, Python 3.11;
 # ADR-0008): samtools 1.25 (#194), bwa 0.7.19 and bowtie2 2.5.5 (#195); tabix and bgzip (htslib 1.25),
-# picard 3.5.0, java (openjdk 21) and varscan 2.4.6 (#196); bcftools 1.25 (#197).
-_CURRENT = "samtools bwa bowtie2 tabix bgzip picard java varscan bcftools".split()
+# picard 3.5.0, java (openjdk 21) and varscan 2.4.6 (#196); bcftools 1.25 (#197); exonerate, cd-hit and
+# cap3, moved unchanged, lastz 1.04.60 and blast 2.17.0 (#199; blat, never called, removed; bedtools
+# held at 2.29.2 in tools, its bamtofastq writing each read twice from 2.30).
+_CURRENT = ("samtools bwa bowtie2 tabix bgzip picard java varscan bcftools exonerate cd-hit-est cap3 "
+            "lastz blastn tblastn makeblastdb").split()
 
 TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaCurrent", name) for name in _CURRENT})

@@ -24,7 +24,7 @@ from test_toolrunner import RunnerTestCase, toolrunner, REPO  # noqa: E402
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 import genomeends  # noqa: E402
 
-BLASTN = os.path.join(REPO, "src", "condaTools", "bin", "blastn")
+BLASTN = os.path.join(REPO, "src", toolrunner.TOOLS["blastn"][0], "bin", "blastn")
 MERLIN_FASTA = os.path.join(REPO, "data", "merlinReference", "hcmv_genome.fasta")
 
 

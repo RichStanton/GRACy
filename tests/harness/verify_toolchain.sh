@@ -78,18 +78,17 @@ run current bcftools    "$CC/bcftools" --version
 
 echo "=== condaTools (every other tool, #193) ==="
 run tools bedtools      "$C/bedtools" --version
-run tools blastn        "$C/blastn" -version
-run tools tblastn       "$C/tblastn" -version
-run tools makeblastdb   "$C/makeblastdb" -version
-run tools blat          "$C/blat"
-run tools cap3          "$C/cap3"
-run tools cd-hit-est    "$C/cd-hit-est" -h
+run current cap3        "$CC/cap3"
+run current cd-hit-est  "$CC/cd-hit-est" -h
 run tools cutadapt      "$C/cutadapt" --version
-run tools exonerate     "$C/exonerate" --version
+run current exonerate   "$CC/exonerate" --version
+run current lastz       "$CC/lastz" --version
+run current blastn      "$CC/blastn" -version
+run current tblastn     "$CC/tblastn" -version
+run current makeblastdb "$CC/makeblastdb" -version
 run tools fastq_to_fasta "$C/fastq_to_fasta" -h
 run tools fastuniq      "$C/fastuniq"
 run tools jellyfish     "$C/jellyfish" --version
-run tools lastz         "$C/lastz" --version
 run tools seqtk         "$C/seqtk"
 run tools bam2fastq     "$C/bam2fastq" --version
 run tools trim_galore   "$PERL" "$C/trim_galore" --version

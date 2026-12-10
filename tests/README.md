@@ -132,6 +132,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   VCFs changed, because bioconda's 2.1.5 wrapper merges its regions with `bcftools concat` instead of
   `lofreq vcfset` (AF without trailing zeros, bcftools' and every region's header lines); the calls,
   AF values, QUAL and FILTER are identical, at `--threads` 1 and 4 alike.
+  Those goldens held one run's time in `##bcftools_concatCommand=…; Date=`, so no other run matched
+  them; the fingerprint replaces it with `<DATE>` (as it drops `##fileDate`), and both were
+  re-recorded for #199 (the same records).
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

@@ -21,6 +21,8 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "assembly", "utils")
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+import toolrunner  # noqa: E402
 
 
 
@@ -111,19 +113,22 @@ class TestStage3Helpers(HelperTestCase):
     """#42: the scaffolding helpers (run from inside 3_scaffoldsOrientation/)."""
 
     def test_create_center_scaffold_exits_nonzero_when_bowtie2_fails(self):
-        self.tool("condaTools", "bowtie2-build", "pass")    # a python script (run via python3)
-        self.tool("condaTools", "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
+        # Each fake in the env the runner names (bowtie2, samtools, lastz: current; #195, #199).
+        env = lambda name: toolrunner.TOOLS[name][0]  # noqa: E731
+        self.tool(env("bowtie2-build"), "python", 'exec %s "$@"' % sys.executable)
+        self.tool(env("bowtie2-build"), "bowtie2-build", "pass")    # a python script, run by its env's python
+        self.tool(env("bowtie2"), "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
         ran_after = os.path.join(self.work, "ran_after_failure")
         for later in ("samtools", "bam2fastq", "lastz"):
-            self.tool("condaTools", later, "touch %s" % ran_after)
+            self.tool(env(later), later, "touch %s" % ran_after)
         proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2")
         self.assertNotEqual(proc.returncode, 0, "bowtie2 failed but the helper reported success")
-        self.assertIn("bowtie2", proc.stderr)
+        self.assertIn("reads file is corrupt", proc.stderr)   # bowtie2 ran and failed, not "not installed"
         self.assertFalse(os.path.exists(ran_after),
                          "the helper carried on past the failed bowtie2 instead of stopping")
 
     def test_gap_prediction_exits_nonzero_when_makeblastdb_fails(self):
-        self.tool("condaTools", "makeblastdb", 'echo "makeblastdb: cannot write database" >&2; exit 1')
+        self.tool(toolrunner.TOOLS["makeblastdb"][0], "makeblastdb", 'echo "makeblastdb: cannot write database" >&2; exit 1')
         scaffold = self.write("longestScaffold.fasta", ">s\nACGTACGTACGT\n")
         self.write("hcmv_genomes.fasta", ">g1\nACGTACGTACGT\n")
         proc = self.helper("gapPrediction.py", scaffold, "r_1.fq", "r_2.fq", self.inst + "/")
@@ -188,7 +193,7 @@ class TestStage6Helpers(HelperTestCase):
     """#45: final-consensus helpers."""
 
     def test_complete_genome2_stops_when_lastz_fails(self):
-        self.tool("condaTools", "lastz", 'echo "lastz: bad target" >&2; exit 1')
+        self.tool(toolrunner.TOOLS["lastz"][0], "lastz", 'echo "lastz: bad target" >&2; exit 1')
         # the pipeline copies biomodule.py into the stage folder before running this helper
         shutil.copy(os.path.join(REPO, "src", "scripts", "utils", "biomodule.py"), self.work)
         self.write("finalScaffold.fasta", ">finalScaffold\n" + "ACGT" * 2000 + "\n")

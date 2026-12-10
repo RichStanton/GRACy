@@ -90,7 +90,7 @@ run current tblastn     "$CC/tblastn" -version
 run current makeblastdb "$CC/makeblastdb" -version
 run current fastq_to_fasta "$CC/fastq_to_fasta" -h
 run current fastuniq    "$CC/fastuniq"
-run tools jellyfish     "$C/jellyfish" --version
+run current jellyfish   "$CC/jellyfish" --version
 run current seqtk       "$CC/seqtk"
 run current trim_galore "$PERL" "$CC/trim_galore" --version
 run current prinseq     "$PERL" "$CC/prinseq-lite.pl" --version

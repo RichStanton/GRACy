@@ -156,7 +156,7 @@ class TestStage4Helpers(HelperTestCase):
 
     def test_varscan_filter_exits_nonzero_when_jellyfish_fails(self):
         # Indel validation (-g 1, used by the final consensus) counts k-mers with jellyfish first.
-        self.tool("condaTools", "jellyfish", 'echo "jellyfish: out of memory" >&2; exit 1')
+        self.tool(toolrunner.TOOLS["jellyfish"][0], "jellyfish", 'echo "jellyfish: out of memory" >&2; exit 1')
         vcf = self.write("output.vcf", "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n")
         ref = self.write("genome.fasta", ">g\nACGTACGTACGT\n")
         proc = self.helper("varscanFilter.py", "-i", vcf, "-o", "out.vcf", "-g", "1",

@@ -21,7 +21,7 @@ ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "sp
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "jellyfish": "2.2.10", "bedtools": "2.29.2",
+    "bedtools": "2.29.2",
 }
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
@@ -35,7 +35,8 @@ CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     # #200, moved unchanged (their last releases); screed is khmer's FASTQ reader
                     "khmer": "3.0.0a3", "screed": "1.0.4", "prinseq": "0.20.4", "fastuniq": "1.1",
                     "fastx_toolkit": "0.0.14",
-                    "trim-galore": "0.6.11", "cutadapt": "5.2", "seqtk": "1.5"}   # #200
+                    "trim-galore": "0.6.11", "cutadapt": "5.2", "seqtk": "1.5",
+                    "kmer-jellyfish": "2.3.1"}   # #200 (jellyfish 2.3 is packaged as kmer-jellyfish)
 
 
 def read(*parts):
@@ -152,7 +153,7 @@ class TheCurrentEnv(unittest.TestCase):
         for name, package in (("interleave-reads.py", "khmer"), ("normalize-by-median.py", "khmer"),
                               ("prinseq-lite.pl", "prinseq"), ("fastuniq", "fastuniq"),
                               ("fastq_to_fasta", "fastx_toolkit"),
-                              ("trim_galore", "trim-galore"), ("cutadapt", "cutadapt"), ("seqtk", "seqtk")):   # #200
+                              ("trim_galore", "trim-galore"), ("cutadapt", "cutadapt"), ("seqtk", "seqtk"), ("jellyfish", "jellyfish")):   # #200
             with self.subTest(tool=name):
                 self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
                 self.assertNotIn(package, tools)

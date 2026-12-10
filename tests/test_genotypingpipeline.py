@@ -18,7 +18,7 @@ sys.path.insert(0, UTILS)
 import batch  # noqa: E402
 import genotypingpipeline as gp  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_toolrunner import FakeInstall  # noqa: E402
+from test_toolrunner import FakeInstall, toolrunner  # noqa: E402
 
 GOOD_1 = "@r1/1\nACGT\n+\nIIII\n"
 GOOD_2 = "@r1/2\nACGT\n+\nIIII\n"
@@ -212,10 +212,11 @@ class TheThreadsAndHashSize(Batch):
         self.addCleanup(self.inst.cleanup)
         self.calls = os.path.join(self.dir, "calls.txt")
         record = 'echo "$(basename "$0") $*" >> %s' % self.calls
-        self.inst.tool("condaCurrent", "bowtie2", record)   # #195
-        self.inst.tool("condaTools", "jellyfish", record)
-        self.inst.tool("condaTools", "fastuniq", record + '\ntouch "$6" "$8"')   # -i list -t q -o <1> -p <2>
-        self.inst.tool("condaCurrent", "samtools", record + '\necho "ref\t1\t10"')   # depth: one position, depth 10
+        env = lambda tool: toolrunner.TOOLS[tool][0]  # noqa: E731   each fake where the runner runs it
+        self.inst.tool(env("bowtie2"), "bowtie2", record)
+        self.inst.tool(env("jellyfish"), "jellyfish", record)
+        self.inst.tool(env("fastuniq"), "fastuniq", record + '\ntouch "$6" "$8"')   # -i list -t q -o <1> -p <2>
+        self.inst.tool(env("samtools"), "samtools", record + '\necho "ref\t1\t10"')   # depth: one position, depth 10
         self.db = os.path.join(self.dir, "db.txt")
         with open(self.db, "w") as fh:
             fh.write("gene\tgenotype\tkmers\nul1\tG1\tACGTACGTACGTACGTA\n")

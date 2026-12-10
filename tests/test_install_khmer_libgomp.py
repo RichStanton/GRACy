@@ -22,17 +22,17 @@ import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTALL_SH = os.path.join(REPO, "install.sh")
-CONDA_PY = os.path.join(REPO, "src", "condaTools", "bin", "python")   # khmer is in the tools env (#193)
+CONDA_PY = os.path.join(REPO, "src", "condaCurrent", "bin", "python")   # khmer is in the current env (#200)
 
 
 class InstallLibgompGuard(unittest.TestCase):
     """khmer's _khmer extension needs libgomp.so.1 at import, and the bioconda khmer package doesn't
-    pull it in: the tools env names it (#11; an env file and lock since #193)."""
+    pull it in: the env khmer is in names it (#11; an env file and lock since #193; current since #200)."""
 
-    def test_the_tools_env_has_libgomp_with_khmer(self):
-        with open(os.path.join(REPO, "envs", "tools.yml")) as fh:
+    def test_the_current_env_has_libgomp_with_khmer(self):
+        with open(os.path.join(REPO, "envs", "current.yml")) as fh:
             self.assertRegex(fh.read(), r"(?m)^\s*- libgomp\b")
-        with open(os.path.join(REPO, "envs", "tools.lock")) as fh:
+        with open(os.path.join(REPO, "envs", "current.lock")) as fh:
             lock = fh.read()
         self.assertRegex(lock, r"/libgomp-\d")
         self.assertIn("/khmer-3.0.0a3-", lock)
@@ -41,7 +41,7 @@ class InstallLibgompGuard(unittest.TestCase):
 class KhmerImportsGuard(unittest.TestCase):
     """The real thing: on a machine with the toolchain, khmer must import."""
 
-    @unittest.skipUnless(os.path.exists(CONDA_PY), "the tools env (src/condaTools) not installed")
+    @unittest.skipUnless(os.path.exists(CONDA_PY), "the current env (src/condaCurrent) not installed")
     def test_khmer_imports_in_bundled_env(self):
         result = subprocess.run(
             [CONDA_PY, "-c", "import khmer; print(khmer.__version__)"],
@@ -49,7 +49,7 @@ class KhmerImportsGuard(unittest.TestCase):
         )
         self.assertEqual(
             result.returncode, 0,
-            "khmer failed to import in src/conda — libgomp.so.1 likely missing:\n%s"
+            "khmer failed to import in src/condaCurrent — libgomp.so.1 likely missing:\n%s"
             % result.stdout.decode(errors="replace"),
         )
 

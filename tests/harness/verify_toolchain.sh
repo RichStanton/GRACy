@@ -88,15 +88,15 @@ run current lastz       "$CC/lastz" --version
 run current blastn      "$CC/blastn" -version
 run current tblastn     "$CC/tblastn" -version
 run current makeblastdb "$CC/makeblastdb" -version
-run tools fastq_to_fasta "$C/fastq_to_fasta" -h
-run tools fastuniq      "$C/fastuniq"
+run current fastq_to_fasta "$CC/fastq_to_fasta" -h
+run current fastuniq    "$CC/fastuniq"
 run tools jellyfish     "$C/jellyfish" --version
 run tools seqtk         "$C/seqtk"
 run tools bam2fastq     "$C/bam2fastq" --version
 run tools trim_galore   "$PERL" "$C/trim_galore" --version
-run tools prinseq       "$PERL" "$C/prinseq-lite.pl" --version
-run tools interleave    "$PY" "$C/interleave-reads.py" --help
-run tools normalize     "$PY" "$C/normalize-by-median.py" --help
+run current prinseq     "$PERL" "$CC/prinseq-lite.pl" --version
+run current interleave  "$CC/python" "$CC/interleave-reads.py" --help
+run current normalize   "$CC/python" "$CC/normalize-by-median.py" --help
 
 echo "=== condaSpades (SPAdes 4.2.0, ADR-0002) ==="
 run spades spades.py    "$CS/python" "$CS/spades.py" --version      # as toolrunner runs it

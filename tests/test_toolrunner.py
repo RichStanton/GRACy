@@ -127,7 +127,8 @@ class TestToolResolution(RunnerTestCase):
         # an upgraded tool in condaCurrent (samtools 1.25, #194).
         self.assertEqual(r.argv("bedtools"), ["/opt/gracy/src/condaTools/bin/bedtools"])   # held (#199)
         for tool in ("exonerate", "cd-hit-est", "cap3", "lastz", "blastn", "tblastn", "makeblastdb",   # #199
-                     "perl", "curl"):   # #200
+                     "perl", "curl", "prinseq-lite.pl", "fastuniq", "fastq_to_fasta",   # #200
+                     "interleave-reads.py", "normalize-by-median.py"):
             self.assertEqual(r.argv(tool), ["/opt/gracy/src/condaCurrent/bin/" + tool])
         self.assertEqual(r.argv("samtools"), ["/opt/gracy/src/condaCurrent/bin/samtools"])
         self.assertEqual(r.argv("bwa"), ["/opt/gracy/src/condaCurrent/bin/bwa"])   # #195

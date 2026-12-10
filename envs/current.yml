@@ -31,3 +31,9 @@ dependencies:
   - lastz=1.04.60     # #199: from 1.04.00 (bioconda "1.0.4", tools)
   - blast=2.17.0      # #199: from 2.9.0 (tools)
   - curl=8.23.0        # #200: ENA submission's uploads; from 7.68.0 (tools). Already here (blast's); 8.24.0 needs a new libcurl, which htslib and blast link
+  - khmer=3.0.0a3      # #200: moved unchanged (tools); its last release, whose builds stop at Python 3.11
+  - screed=1.0.4       # khmer's FASTQ reader, held with it
+  - libgomp            # khmer's OpenMP runtime, which its package doesn't pull in (#11)
+  - prinseq=0.20.4     # #200: moved unchanged (tools); its last release
+  - fastuniq=1.1       # #200: moved unchanged (tools); its last release
+  - fastx_toolkit=0.0.14   # #200: moved unchanged (tools); its last release

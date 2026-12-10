@@ -21,11 +21,10 @@ ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "sp
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "trim-galore": "0.5.0",
-    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3",
-    "bedtools": "2.29.2", "fastx_toolkit": "0.0.14",
+    "jellyfish": "2.2.10", "cutadapt": "2.6", "trim-galore": "0.5.0",
+    "bam2fastq": "1.1.0", "seqtk": "1.3", "bedtools": "2.29.2",
     # what the tools read and write with, held too
-    "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8",
+    "dnaio": "0.3", "xopen": "0.7.3", "fastqc": "0.11.8",
 }
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
@@ -35,7 +34,10 @@ CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     "exonerate": "2.4.0", "cd-hit": "4.8.1", "cap3": "10.2011",   # #199, moved unchanged
                     "lastz": "1.04.60",   # #199
                     "blast": "2.17.0",   # #199
-                    "perl": "5.32.1", "curl": "8.23.0"}   # #200
+                    "perl": "5.32.1", "curl": "8.23.0",   # #200
+                    # #200, moved unchanged (their last releases); screed is khmer's FASTQ reader
+                    "khmer": "3.0.0a3", "screed": "1.0.4", "prinseq": "0.20.4", "fastuniq": "1.1",
+                    "fastx_toolkit": "0.0.14"}
 
 
 def read(*parts):
@@ -151,6 +153,13 @@ class TheCurrentEnv(unittest.TestCase):
         for name in ("blastn", "tblastn", "makeblastdb"):   # the blast package (#199)
             self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
         self.assertNotIn("blast", tools)
+        # #200: khmer's scripts, prinseq, fastuniq and fastx_toolkit's fastq_to_fasta
+        for name, package in (("interleave-reads.py", "khmer"), ("normalize-by-median.py", "khmer"),
+                              ("prinseq-lite.pl", "prinseq"), ("fastuniq", "fastuniq"),
+                              ("fastq_to_fasta", "fastx_toolkit")):
+            with self.subTest(tool=name):
+                self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
+                self.assertNotIn(package, tools)
 
     def test_blat_is_not_installed(self):
         # #199: installed, never called; removed from the install (ADR-0008).

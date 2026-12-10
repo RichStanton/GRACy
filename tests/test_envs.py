@@ -2,8 +2,8 @@
 
 GRACy's own Python (the app env) is separate from the bioinformatics tools (the tools env, every tool
 at the version it had under Miniconda), and only conda-forge and bioconda are used: Anaconda's own
-channels need a paid licence for organisations of 200+ people. bam2fastq alone comes from its
-author's channel until #200 replaces it. These are text checks on the repo: they run without conda.
+channels need a paid licence for organisations of 200+ people (bam2fastq, on its author's channel
+only, was replaced by samtools in #200). These are text checks on the repo: they run without conda.
 """
 
 import os
@@ -21,11 +21,7 @@ ENVS = {"app": "condaApp", "current": "condaCurrent", "tools": "condaTools", "sp
 CHANNELS = ("https://conda.anaconda.org/conda-forge/", "https://conda.anaconda.org/bioconda/")
 # Held at today's versions in step 1 (the old base env's, #193): the tool steps #194-#200 move them.
 TOOL_VERSIONS = {
-    "jellyfish": "2.2.10", "cutadapt": "2.6", "khmer": "3.0.0a3", "trim-galore": "0.5.0",
-    "bam2fastq": "1.1.0", "fastuniq": "1.1", "prinseq": "0.20.4", "seqtk": "1.3",
-    "bedtools": "2.29.2", "fastx_toolkit": "0.0.14",
-    # what the tools read and write with, held too
-    "dnaio": "0.3", "xopen": "0.7.3", "screed": "1.0.4", "fastqc": "0.11.8", "perl": "5.26.2",
+    "bedtools": "2.29.2",
 }
 # Moved into the current env once each passed its step's bar (#61), pinned exactly.
 CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
@@ -34,7 +30,13 @@ CURRENT_VERSIONS = {"samtools": "1.25", "htslib": "1.25",   # #194
                     "openjdk": "21.0.8", "r-base": "4.2.3", "bcftools": "1.25",   # #197 (re-pinned beside bcftools)
                     "exonerate": "2.4.0", "cd-hit": "4.8.1", "cap3": "10.2011",   # #199, moved unchanged
                     "lastz": "1.04.60",   # #199
-                    "blast": "2.17.0"}   # #199
+                    "blast": "2.17.0",   # #199
+                    "perl": "5.32.1", "curl": "8.23.0",   # #200
+                    # #200, moved unchanged (their last releases); screed is khmer's FASTQ reader
+                    "khmer": "3.0.0a3", "screed": "1.0.4", "prinseq": "0.20.4", "fastuniq": "1.1",
+                    "fastx_toolkit": "0.0.14",
+                    "trim-galore": "0.6.11", "cutadapt": "5.2", "seqtk": "1.5",
+                    "kmer-jellyfish": "2.3.1"}   # #200 (jellyfish 2.3 is packaged as kmer-jellyfish)
 
 
 def read(*parts):
@@ -67,10 +69,7 @@ class EveryEnvIsDescribed(unittest.TestCase):
         for env in ENVS:
             for name, (version, url) in lock_packages(env).items():
                 with self.subTest(env=env, package=name):
-                    if env == "tools" and name == "bam2fastq":   # its author's channel only, until #200
-                        self.assertTrue(url.startswith("https://conda.anaconda.org/yuxiang/"), url)
-                    else:
-                        self.assertTrue(url.startswith(CHANNELS), url)
+                    self.assertTrue(url.startswith(CHANNELS), url)
 
     def test_the_env_files_name_no_anaconda_channel(self):
         for env in ENVS:
@@ -127,12 +126,17 @@ class TheCurrentEnv(unittest.TestCase):
         # The newest every tool bound for it has a build for (khmer 3.0.0a3's stop at 3.11).
         self.assertTrue(lock_packages("current")["python"][0].startswith("3.11."))
 
-    def test_its_perl_is_the_tools_envs_while_both_have_one(self):
-        # Its bin is first on PATH, so `#!/usr/bin/env perl` scripts (trim_galore, prinseq, fastqc, the
-        # bowtie2 wrapper) run its perl: moving perl is #200's step, not a side effect of another (#195).
-        current, tools = lock_packages("current"), lock_packages("tools")
-        if "perl" in current and "perl" in tools:
-            self.assertEqual(current["perl"][0], tools["perl"][0])
+    def test_perl_and_curl_are_run_from_it(self):
+        # #200: perl 5.32.1, what bioconda's Perl packages build against. Its bin is first on PATH, so
+        # every `#!/usr/bin/env perl` script (trim_galore, prinseq, fastqc) runs it too. curl does
+        # ENA submission's uploads. perl-perl4-corelibs has no 5.32 build; GapFiller's one use of it,
+        # getopts.pl, is core Getopt::Std now.
+        for name in ("perl", "curl"):
+            with self.subTest(tool=name):
+                self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
+        for env in ENVS:
+            with self.subTest(env=env):
+                self.assertNotIn("perl-perl4-corelibs", lock_packages(env))
 
     def test_a_moved_tool_is_run_from_it_and_gone_from_the_tools_env(self):
         tools = lock_packages("tools")
@@ -145,6 +149,16 @@ class TheCurrentEnv(unittest.TestCase):
         for name in ("blastn", "tblastn", "makeblastdb"):   # the blast package (#199)
             self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
         self.assertNotIn("blast", tools)
+        # #200: khmer's scripts, prinseq, fastuniq and fastx_toolkit's fastq_to_fasta
+        for name, package in (("interleave-reads.py", "khmer"), ("normalize-by-median.py", "khmer"),
+                              ("prinseq-lite.pl", "prinseq"), ("fastuniq", "fastuniq"),
+                              ("fastq_to_fasta", "fastx_toolkit"),
+                              ("trim_galore", "trim-galore"), ("cutadapt", "cutadapt"), ("seqtk", "seqtk"), ("jellyfish", "jellyfish")):   # #200
+            with self.subTest(tool=name):
+                self.assertEqual(toolrunner.TOOLS[name], ("condaCurrent", name))
+                self.assertNotIn(package, tools)
+        for package in ("dnaio", "xopen", "fastqc"):   # cutadapt's reader and Trim Galore's QC, with them
+            self.assertNotIn(package, tools)
 
     def test_blat_is_not_installed(self):
         # #199: installed, never called; removed from the install (ADR-0008).

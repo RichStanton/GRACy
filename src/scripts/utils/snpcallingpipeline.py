@@ -133,7 +133,7 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 		prefix2 = ((read2.split("/"))[-1]).replace(".fq","")
 
 	ctx.stage = "quality filtering"
-	runner.run("trim_galore", "--path_to_cutadapt", installationDirectory+"src/condaTools/bin/cutadapt", "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
+	runner.run("trim_galore", "--path_to_cutadapt", runner.argv("cutadapt")[0], "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
 
 	log("*  *  Performing deduplication....")
 

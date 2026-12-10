@@ -12,6 +12,7 @@ numThreads = sys.argv[4]
 # runner through the installation directory rather than this file's location (#42, ADR-0004).
 sys.path.insert(0, installationDirectory + "src/scripts/utils")
 from toolrunner import ToolRunner  # noqa: E402
+from bamfastq import bam_to_fastq  # noqa: E402
 runner = ToolRunner(installationDirectory)
 
 shutil.copy(installationDirectory+"data/merlinReference/hcmv_genome.fasta", ".")
@@ -27,7 +28,7 @@ runner.run("samtools", "view", "-F", "12", "-b", "alignment.bam", stdout="botMap
 runner.run("samtools", "view", "-f", "4", "-F", "8", "-b", "alignment.bam", stdout="oneMapped.bam")
 runner.run("samtools", "view", "-f", "8", "-F", "4", "-b", "alignment.bam", stdout="twoMapped.bam")
 runner.run("samtools", "merge", "all.bam", "botMapped.bam", "oneMapped.bam", "twoMapped.bam")
-runner.run("bam2fastq", "-o", "reads#.fastq", "all.bam")
+bam_to_fastq(runner, "all.bam", "reads")   # reads_1.fastq, reads_2.fastq (#200)
 # SPAdes runs from its own env (src/condaSpades, SPAdes 4.x); see ADR-0002.
 runner.run("spades.py", "-1", "reads_1.fastq", "-2", "reads_2.fastq", "--cov-cutoff", "auto", "--careful", "-k", "51,61,71", "-o", "centerScaffold")
 #Following command replaced by the following

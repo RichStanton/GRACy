@@ -15,6 +15,7 @@ import unittest
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "utils")
 sys.path.insert(0, UTILS)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))   # test_toolrunner's FakeInstall
 
 import batch  # noqa: E402
 import readsfilteringpipeline as rfp  # noqa: E402
@@ -366,3 +367,36 @@ class SharedPrefix(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrimGaloreIsGivenTheRunnersCutadapt(Batch):
+    """#200: trim_galore runs the cutadapt the runner's table names (`--path_to_cutadapt`), not a
+    path built here, and is passed `--paired` (it was `-paired`, which only Perl's option parser
+    took)."""
+
+    def setUp(self):
+        super().setUp()
+        from test_toolrunner import FakeInstall, toolrunner
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        self.calls = os.path.join(self.dir, "calls.txt")
+        # Records its arguments and writes the trimmed pair as trim_galore names it.
+        self.inst.tool(toolrunner.TOOLS["trim_galore"][0], "trim_galore",
+                       'echo "$*" >> %s; '
+                       'cp tempReads_140875_1.fastq tempReads_140875_1_val_1.fq; '
+                       'cp tempReads_140875_2.fastq tempReads_140875_2_val_2.fq' % self.calls)
+        self.cutadapt = self.inst.dir + "src/%s/bin/cutadapt" % toolrunner.TOOLS["cutadapt"][0]
+
+    def trim_galore_args(self, **overrides):
+        self.run_batch([self.pair("a")], trimming=True, installation_directory=self.inst.dir, **overrides)
+        with open(self.calls) as fh:
+            return [line.split() for line in fh]
+
+    def test_detected_adapters(self):
+        (args,) = self.trim_galore_args()
+        self.assertEqual(args[:3], ["--path_to_cutadapt", self.cutadapt, "--paired"])
+
+    def test_given_adapters(self):
+        (args,) = self.trim_galore_args(adapter1="AGATCGGAAGAGC", adapter2="AGATCGGAAGAGC")
+        self.assertEqual(args[:3], ["--path_to_cutadapt", self.cutadapt, "--paired"])
+        self.assertEqual(args[3:7], ["-a", "AGATCGGAAGAGC", "-a2", "AGATCGGAAGAGC"])

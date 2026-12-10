@@ -154,7 +154,7 @@ class RunSettingsReachTheTools(BatchFolder):
                                                log=self.lines.append)[0]
 
     def test_memory_goes_to_read_normalisation(self):
-        self.inst.tool("condaTools", "interleave-reads.py", "exit 0")
+        self.inst.tool(toolrunner.TOOLS["interleave-reads.py"][0], "interleave-reads.py", "exit 0")
         self.recording_tool("normalize-by-median.py")
         result = self.run_one(self.conf("s", Reads_quality_filter="no"), memory_gb=12)
         self.assertEqual(result.stage, "2 (de novo assembly)")

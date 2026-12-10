@@ -221,3 +221,34 @@ This is step 1 (#193): nothing a tool does may change.
 - **The bar, after each step:** every golden matched (genotyping, SNP calling, reads filtering, ENA
   submission and annotation in all three modes; 6 assembly modes with the consensus calls' applied
   counts unchanged). Annotation picks the same models with 2.17.0's tblastn.
+
+## Addendum: the reads tools, perl and curl to the current env; bam2fastq replaced (#200, 2026-12-10)
+
+- **perl 5.32.1 and curl 8.23.0 moved** (no step had covered them). perl-perl4-corelibs has no 5.32
+  build, so GapFiller's one use of it (`require "getopts.pl"`) is core `Getopt::Std` now; GapFiller,
+  `vcf-sort` and prinseq write byte-identical output on 5.32. curl is 8.23.0, not 8.24.0: 8.24.0 needs
+  a newer libcurl, which htslib and blast link.
+- **Moved unchanged, at their last releases:** khmer 3.0.0a3 (with screed 1.0.4 and libgomp), prinseq
+  0.20.4, fastuniq 1.1, fastx_toolkit 0.0.14.
+- **bam2fastq replaced** (decision 1's one exception to the channel rule, gone): `bamfastq.bam_to_fastq`
+  runs `samtools collate -f` then `samtools fastq -N` with each site's filter (all reads; aligned:
+  `-F 0x904`; unaligned: `-F 0x900 -f 4`), writing only complete pairs as bam2fastq did. Byte-identical
+  to bam2fastq on real BAMs with each filter; it leaves out secondary and supplementary records, which
+  bam2fastq paired with their primary (bowtie2, as GRACy runs it, writes neither).
+- **Upgraded:** trim-galore 0.5.0 → 0.6.11 (the Perl wrapper's last; the Rust 2.x line is #215) with
+  cutadapt 2.6 → 5.2 (dnaio 1.2.5, xopen 2.1.0; fastqc 0.13.0 comes with it, never run: GRACy doesn't
+  pass `--fastqc`). trim_galore is given the runner's cutadapt (`runner.argv`), not a fixed path, and
+  reads filtering passes `--paired` (was `-paired`). seqtk 1.3 → 1.5: `sample` draws the same reads
+  for a seed (`tests/test_seqtk_sample.py`). jellyfish 2.2.10 → 2.3.1 (packaged as `kmer-jellyfish`);
+  #149's `-s 100M` stays.
+- **Measured directly, beyond the bar** (`tests/_results/bar200/`): trim_galore's two GRACy calls on
+  the sample reads, byte-identical (the reads carry no adapter, so both versions fall back to the
+  Illumina adapter: this shows quality trimming and pairing, not adapter matching on real libraries);
+  getBestAssembly's 30 subsamples, byte-identical; every k-mer count at k=17 and k=50, identical.
+- **`tools` is not removed.** It holds only bedtools 2.29.2 (and Python 3.7), held since #199: no
+  release's `bamtofastq` writes each read once, and 2.29.2 can't share `current`'s xz. Kept as it is
+  (maintainer, 2026-12-10). The end state is `app` + `current` + `condaSpades` + `condaLegacy` +
+  `condaLofreq` + `tools` (bedtools) until a bedtools release carries the fix.
+- **The bar, after each of the six steps:** every golden matched (genotyping, SNP calling, reads
+  filtering, ENA submission and annotation in all three modes; 6 assembly modes with the consensus
+  calls' applied counts unchanged). No golden re-recorded.

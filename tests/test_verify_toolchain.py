@@ -69,14 +69,15 @@ class VerifyToolchain(unittest.TestCase):
     def test_missing_script_run_by_an_interpreter_is_missing_bin(self):
         # The interpreters exist; the scripts don't.
         found, out = self.results()
-        for key in (("tools", "interleave"), ("tools", "prinseq"), ("current", "bowtie2-build"),
+        for key in (("current", "interleave"), ("current", "prinseq"), ("current", "bowtie2-build"),
+                    ("current", "trim_galore"),   # #200
                     ("legacy", "ragout")):
             self.assertEqual(found.get(key), "MISSING-BIN", (key, out))
 
     def test_present_script_run_by_an_interpreter_is_ok(self):
-        self.tool("condaTools", "interleave-reads.py")
+        self.tool("condaCurrent", "interleave-reads.py")   # khmer's, in current since #200
         found, out = self.results()
-        self.assertEqual(found.get(("tools", "interleave")), "ok", out)
+        self.assertEqual(found.get(("current", "interleave")), "ok", out)
 
     def test_the_app_envs_python_and_libraries_are_checked(self):
         # #193: GRACy's own Python is the app env's; it must load PyQt5, Biopython, matplotlib,

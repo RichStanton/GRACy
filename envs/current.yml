@@ -13,10 +13,11 @@ dependencies:
   - samtools=1.25      # #194: from 1.3.1 (tools); brings the shared htslib 1.25, whose tabix and bgzip GRACy runs (#196)
   - bwa=0.7.19         # #195: from 0.7.17 (tools); "alignments identical to v0.7.17" (its NEWS)
   - bowtie2=2.5.5      # #195: from 2.3.5.1 (tools, with its tbb); bowtie2-build runs on this env's python
-  # bwa needs perl. This env's bin is first on PATH, so its perl is the one every `#!/usr/bin/env perl`
-  # tool script gets (trim_galore, prinseq-lite.pl, fastqc, the bowtie2 wrapper): held at the tools
-  # env's version (#195) until #200 moves perl.
-  - perl=5.26.2
+  # This env's bin is first on PATH, so its perl is the one every `#!/usr/bin/env perl` tool script gets
+  # (trim_galore, prinseq-lite.pl, fastqc, the bowtie2 wrapper), and GRACy runs GapFiller and vcf-sort
+  # with it. #200: from 5.26.2, to what bioconda's Perl packages build against (pl5321). There is no
+  # perl-perl4-corelibs for it: GapFiller's getopts.pl is core Getopt::Std now.
+  - perl=5.32.1
   - picard=3.5.0       # #196: from 2.21.9 (tools); needs Java 17+; KEY=value arguments still accepted
   - openjdk=21.0.8     # #196: from 8 (tools); runs picard, varscan (bare `java`, this env first on PATH) and webin-cli.
                        # #197: 21.0.10 -> 21.0.8, whose build takes icu 75 (bcftools' r-base needs it)
@@ -29,3 +30,14 @@ dependencies:
   - cap3=10.2011       # #199: moved unchanged (tools); its last release
   - lastz=1.04.60     # #199: from 1.04.00 (bioconda "1.0.4", tools)
   - blast=2.17.0      # #199: from 2.9.0 (tools)
+  - curl=8.23.0        # #200: ENA submission's uploads; from 7.68.0 (tools). Already here (blast's); 8.24.0 needs a new libcurl, which htslib and blast link
+  - khmer=3.0.0a3      # #200: moved unchanged (tools); its last release, whose builds stop at Python 3.11
+  - screed=1.0.4       # khmer's FASTQ reader, held with it
+  - libgomp            # khmer's OpenMP runtime, which its package doesn't pull in (#11)
+  - prinseq=0.20.4     # #200: moved unchanged (tools); its last release
+  - fastuniq=1.1       # #200: moved unchanged (tools); its last release
+  - fastx_toolkit=0.0.14   # #200: moved unchanged (tools); its last release
+  - cutadapt=5.2       # #200: from 2.6 (tools); trim_galore is given it by the runner's path
+  - trim-galore=0.6.11 # #200: from 0.5.0 (tools), the Perl wrapper's last; the Rust 2.x line is #215
+  - seqtk=1.5          # #200: from 1.3 (tools); `sample` draws the same reads for a seed (tests/test_seqtk_sample.py)
+  - kmer-jellyfish=2.3.1   # #200: jellyfish, from 2.2.10 (tools); 2.3 is packaged under this name

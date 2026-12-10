@@ -26,6 +26,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
 from alignment import align_pe
+from bamfastq import bam_to_fastq
 from shellfree import average_depth, count_lines   # were `| awk` and `| wc -l` stages
 from percent import format_percent   # summary percentages, rounded to 2 decimals (#75)
 from readpairs import get_prefix
@@ -339,12 +340,12 @@ def _host_removal(s):
 
 		s.log( "Extracting unmapped reads")
 
-		s.runner.run("bam2fastq", "--no-aligned", "--force", "--strict", "-o", "unmapped_140875#.fq", "hostAlignment_140875.bam")
+		bam_to_fastq(s.runner, "hostAlignment_140875.bam", "unmapped_140875", which="unaligned")   # #200
 
 		s.log( "Done!")
 
-		os.replace("unmapped_140875_1.fq", "tempReads_140875_1.fastq")
-		os.replace("unmapped_140875_2.fq", "tempReads_140875_2.fastq")
+		os.replace("unmapped_140875_1.fastq", "tempReads_140875_1.fastq")
+		os.replace("unmapped_140875_2.fastq", "tempReads_140875_2.fastq")
 		remove_files("hostAlignment_140875.bam")
 
 		s.log( "Calculating the number of host free reads")
@@ -370,10 +371,10 @@ def _trimming(s):
 		if len(s.settings.adapter1)>5 and len(s.settings.adapter2)>5:
 			adpt1 = s.settings.adapter1
 			adpt2 = s.settings.adapter2
-			s.runner.run("trim_galore", "--path_to_cutadapt", s.installationDirectory+"src/condaTools/bin/cutadapt", "-paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 		else:
-			s.runner.run("trim_galore", "--path_to_cutadapt", s.installationDirectory+"src/condaTools/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 		s.log( "Done!")
 

@@ -78,7 +78,7 @@ class TestGetBestAssembly(HelperTestCase):
 
     def setUp(self):
         super().setUp()
-        self.tool("condaTools", "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
+        self.tool(toolrunner.TOOLS["seqtk"][0], "seqtk", 'cat "$3"')            # seqtk sample -sSEED FILE N
         self.tool("condaSpades", "python", FAKE_SPADES)
         self.tool("condaSpades", "spades.py", "")
         self.r1 = self.write("s_1.fastq", READS50)
@@ -119,7 +119,7 @@ class TestStage3Helpers(HelperTestCase):
         self.tool(env("bowtie2-build"), "bowtie2-build", "pass")    # a python script, run by its env's python
         self.tool(env("bowtie2"), "bowtie2", 'echo "bowtie2: reads file is corrupt" >&2; exit 1')
         ran_after = os.path.join(self.work, "ran_after_failure")
-        for later in ("samtools", "bam2fastq", "lastz"):
+        for later in ("samtools", "lastz"):
             self.tool(env(later), later, "touch %s" % ran_after)
         proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2")
         self.assertNotEqual(proc.returncode, 0, "bowtie2 failed but the helper reported success")
@@ -156,7 +156,7 @@ class TestStage4Helpers(HelperTestCase):
 
     def test_varscan_filter_exits_nonzero_when_jellyfish_fails(self):
         # Indel validation (-g 1, used by the final consensus) counts k-mers with jellyfish first.
-        self.tool("condaTools", "jellyfish", 'echo "jellyfish: out of memory" >&2; exit 1')
+        self.tool(toolrunner.TOOLS["jellyfish"][0], "jellyfish", 'echo "jellyfish: out of memory" >&2; exit 1')
         vcf = self.write("output.vcf", "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tS\n")
         ref = self.write("genome.fasta", ">g\nACGTACGTACGT\n")
         proc = self.helper("varscanFilter.py", "-i", vcf, "-o", "out.vcf", "-g", "1",

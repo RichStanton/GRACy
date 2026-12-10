@@ -12,7 +12,6 @@ dependencies:
   - python=3.7.12
   - blast=2.9.0
   - lastz=1.0.4
-  - bedtools=2.29.2
   - jellyfish=2.2.10
   - cutadapt=2.6
   - dnaio=0.3          # cutadapt's FASTQ reader and writer, held with it

@@ -371,10 +371,10 @@ def _trimming(s):
 		if len(s.settings.adapter1)>5 and len(s.settings.adapter2)>5:
 			adpt1 = s.settings.adapter1
 			adpt2 = s.settings.adapter2
-			s.runner.run("trim_galore", "--path_to_cutadapt", s.installationDirectory+"src/condaTools/bin/cutadapt", "-paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 		else:
-			s.runner.run("trim_galore", "--path_to_cutadapt", s.installationDirectory+"src/condaTools/bin/cutadapt", "-paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
 		s.log( "Done!")
 

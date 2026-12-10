@@ -69,7 +69,8 @@ class VerifyToolchain(unittest.TestCase):
     def test_missing_script_run_by_an_interpreter_is_missing_bin(self):
         # The interpreters exist; the scripts don't.
         found, out = self.results()
-        for key in (("current", "interleave"), ("current", "prinseq"), ("current", "bowtie2-build"),   # #200
+        for key in (("current", "interleave"), ("current", "prinseq"), ("current", "bowtie2-build"),
+                    ("current", "trim_galore"),   # #200
                     ("legacy", "ragout")):
             self.assertEqual(found.get(key), "MISSING-BIN", (key, out))
 

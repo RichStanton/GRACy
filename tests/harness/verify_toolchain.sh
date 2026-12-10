@@ -82,7 +82,7 @@ echo "=== condaTools (every other tool, #193) ==="
 run tools bedtools      "$C/bedtools" --version
 run current cap3        "$CC/cap3"
 run current cd-hit-est  "$CC/cd-hit-est" -h
-run tools cutadapt      "$C/cutadapt" --version
+run current cutadapt    "$CC/cutadapt" --version
 run current exonerate   "$CC/exonerate" --version
 run current lastz       "$CC/lastz" --version
 run current blastn      "$CC/blastn" -version
@@ -92,7 +92,7 @@ run current fastq_to_fasta "$CC/fastq_to_fasta" -h
 run current fastuniq    "$CC/fastuniq"
 run tools jellyfish     "$C/jellyfish" --version
 run tools seqtk         "$C/seqtk"
-run tools trim_galore   "$PERL" "$C/trim_galore" --version
+run current trim_galore "$PERL" "$CC/trim_galore" --version
 run current prinseq     "$PERL" "$CC/prinseq-lite.pl" --version
 run current interleave  "$CC/python" "$CC/interleave-reads.py" --help
 run current normalize   "$CC/python" "$CC/normalize-by-median.py" --help

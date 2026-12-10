@@ -20,7 +20,7 @@ sys.path.insert(0, UTILS)
 
 import batch  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_toolrunner import FakeInstall  # noqa: E402
+from test_toolrunner import FakeInstall, toolrunner  # noqa: E402
 import snpcallingpipeline as scp  # noqa: E402
 
 GOOD_1 = "@r1/1\nACGT\n+\nIIII\n"
@@ -304,3 +304,15 @@ class ListFiles(Batch):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrimGaloreIsGivenTheRunnersCutadapt(FakeTools):
+    """#200: trim_galore runs the cutadapt the runner's table names, not a path built here."""
+
+    def test_path_to_cutadapt(self):
+        self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
+                       reference_fasta=self.reference)
+        with open(self.calls) as fh:
+            (args,) = [line.split()[1:] for line in fh if line.startswith("trim_galore ")]
+        cutadapt = self.inst.dir + "src/%s/bin/cutadapt" % toolrunner.TOOLS["cutadapt"][0]
+        self.assertEqual(args[:3], ["--path_to_cutadapt", cutadapt, "--paired"])

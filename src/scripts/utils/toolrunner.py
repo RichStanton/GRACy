@@ -28,7 +28,7 @@ HIDDEN = "<hidden>"   # what a secret is shown as (#50)
 # GRACy's own Python is the app env's (python3: src/condaApp, Python 3.12); every tool is in the tools
 # env at the version it had under Miniconda (src/condaTools, Python 3.7; #193, ADR-0008). There is no
 # Python 2 (#17).
-_TOOLS = "bedtools cutadapt jellyfish seqtk trim_galore".split()
+_TOOLS = "bedtools jellyfish seqtk".split()
 # Held at their old versions in a dedicated Python 3.6 env that replaced the Python 2 `conda2`
 # (#17, ADR-0005): ragout 2.3, mummer 3.23, frozen at their last release (bcftools moved to current,
 # #197; lofreq to its own env, #198).
@@ -39,11 +39,11 @@ _LEGACY = "nucmer ragout show-coords".split()
 # picard 3.5.0, java (openjdk 21) and varscan 2.4.6 (#196); bcftools 1.25 (#197); exonerate, cd-hit and
 # cap3, moved unchanged, lastz 1.04.60 and blast 2.17.0 (#199; blat, never called, removed; bedtools
 # held at 2.29.2 in tools, its bamtofastq writing each read twice from 2.30); perl 5.32.1 and curl;
-# khmer, prinseq, fastuniq and fastx_toolkit, moved unchanged (#200; bam2fastq replaced by samtools,
-# bamfastq.py).
+# khmer, prinseq, fastuniq and fastx_toolkit, moved unchanged, and trim-galore 0.6.11 with cutadapt 5.2
+# (#200; bam2fastq replaced by samtools, bamfastq.py).
 _CURRENT = ("samtools bwa bowtie2 tabix bgzip picard java varscan bcftools exonerate cd-hit-est cap3 "
             "lastz blastn tblastn makeblastdb perl curl "
-            "interleave-reads.py normalize-by-median.py prinseq-lite.pl fastuniq fastq_to_fasta").split()
+            "interleave-reads.py normalize-by-median.py prinseq-lite.pl fastuniq fastq_to_fasta trim_galore cutadapt").split()
 
 TOOLS = {name: ("condaTools", name) for name in _TOOLS}
 TOOLS.update({name: ("condaCurrent", name) for name in _CURRENT})

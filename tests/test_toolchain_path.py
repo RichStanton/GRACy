@@ -104,9 +104,12 @@ class TestVarscanActuallyRuns(unittest.TestCase):
     """
 
     def setUp(self):
-        self.varscan = os.path.join(REPO, "src", "condaTools", "bin", "varscan")
+        import toolrunner
+        # Where the runner runs it (condaCurrent since #196): a fixed condaTools path skipped on a
+        # fresh install (#61).
+        self.varscan = os.path.join(REPO, "src", toolrunner.TOOLS["varscan"][0], "bin", "varscan")
         if not os.path.exists(self.varscan):
-            self.skipTest("toolchain not installed (no src/condaTools/bin/varscan)")
+            self.skipTest("toolchain not installed (no %s)" % self.varscan)
 
     def test_varscan_runs_with_helper_applied(self):
         import toolpath

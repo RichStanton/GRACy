@@ -4,7 +4,7 @@
 # The heavy counterpart to tests/test_envs.py (#193, ADR-0008): that one proves the env files,
 # locks and install.sh say the right things; this proves they install on this machine. It clones
 # the repo's committed HEAD into a throwaway folder, runs that clone's install.sh, then checks that
-# each env (condaApp, condaCurrent, condaTools, condaSpades, condaLegacy) holds exactly the builds its lock names,
+# each env install.sh installs (condaApp, condaCurrent, condaTools, condaSpades, condaLegacy, condaLofreq) holds exactly the builds its lock names,
 # that nothing came from Anaconda's own channels, and that the clone's verify_toolchain.sh passes.
 #
 # Usage:   bash tests/harness/verify_install.sh [workdir]
@@ -27,7 +27,7 @@ echo "running install.sh (this takes several minutes) ..."
 ( cd "$CLONE" && bash install.sh ) > "$WORKDIR/install.out" 2>&1
 echo "install.sh exit $? (output: $WORKDIR/install.out)"
 
-for spec in app:condaApp current:condaCurrent tools:condaTools spades:condaSpades legacy:condaLegacy; do
+for spec in app:condaApp current:condaCurrent tools:condaTools spades:condaSpades legacy:condaLegacy lofreq:condaLofreq; do
   env=${spec%%:*}; folder=${spec#*:}
   if ! test -d "$CLONE/src/$folder/conda-meta"; then
     echo "  $folder: NOT INSTALLED"; fail=$((fail+1)); continue

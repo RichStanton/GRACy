@@ -79,7 +79,8 @@ class StderrFailures(RunnerTestCase):
         self.assertEqual(sorted(toolrunner.STDERR_FAILURES), ["prinseq-lite.pl"])
 
 
-PRINSEQ = os.path.join(REPO, "src", "condaTools", "bin", "prinseq-lite.pl")
+# Where the runner runs it (condaCurrent since #200): a fixed condaTools path skipped on a fresh install (#61).
+PRINSEQ = os.path.join(REPO, "src", toolrunner.TOOLS["prinseq-lite.pl"][0], "bin", "prinseq-lite.pl")
 
 
 @unittest.skipUnless(os.path.isfile(PRINSEQ), "bundled prinseq not installed")

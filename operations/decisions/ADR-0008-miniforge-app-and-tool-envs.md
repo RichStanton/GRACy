@@ -249,6 +249,11 @@ This is step 1 (#193): nothing a tool does may change.
   release's `bamtofastq` writes each read once, and 2.29.2 can't share `current`'s xz. Kept as it is
   (maintainer, 2026-12-10). The end state is `app` + `current` + `condaSpades` + `condaLegacy` +
   `condaLofreq` + `tools` (bedtools) until a bedtools release carries the fix.
+- **`tools` stays on Python 3.7** (end of life June 2023), the one env on an unsupported Python
+  without a tool that needs it (`condaLegacy`'s 3.6 is ragout's limit, ADR-0005). bedtools is C++ and
+  never runs it: it is the old env's, kept so the lock changes only by the tools removed from it
+  (#195's `--remove`). Re-solving `tools` on a supported Python would be a change to bedtools' only
+  env for no gain, with its own bar; it goes when `tools` does (maintainer, 2026-12-10, closing #61).
 - **The bar, after each of the six steps:** every golden matched (genotyping, SNP calling, reads
   filtering, ENA submission and annotation in all three modes; 6 assembly modes with the consensus
   calls' applied counts unchanged). No golden re-recorded.

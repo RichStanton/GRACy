@@ -77,6 +77,7 @@ run current varscan     "$CC/varscan"   # a wrapper running bare `java` (#33)
 run current bcftools    "$CC/bcftools" --version
 
 echo "=== condaTools (every other tool, #193) ==="
+run tools bedtools      "$C/bedtools" --version
 run tools blastn        "$C/blastn" -version
 run tools tblastn       "$C/tblastn" -version
 run tools makeblastdb   "$C/makeblastdb" -version
@@ -84,7 +85,6 @@ run current cap3        "$CC/cap3"
 run current cd-hit-est  "$CC/cd-hit-est" -h
 run tools cutadapt      "$C/cutadapt" --version
 run current exonerate   "$CC/exonerate" --version
-run current bedtools    "$CC/bedtools" --version
 run tools fastq_to_fasta "$C/fastq_to_fasta" -h
 run tools fastuniq      "$C/fastuniq"
 run tools jellyfish     "$C/jellyfish" --version

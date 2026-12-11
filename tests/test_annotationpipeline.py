@@ -23,6 +23,7 @@ import annotationpipeline as ap  # noqa: E402
 import toolrunner  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_toolrunner import FakeInstall  # noqa: E402
+from test_local_identity_score import ANY_LETTER  # noqa: E402
 
 
 class Batch(unittest.TestCase):
@@ -508,6 +509,7 @@ class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
     """#167: pass 1's negative-strand downstream start search now stops at the first stop codon, as the
     other three start searches do, and the locus goes to refinement like any failed search."""
 
+    @unittest.skipUnless(ANY_LETTER, "this Biopython's PairwiseAligner can't score '*' (CI's 1.76, #238)")
     def test_a_stop_before_the_first_atg_stops_the_search(self):
         # Read downstream: GCT, TAA, GCT, then ATG. It used to scan past the stop and take that ATG,
         # three codons in (a "valid" ORF short of the reference protein's start).

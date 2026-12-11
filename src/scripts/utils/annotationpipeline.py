@@ -97,10 +97,6 @@ class MissingLocus(Exception):
 		self.message = message or "Missing gene: locus "+locus+" did not provide any alignment"
 
 
-# A locus whose best tblastn hit has a higher e-value is a missing gene (#212). Measured on 9 strains
-# (Merlin and 8 from hcmv_genomes.fasta), every real gene's best hit is 1.7e-16 or lower (RL9A, a
-# 47-aa protein, the worst); on a 10 kb slice of Merlin, the best hit of a gene that isn't in it is
-# 8.8e-05, and UL128 cut out of Merlin gives 3.4. 1e-10 is about six orders of magnitude from both.
 # A local alignment scoring 1 per match, 0 per mismatch and nothing for gaps: what the deprecated
 # pairwise2's localxx gave (#225).
 _LOCALXX = PairwiseAligner(mode="local", match_score=1, mismatch_score=0, open_gap_score=0, extend_gap_score=0)
@@ -114,6 +110,34 @@ def _local_identity_score(a, b):
 	return _LOCALXX.score(a, b)
 
 
+class GenomeFileError(ValueError):
+	"""A genome given to annotate that isn't one FASTA genome sequence (#225). The genome fails in stage
+	"gene models" and the batch carries on."""
+
+
+def check_genome(path):
+	"""Refuse a genome file that isn't one FASTA genome sequence (#225): its first non-blank line must
+	start with '>', it must hold exactly one record, and that record must have sequence. Only the genome
+	given to annotate is checked. A leading comment is refused, not skipped: Biopython 1.86 skipped it
+	and 1.87 on raises. Raises GenomeFileError naming the file."""
+	name = os.path.basename(path)
+	with open(path) as fh:
+		lines = [line.strip() for line in fh if line.strip()]
+	if not lines:
+		raise GenomeFileError(name+" is empty")
+	if not lines[0].startswith(">"):
+		raise GenomeFileError(name+" is not a FASTA file: its first line doesn't start with '>'")
+	records = sum(1 for line in lines if line.startswith(">"))
+	if records > 1:
+		raise GenomeFileError("annotation takes one genome sequence per file; %s has %d records" % (name, records))
+	if len(lines) == 1:
+		raise GenomeFileError(name+" has a header but no sequence")
+
+
+# A locus whose best tblastn hit has a higher e-value is a missing gene (#212). Measured on 9 strains
+# (Merlin and 8 from hcmv_genomes.fasta), every real gene's best hit is 1.7e-16 or lower (RL9A, a
+# 47-aa protein, the worst); on a 10 kb slice of Merlin, the best hit of a gene that isn't in it is
+# 8.8e-05, and UL128 cut out of Merlin gives 3.4. 1e-10 is about six orders of magnitude from both.
 MAX_EVALUE = 1e-10
 
 
@@ -1166,11 +1190,12 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
                  installationDirectory, log):
 	"""Stage "gene models": every locus in proteinDB/, in directory order."""
 	ctx.stage = "gene models"
+	check_genome(genomeName)
 
 	remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
-	# A file with no FASTA records sets neither: makeblastdb, below, rejects it, as when these were only
-	# read inside the loop. Passing them to _annotate_locus needs them bound (#136).
+	# check_genome, above, has made sure there is one record (#225). Bound before the loop anyway, as
+	# _annotate_locus needs them (#136).
 	genomeSeq = assemblyName = None
 	for seq_record in SeqIO.parse(genomeName,"fasta"):
 		genomeSeq = str(seq_record.seq)

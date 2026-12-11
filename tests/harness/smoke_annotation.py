@@ -23,10 +23,11 @@ Usage (bundled interpreter; ~11 minutes per genome, so ~22 per run):
 
 Since the command-runner migration (#49) the module also writes <genome>_logFile.txt,
 <genome>_tools.log and batch_summary.txt: none is fingerprinted (the golden predates them); the
-batch summary is checked instead. --with-failing-sample puts a genome makeblastdb rejects
-(broken.fasta, not FASTA) first in the batch: it must fail alone in stage "gene models"
-(broken.fasta_FAILED, no annotation files), the summary must say 2 of 3, and the two real genomes
-must still match the golden.
+batch summary is checked instead. --with-failing-sample puts a genome that isn't FASTA
+(broken.fasta) first in the batch: it must fail alone in stage "gene models", refused by GRACy's input
+check (#225: broken.fasta_FAILED says "error: GenomeFileError: ..."; before, makeblastdb refused it),
+with no annotation files, the summary must say 2 of 3, and the two real genomes must still match the
+golden.
 
 --via-window (with --with-failing-sample) runs that batch through the real annotation window instead,
 offscreen, on its worker thread (#141): the genomes picked, the output folder entered, Run pressed, and
@@ -316,12 +317,15 @@ def fingerprints(out_dir, skip=()):
 
 # --- Per-genome failover (#49) -----------------------------------------------------------------
 BROKEN = "broken.fasta"
-FAILED_STAGE, FAILED_TOOL = "gene models", "makeblastdb"
+FAILED_STAGE = "gene models"
+# GRACy's input check refuses it before any tool runs (#225).
+FAILED_ERROR = "error: GenomeFileError: %s is not a FASTA file: its first line doesn't start with '>'" % BROKEN
 
 
 def write_broken_genome(folder):
-    """A "genome" that isn't FASTA: makeblastdb rejects it (exit 1) at the first locus. Before #49
-    that crashed the whole batch (an IndexError on the empty BLAST output)."""
+    """A "genome" that isn't FASTA: annotation's input check refuses it (#225); before that,
+    makeblastdb did (exit 1). Before #49 it crashed the whole batch (an IndexError on the empty BLAST
+    output)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / BROKEN
@@ -330,8 +334,8 @@ def write_broken_genome(folder):
 
 
 def check_batch(out_dir, ok, failed):
-    """Problems with the batch outcome: the summary's count, a FAILED marker naming stage and tool
-    and no annotation for each failed genome, no marker for the others. [] if as expected."""
+    """Problems with the batch outcome: the summary's count, a FAILED marker naming the stage and the
+    input check's GenomeFileError, and no annotation for each failed genome, no marker for the others. [] if as expected."""
     out_dir = Path(out_dir)
     problems = []
     summary = out_dir / "batch_summary.txt"
@@ -344,8 +348,9 @@ def check_batch(out_dir, ok, failed):
         text = marker.read_text() if marker.is_file() else ""
         if not text:
             problems.append("%s: no FAILED marker" % g)
-        elif "stage: %s" % FAILED_STAGE not in text or "tool: %s" % FAILED_TOOL not in text:
-            problems.append("%s: marker doesn't name stage %r and tool %s" % (g, FAILED_STAGE, FAILED_TOOL))
+        elif "stage: %s" % FAILED_STAGE not in text or FAILED_ERROR.replace(BROKEN, g) not in text:
+            problems.append("%s: marker doesn't name stage %r and the input check's GenomeFileError"
+                            % (g, FAILED_STAGE))
         for s in OUTPUT_SUFFIXES:
             if (out_dir / (g + s)).exists():
                 problems.append("%s: failed but has %s in the output folder (an annotation file)" % (g, g + s))
@@ -366,7 +371,7 @@ def main(argv=None):
     p.add_argument("--export-snp-fixture", type=Path, default=None,
                    help="copy Merlin's GFF + CDS (gzipped) here, as SNP-calling test input (#68)")
     p.add_argument("--with-failing-sample", action="store_true",
-                   help="put a genome makeblastdb rejects first: it must fail alone, the others still match (#49)")
+                   help="put a genome that isn't FASTA first: it must fail alone, the others still match (#49)")
     p.add_argument("--via-window", action="store_true",
                    help="with --with-failing-sample: run the batch through the real annotation window, "
                         "offscreen, and check its dialog and that it stayed responsive (#141)")

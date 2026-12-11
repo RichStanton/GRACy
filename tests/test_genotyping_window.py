@@ -322,6 +322,13 @@ class TheWindowDelegates(WindowTestCase):
         failed = batch.SampleResult("a", ok=False, stage="input check", reason="bad", marker="/o/a_1_FAILED")
         self.assertEqual(self.finished([failed]), window.QMessageBox.Warning)
 
+    def test_a_sample_with_warnings_makes_it_a_warning(self):
+        # #237: a likely mixed infection is genotyping's first warning; the dialog's icon follows
+        # batch.all_clean, as the other modules' do (#123).
+        warned = batch.SampleResult("a", ok=True, warnings=["likely mixed infection: 2 genes with 2+ genotypes (…)"],
+                                    log="/o/a_1_logFile.txt")
+        self.assertEqual(self.finished([warned]), window.QMessageBox.Warning)
+
     def test_a_bad_input_starts_no_batch(self):
         self.press_genotype()
         self.assertIsNone(self.ui.batch)

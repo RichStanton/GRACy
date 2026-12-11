@@ -310,9 +310,14 @@ window with `--via-window`.
 - Deduplicates the reads (`fastuniq`).
 - Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2 `-p <threads>`, #149) for the average depth; the
   detection threshold is that depth × the window's "minimum frequency" (default 0.02).
-- Counts 17-mers in both read files with jellyfish (`count -m 17 -s 100M -t <threads>`, then `merge`).
-  `-s` is only the initial hash size (`JELLYFISH_HASH_SIZE`), doubled as needed; each count on the smoke
-  reads peaks at ~367 MB (#149; it was `-s 6G -t 8`, ~9.3 GB, and the threads entry did nothing).
+- Counts 17-mers in both read files with one jellyfish count (`count -m 17 -s 100M -t <threads> -C
+  <dedup_1> <dedup_2>`, into `mer_counts.jf`), with no `merge` (#249: each mate had its own count, then
+  `merge`, which refuses hashes that doubled to different sizes, so a large sample with uneven mates
+  failed). The merge's output was also not marked canonical, so a query found a database k-mer only
+  if it was written in canonical form and about half were never counted; one `-C` count looks each up
+  on either strand. `-s` is only the initial hash size (`JELLYFISH_HASH_SIZE`), doubled as needed, so it never
+  changes the counts; the smoke reads peak at ~367 MB (#149; it was `-s 6G -t 8`, ~9.3 GB, and the
+  threads entry did nothing), a 5.98 M-pair clinical sample at 1.08 GB.
 - For each of 13 hypervariable genes (RL5A … UL146), queries the k-mers of each known genotype from
   the k-mer database (`kmerDB/mainDB_seqs_filtered.txt` by default; `mainDB_seqs.txt`,
   `mainDB_stats.txt` and `ambiguousKmers.txt` are also there, but the code reads only the chosen

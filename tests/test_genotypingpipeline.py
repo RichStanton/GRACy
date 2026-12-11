@@ -11,6 +11,8 @@ import sys
 import tempfile
 import unittest
 
+from Bio.Seq import Seq
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "utils")
 sys.path.insert(0, UTILS)
@@ -202,7 +204,8 @@ class TheInputsAreCheckedFirst(Batch):
 class TheThreadsAndHashSize(Batch):
     """#149: the window's threads setting did nothing: jellyfish count had -t 8 hard-coded and bowtie2
     ran on one thread. It now reaches both. jellyfish's -s is a fixed 100M (it was 6G, which peaked at
-    ~9 GB): only the initial hash size, doubled as needed, so the counts don't change. With a fake
+    ~9 GB): only the initial hash size, doubled as needed, so the counts don't change (and since #249
+    one count covers both mates, so there's no merge for a doubling to break). With a fake
     installation whose tools record their arguments; the sample fails after the counting, on the fake
     tools' empty outputs, which is far enough."""
 
@@ -229,14 +232,83 @@ class TheThreadsAndHashSize(Batch):
 
     def test_jellyfish_and_bowtie2_get_the_threads(self):
         calls = self.calls_for(3)
+        # One count over both mates, nothing merged (#249: two counts, then a merge that failed when
+        # the mates' hashes had doubled to different sizes).
         counts = [c for c in calls if c[:2] == ["jellyfish", "count"]]
-        self.assertEqual(len(counts), 2)
-        for c in counts:
-            self.assertEqual(c[c.index("-t") + 1], "3")
-            self.assertEqual(c[c.index("-s") + 1], "100M")
+        self.assertEqual(len(counts), 1)
+        self.assertEqual(counts[0][counts[0].index("-t") + 1], "3")
+        self.assertEqual(counts[0][counts[0].index("-s") + 1], "100M")
+        self.assertEqual(counts[0][-4:-2], ["a_1_noDup_1.fq", "a_2_noDup_2.fq"])
+        self.assertEqual([c for c in calls if c[:2] == ["jellyfish", "merge"]], [])
         bowtie2 = [c for c in calls if c[0] == "bowtie2"]
         self.assertEqual(len(bowtie2), 1)
         self.assertEqual(bowtie2[0][bowtie2[0].index("-p") + 1], "3")
+
+
+REAL_JELLYFISH = os.path.join(REPO, "src", toolrunner.TOOLS["jellyfish"][0], "bin", "jellyfish")
+MERLIN_READS = os.path.join(REPO, "testDataset", "reads", "merlin_%d.fastq")
+
+
+@unittest.skipUnless(os.path.isfile(REAL_JELLYFISH), "jellyfish not installed (%s)" % REAL_JELLYFISH)
+class UnevenMatesCount(Batch):
+    """#249: genotyping counted each mate with its own `jellyfish count`, then merged the two. jellyfish
+    doubles a hash as it fills (#149's 100M is only the starting size), and `jellyfish merge` refuses
+    hashes of different sizes, so a sample whose mates doubled differently failed in "k-mer counting"
+    (a 5.98 M-pair clinical sample: 2^27 vs 2^28). Here with the real jellyfish, a 1k starting hash and
+    mates of 1,000 and 10,000 reads (fastuniq's output, faked): it must complete, with the same ID card
+    as with 100M, where nothing doubles."""
+
+    def setUp(self):
+        super().setUp()
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        env = lambda tool: toolrunner.TOOLS[tool][0]  # noqa: E731
+        self.inst.tool(env("jellyfish"), "jellyfish", 'exec %s "$@"' % REAL_JELLYFISH)
+        self.inst.tool(env("bowtie2"), "bowtie2", ":")
+        self.inst.tool(env("samtools"), "samtools", 'echo "ref\t1\t10"')   # depth: coverage 10
+        mates = []
+        for mate, reads in ((1, 1000), (2, 10000)):
+            path = os.path.join(self.dir, "dedup_%d.fq" % mate)
+            with open(MERLIN_READS % mate) as src, open(path, "w") as out:
+                for i, line in enumerate(src):
+                    if i >= 4 * reads:
+                        break
+                    out.write(line)
+            mates.append(path)
+        self.inst.tool(env("fastuniq"), "fastuniq", 'cp %s "$6"; cp %s "$8"' % tuple(mates))
+        self.addCleanup(setattr, gp, "JELLYFISH_HASH_SIZE", gp.JELLYFISH_HASH_SIZE)
+
+    def id_card(self, hash_size, name, db_file=DB):
+        gp.JELLYFISH_HASH_SIZE = hash_size
+        self.batch_dir = os.path.join(self.dir, name)
+        [result] = self.run_batch([self.pair("s", read1=GOOD_1)], installation_directory=self.inst.dir, threads=1,
+                                  db_file=db_file)
+        if not result.ok:
+            with open(result.marker) as fh:
+                self.fail(fh.read())
+        with open(self.out("s_1_IDCard.txt")) as fh:
+            return fh.read()
+
+    def test_mates_that_double_differently_still_genotype_with_the_same_counts(self):
+        roomy = self.id_card("100M", "roomy")
+        self.assertIn("\t", roomy)   # some genotype called: the comparison means something
+        self.assertEqual(self.id_card("1k", "tiny"), roomy)
+
+    def test_a_kmer_counts_whichever_strand_the_database_holds_it_on(self):
+        """#249: `jellyfish merge` wrote a hash not marked canonical, though both counts were `-C`, so a
+        query found a database k-mer only if it was written in canonical form: about half were never
+        counted (smoke merlin, rl6: 25 k-mers matched, 47 since). The database with every k-mer
+        reverse-complemented must give the same ID card."""
+        flipped = os.path.join(self.dir, "flipped_db.txt")
+        with open(DB) as src, open(flipped, "w") as out:
+            out.write(src.readline())
+            for line in src:
+                gene, genotype, kmers = line.rstrip("\n").split("\t")
+                out.write("%s\t%s\t%s\n" % (gene, genotype, ",".join(
+                    str(Seq(k).reverse_complement()) if k else k for k in kmers.split(","))))
+        as_is = self.id_card("100M", "as_is")
+        self.assertIn("\t", as_is)   # some genotype called: the comparison means something
+        self.assertEqual(self.id_card("100M", "flipped", db_file=flipped), as_is)
 
 
 class MovedHelpers(unittest.TestCase):

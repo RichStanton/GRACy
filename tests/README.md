@@ -14,6 +14,13 @@ src/condaApp/bin/python -m unittest discover -s tests -v
 Plain `python3 -m unittest discover -s tests` also works, but PyQt5-dependent tests will
 be skipped unless PyQt5 is importable.
 
+**CI** (#238) installs every env with `install.sh` and runs the suite as
+`QT_QPA_PLATFORM=offscreen src/condaApp/bin/python tests/ci_run.py`: the same discovery, but any skip
+not in `ci_run.py`'s `ALLOWED_SKIPS` (test id → why) fails the run, since with every env installed a
+skip is a test that didn't run. A skip's reason names the env or tool it checks (guarded by
+`test_ci_run.py`). The smoke harnesses run in CI too (`.github/workflows/smoke.yml`): on demand, on a
+PR changing `envs/*.lock`, and on a PR labelled `smoke`.
+
 ## Layout — the home for scripts, sets, and outcomes
 
 | Location | Holds | Tracked? |

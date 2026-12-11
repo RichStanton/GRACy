@@ -150,7 +150,7 @@ class Widget(unittest.TestCase):
         try:
             import PyQt5  # noqa: F401
         except ImportError:
-            self.skipTest("PyQt5 not available (run with src/conda/bin/python)")
+            self.skipTest("PyQt5 not available (run with src/condaApp/bin/python)")
         import gc
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         m = load()

@@ -7,8 +7,8 @@ from the terminal repeat, are matched with tolerance; the outermost one found gi
 shorter that end is than Merlin's (the shortfall). Per end: complete (shortfall up to 1,000 bp),
 missing end (more), or could not check (no anchor matches, or the check itself failed).
 
-The real-sequence tests run blastn from the bundled conda env, so they skip where it isn't installed
-(as in CI); the tool-failure test uses a fake tool and runs everywhere.
+The real-sequence tests run blastn from its env (toolrunner.TOOLS), so they skip where it isn't
+installed; the tool-failure test uses a fake tool and runs everywhere.
 """
 
 import os
@@ -38,7 +38,7 @@ class QuietLog:
         pass
 
 
-@unittest.skipUnless(os.path.isfile(BLASTN), "bundled conda env not installed")
+@unittest.skipUnless(os.path.isfile(BLASTN), "blastn not installed (%s)" % BLASTN)
 class RealSequence(unittest.TestCase):
     """The check on genomes built from Merlin, with the real blastn."""
 

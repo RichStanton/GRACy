@@ -277,7 +277,7 @@ class ThroughTheWindow(unittest.TestCase):
         import importlib.util, json, os, subprocess, sys
         self.h = load()
         if not importlib.util.find_spec("PyQt5"):
-            self.skipTest("needs PyQt5 (the bundled python)")
+            self.skipTest("needs PyQt5 (the app env, src/condaApp)")
         run_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, run_dir)
         code = (DRIVE_HEADLESS

@@ -5,7 +5,7 @@
 - AverageDepth: the replacement for `samtools depth ... | awk '{sum+=$3} END {print sum/NR}'`. The
   average sets the detection threshold, so it must be exactly the value the module used to read
   back from awk's output (awk prints integers as integers, other numbers with "%.6g"). Needs the
-  bundled interpreter (the module imports PyQt5/matplotlib/Bio); skipped otherwise.
+  app env's interpreter (the module imports PyQt5/matplotlib/Bio); skipped otherwise.
 """
 
 import importlib.util
@@ -32,7 +32,7 @@ def _load():
 try:
     genotypingQt = _load()
     _IMPORT_ERR = None
-except Exception as exc:  # heavy deps absent outside the bundled env (CI)
+except Exception as exc:  # heavy deps absent outside the app env (src/condaApp)
     genotypingQt, _IMPORT_ERR = None, exc
 
 

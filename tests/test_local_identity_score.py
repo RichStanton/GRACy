@@ -25,7 +25,7 @@ try:
     import annotationpipeline
     from Bio import SeqIO
     _IMPORT_ERR = None
-except Exception as exc:   # Biopython absent outside the bundled env
+except Exception as exc:   # Biopython absent outside the app env (src/condaApp)
     annotationpipeline, _IMPORT_ERR = None, exc
 
 try:
@@ -51,19 +51,6 @@ UL4_DIGEST = "fe1805b546189d85b3dbc5b4beb82d68a0d12daf8bbca797c7af21d34b28fb6d"
 UL4 = os.path.join(REPO, "src", "scripts", "annotation", "proteinDB", "UL4_models.fasta")
 
 
-def scores_any_letter():
-    """Whether this Biopython's PairwiseAligner scores a `*` (a translated stop). 1.76, which CI still
-    installs (#238), allows only A-Z; GRACy's app env (1.88) allows any letter."""
-    try:
-        annotationpipeline._local_identity_score("A*", "A*")
-        return True
-    except ValueError:
-        return False
-
-
-ANY_LETTER = annotationpipeline is not None and scores_any_letter()
-
-
 def random_pairs():
     r = random.Random(225)
     aa = "ACDEFGHIKLMNPQRSTVWY*"
@@ -81,7 +68,6 @@ def digest(scores):
 
 
 @unittest.skipUnless(annotationpipeline is not None, "annotationpipeline not importable: %s" % _IMPORT_ERR)
-@unittest.skipUnless(ANY_LETTER, "this Biopython's PairwiseAligner can't score '*' (CI's 1.76, #238)")
 class LocalIdentityScore(unittest.TestCase):
 
     def score(self, a, b):

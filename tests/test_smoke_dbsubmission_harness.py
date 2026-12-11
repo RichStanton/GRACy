@@ -467,7 +467,7 @@ class ThroughTheWindow(unittest.TestCase):
     def test_each_mode_sets_the_windows_dropdowns_and_fields(self):
         import importlib.util, json, os, subprocess, sys
         if not importlib.util.find_spec("PyQt5"):
-            self.skipTest("needs PyQt5 (the bundled python)")
+            self.skipTest("needs PyQt5 (the app env, src/condaApp)")
         h = self.h
         for mode, (test, project, samples) in (("test", (True, True, True)), ("live", (False, True, True)),
                                                ("existing", (True, False, False))):

@@ -17,7 +17,7 @@ UTILS = os.path.join(REPO, "src", "scripts", "utils")
 HAVE_MATPLOTLIB = importlib.util.find_spec("matplotlib") is not None
 
 
-@unittest.skipUnless(HAVE_MATPLOTLIB, "needs matplotlib (the bundled python)")
+@unittest.skipUnless(HAVE_MATPLOTLIB, "needs matplotlib (the app env, src/condaApp)")
 class APlot(unittest.TestCase):
 
     def test_four_files_and_no_qt(self):

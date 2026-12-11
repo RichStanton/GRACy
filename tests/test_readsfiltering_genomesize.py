@@ -5,7 +5,7 @@ coverage fraction (a percentage since #75), with the magic number `235646.0` har
 to a single named constant, `HCMV_GENOME_SIZE`, referenced in both coverage calculations.
 
 - GenomeSizeConstantTest — the constant exists and keeps the exact value, so coverage
-  numbers are unchanged for the HCMV reference. Requires the bundled interpreter
+  numbers are unchanged for the HCMV reference. Requires the app env's interpreter (src/condaApp)
   (imports PyQt5/matplotlib); skipped otherwise.
 - SourceGuardTest — the literal appears once (the definition) and both divisions use the
   constant (since #75 the division is format_percent(breadthValue, HCMV_GENOME_SIZE); since #76

@@ -143,7 +143,7 @@ class StopsAgainstReference(unittest.TestCase):
 class Export(unittest.TestCase):
 
     def test_snp_fixture_is_gzipped_and_byte_stable(self):
-        # gzip.compress(mtime=) is Python 3.8+; the bundled interpreter is 3.7
+        # gzip.compress(mtime=) is Python 3.8+; the harness ran on 3.7 before #193
         h = load()
         out = Path(tempfile.mkdtemp(prefix="ann_exp_"))
         self.addCleanup(shutil.rmtree, str(out))
@@ -294,7 +294,7 @@ class ThroughTheWindow(unittest.TestCase):
     def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
         import importlib.util, json, os, subprocess, sys
         if not importlib.util.find_spec("PyQt5"):
-            self.skipTest("needs PyQt5 (the bundled python)")
+            self.skipTest("needs PyQt5 (the app env, src/condaApp)")
         run_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, run_dir)
         code = (DRIVE_HEADLESS

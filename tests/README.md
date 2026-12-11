@@ -413,7 +413,12 @@ model is found by the refinement, with mirrored coordinates and, on `mirrored_ge
 two strands read the same codons upstream of A too, which `strand_genome`'s don't), the same whole
 paragraph on both strands, both passes, the positive strand now writing `- Looking for start codon
 upstream....`; when no start is found either way, both strands' refinements end the search with `Start
-codon could not be found at this stage`; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
+codon could not be found at this stage`; `ASearchThatFindsNothing` (#260), on mirrored genomes (with
+`downstream_edge` for a stop search that reaches the genome's edge on either strand): a pass-1 stop
+search that runs out of its window or reaches the edge sends the locus to refinement on both strands
+(the negative strand's wrote a valid ORF); each search that runs out says so, with its window (29
+codons there: the model's 10 minus the gene's 11 plus 30), once per pass, alike on both strands; a gene
+much longer than its model searches nothing and says `within 0 codons`; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
 extends the last exon (the first unchanged), the gene ends there, and the CDS holds both exons.
 `TheLociRunInSortedOrder` (#246): with `listdir` patched to an unsorted list, the loci run in sorted
 file-name order. `OneParagraphPerLocus` (#246) checks the whole warnings file: a refined, a missing and

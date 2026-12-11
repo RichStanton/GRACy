@@ -220,6 +220,12 @@ def _frameshift_count(attributes):
 	return int(found.group(1)) if found else 0
 
 
+def _window(sequence, cdsSeq):
+	"""The codons a start or stop search reads: the model's length minus the gene's, plus 30; none when
+	the gene is more than 30 codons longer (#260 reports it as "within 0 codons")."""
+	return max(0, len(sequence)-int(len(cdsSeq)/3)+30)
+
+
 def _codons(n):
 	"""A refined codon count, one wording on both strands and in both passes (#247): "1 codon", "6 codons"."""
 	return "%d codon%s" % (n, "" if n == 1 else "s")
@@ -383,7 +389,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if not is_start(cdsSeq[:3], locus):
 				foundStartCodon = False
 				notes += "- Looking for start codon upstream....\n"   # as the negative strand (#251)
-				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+				for a in range(_window(sequence, cdsSeq)):
 					newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
 					if newStart is None:   # the genome's edge: not found (#212)
 						foundStartCodon = False
@@ -404,10 +410,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						foundStartCodon = False
 						notes += "- Found a stop codon while searching for start codon upstream!\nStart codon could not be found upstream\n"
 						break
+				else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+					notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" upstream!\nStart codon could not be found upstream\n"
 				#If the new start codon was not found in the region upstream then the downstream region is searched
 				if foundStartCodon == False:
 					notes += "- Looking for start codon downstream....\n"
-					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+					for a in range(_window(sequence, cdsSeq)):
 						newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1+a*3, int(exon[locus][0][0])-1+a*3+3)
 						if newStart is None:   # the genome's edge: not found (#212)
 							foundStartCodon = False
@@ -428,6 +436,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 							break
+					else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+						notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\nStart codon could not be found downstream\n"
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
 
@@ -437,7 +447,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if not is_start(cdsSeq[:3], locus):
 				foundStartCodon = False
 				notes += "- Looking for start codon upstream....\n"
-				for a in range(len(sequence)-int(int(len(cdsSeq)/3))+30):
+				for a in range(_window(sequence, cdsSeq)):
 					newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3, reverse=True)
 					if newStart is None:   # the genome's edge: not found (#212)
 						foundStartCodon = False
@@ -458,11 +468,13 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						foundStartCodon = False
 						notes += "- Found a stop codon while searching for start codon upstream!\nStart codon could not be found upstream\n"
 						break
+				else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+					notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" upstream!\nStart codon could not be found upstream\n"
 			#If the new start codon was not found in the region upstream then the downstream region is searched
 				if foundStartCodon == False:
 					notes += "- Looking for start codon downstream....\n"
 
-					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+					for a in range(_window(sequence, cdsSeq)):
 						newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])-a*3-3, int(exon[locus][-1][1])-a*3, reverse=True)
 						if newStart is None:   # the genome's edge: not found (#212)
 							foundStartCodon = False
@@ -487,6 +499,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 							break
+					else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+						notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\nStart codon could not be found downstream\n"
 
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
@@ -496,7 +510,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if not cdsSeq[-3:]=="TGA" and not cdsSeq[-3:]=="TAA" and not cdsSeq[-3:]=="TAG":
 				notes += "- Looking for stop codon downstream....\n"
 				foundStopCodon = False
-				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+				for a in range(_window(sequence, cdsSeq)):
 					newStop = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3)
 					if newStop is None:   # the genome's edge: not found (#212)
 						notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
@@ -512,11 +526,14 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						foundStopCodon = True
 						notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 						break
+				else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+					notes += "- No stop codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\n"
 
 		else: # *********************** Negative Strand
 			if not cdsSeq[-3:]=="TGA" and not cdsSeq[-3:]=="TAA" and not cdsSeq[-3:]=="TAG":
 				notes += "- Looking for stop codon downstream....\n"
-				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+				foundStopCodon = False   # as the other three stop searches: it stayed True, so a stop not found was a valid ORF (#260)
+				for a in range(_window(sequence, cdsSeq)):
 					newStop = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3, reverse=True)
 					if newStop is None:   # the genome's edge: not found (#212)
 						notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
@@ -531,6 +548,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						foundStopCodon = True
 						notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 						break
+				else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+					notes += "- No stop codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\n"
 
 	if foundStartCodon == True and foundStopCodon == True and numCodonRefines <5 and _fits_a_model(cdsSeq, modelLengths) : # Write gff and cds file ********************
 		if  notes == "":
@@ -747,7 +766,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if not is_start(cdsSeq[:3], locus):
 					foundStartCodon = False
 					notes += "- Looking for start codon upstream....\n"   # as the negative strand (#251)
-					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+					for a in range(_window(sequence, cdsSeq)):
 						newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
 						if newStart is None:   # the genome's edge: not found (#212)
 							foundStartCodon = False
@@ -771,10 +790,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Found a stop codon while searching for start codon upstream!\nStart codon could not be found upstream\n"
 							break
+					else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+						notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" upstream!\nStart codon could not be found upstream\n"
 					#If the new start codon was not found in the region upstream then the downstream region is searched
 					if foundStartCodon == False:
 						notes += "- Looking for start codon downstream....\n"
-						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+						for a in range(_window(sequence, cdsSeq)):
 							# As pass 1's (#223: the slice's ends were swapped, so every codon was "" and
 							# no start was ever found; the start moved to +a*3+3, the note said "upstream"; now pass 2's
 							# own spelling, "dowstream", as the negative strand's).
@@ -801,6 +822,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = False
 								notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
+						else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+							notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\nStart codon could not be found downstream\n"
 					if foundStartCodon == False:   # as the negative strand, and pass 1 on both (#251)
 						notes += "Start codon could not be found at this stage\n"
 
@@ -809,7 +832,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if not is_start(cdsSeq[:3], locus):
 					foundStartCodon = False
 					notes += "- Looking for start codon upstream....\n"
-					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+					for a in range(_window(sequence, cdsSeq)):
 						newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3, reverse=True)
 						if newStart is None:   # the genome's edge: not found (#212)
 							foundStartCodon = False
@@ -833,10 +856,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStartCodon = False
 							notes += "- Found a stop codon while searching for start codon upstream!\nStart codon could not be found upstream\n"
 							break
+					else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+						notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" upstream!\nStart codon could not be found upstream\n"
 				#If the new start codon was not found in the region upstream then the downstream region is searched
 					if foundStartCodon == False:
 						notes += "- Looking for start codon downstream....\n"
-						for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+						for a in range(_window(sequence, cdsSeq)):
 							newStart = _codon_at(genomeSeq, int(exon[locus][-1][1])-a*3-3, int(exon[locus][-1][1])-a*3, reverse=True)
 							if newStart is None:   # the genome's edge: not found (#212)
 								foundStartCodon = False
@@ -859,6 +884,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = False
 								notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
+						else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+							notes += "- No start codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\nStart codon could not be found downstream\n"
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
 
@@ -867,7 +894,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				if not cdsSeq[-3:] == "TGA" and not cdsSeq[-3:] == "TAA" and not cdsSeq[-3:] == "TAG":
 					notes += "- Looking for stop codon downstream....\n"
 					foundStopCodon = False
-					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+					for a in range(_window(sequence, cdsSeq)):
 						newStop = _codon_at(genomeSeq, int(exon[locus][-1][1])+a*3, int(exon[locus][-1][1])+a*3+3)
 						if newStop is None:   # the genome's edge: not found (#212)
 							notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
@@ -884,12 +911,14 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStopCodon = True
 							notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 							break
+					else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+						notes += "- No stop codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\n"
 
 			else:  # *********************** Negative Strand
 				if not cdsSeq[-3:] == "TGA" and not cdsSeq[-3:] == "TAA" and not cdsSeq[-3:] == "TAG":
 					foundStopCodon = False
 					notes += "- Looking for stop codon downstream....\n"
-					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
+					for a in range(_window(sequence, cdsSeq)):
 						newStop = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3, reverse=True)
 						if newStop is None:   # the genome's edge: not found (#212)
 							notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
@@ -910,6 +939,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							foundStopCodon = True
 							notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 							break
+					else:   # ran out of its window without a start, a stop or the genome's edge (#260)
+						notes += "- No stop codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\n"
 
 			searched = True
 

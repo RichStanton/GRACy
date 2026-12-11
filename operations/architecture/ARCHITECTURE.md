@@ -439,7 +439,11 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   on 9 strains; absent ones 8.8e-05 or higher). Every start and stop codon search is bounded at the
   genome's edges (`_codon_at`; reaching one counts as not found, with a note): unbounded, negative
   slice indices wrapped round to the genome's end (UL29 at -297). `_CheckedGff` refuses any feature
-  outside 1..genome length, failing the genome loudly.
+  outside 1..genome length, failing the genome loudly. Each search reads a window of the model's length
+  minus the gene's, plus 30 codons (`_window`, none if the gene is longer still); one that runs out of
+  it says so (`- No start/stop codon within N codons upstream/downstream!`, #260: it wrote nothing), and
+  pass 1's negative-strand stop search sets `foundStopCodon` to False before searching, as the other
+  three do (it didn't, so a stop it never found was written as a valid ORF: UL26 on merlinVar).
   A gene's start is ATG or its known alternative (`ALTERNATIVE_STARTS`, `is_start`; #216): UL30A's ACG,
   from Merlin's GenBank record, translated with Met first (`translate_cds`). Both strands search for a
   start only when the CDS doesn't begin with one; the negative strand's condition (`not ATG or not

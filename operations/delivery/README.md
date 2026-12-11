@@ -75,7 +75,8 @@ any change to that module, e.g. annotation:
 or SNP calling: `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`
 (and with Deduplication = No: `--no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest`),
 or reads filtering: `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`,
-or genotyping (memory-heavy: run alone): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`,
+or genotyping (memory-heavy: run alone): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
+(and its likely-mixed check: `--mixed-sample`, no golden),
 or ENA submission (no network, never contacts ENA): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`.
 
 ## Autonomous (AFK) execution

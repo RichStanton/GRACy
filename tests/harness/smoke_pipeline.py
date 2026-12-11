@@ -173,9 +173,9 @@ def _first_record(fasta):
 
 def in_repeat(genome, pos):
     """Whether the 1-based position lies in a repeat: its left or right REPEAT_FLANK bp occur again
-    in the genome, on either strand. HCMV's terminal and internal repeats are such copies; where the
-    assembly's copies differ, reads from one copy map to the other and look like near-fixed SNVs
-    (found on #234: all 10 of merlinVar's calls against its own genome; merlin's copies are identical)."""
+    in the genome, on either strand: HCMV's terminal and internal repeats. On #234's first CI run all
+    10 of merlinVar's calls against its own genome (71-97%) were in them, where its consensus
+    disagrees with most of its own reads (#278); merlin had none."""
     genome = genome.upper()
     reverse = genome.translate(_COMPLEMENT)[::-1]
     i = pos - 1

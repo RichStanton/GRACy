@@ -82,7 +82,9 @@ This is step 1 (#193): nothing a tool does may change.
 - **Existing installs:** re-running `install.sh` adds Miniforge, `condaApp` and `condaTools` (several
   GB), and rewrites `GRACy.py`'s shebang. The old `src/conda` can then be deleted by hand.
 - **A user's `~/.condarc` written by the old installer is left as it is.** GRACy no longer reads it,
-  but other condas on the machine still do.
+  but other condas on the machine still do. Since #226, `install.sh` points out any user-level conda
+  config listing `defaults` under `channels` (`src/scripts/utils/check_condarc.sh`): it names the file
+  and line, and how to remove it, and never edits it.
 
 ## Addendum: the current env's first tool, samtools 1.25 (#194, 2026-12-09)
 

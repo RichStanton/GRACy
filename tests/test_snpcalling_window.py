@@ -20,6 +20,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import heldbatch  # noqa: E402
 from outputfolder import ChoosingTheOutputFolder  # noqa: E402
 from selectingfiles import SelectingFiles  # noqa: E402
 
@@ -268,7 +269,7 @@ class DuringABatch(WindowTestCase):
     def setUp(self):
         super().setUp()
         self.started, self.release = threading.Event(), threading.Event()
-        self.addCleanup(self.release.set)
+        self.addCleanup(heldbatch.release_and_wait, self)   # #207: the batch ends while the window exists
 
         def held(pairs, settings, log=print, on_sample=None):
             self.started.set()

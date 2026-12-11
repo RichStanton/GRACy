@@ -19,6 +19,8 @@ ASSEMBLY = os.path.join(REPO, "src", "scripts", "assembly", "assemblyQt.py")
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import batch  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import heldbatch  # noqa: E402
 
 TEMPLATE = os.path.join(REPO, "tests", "fixtures", "smoke_assembly.conf.template")
 GOOD_RECORD = "@r1/1\nACGT\n+\nIIII\n"
@@ -183,7 +185,7 @@ class DuringABatch(WindowTestCase):
     def setUp(self):
         super().setUp()
         self.started, self.release = threading.Event(), threading.Event()
-        self.addCleanup(self.release.set)
+        self.addCleanup(heldbatch.release_and_wait, self)   # #207: the batch ends while the window exists
 
         def held(configs, settings, log=print, on_sample=None):
             self.started.set()

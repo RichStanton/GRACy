@@ -345,7 +345,12 @@ selection. Each read window's tests choose files through its patched file dialog
 Genotyping's, SNP calling's, annotation's and ENA submission's (#163) window tests share `tests/outputfolder.py` (#150): the
 output-folder entry starts empty with a placeholder, Run without a folder warns and creates nothing (a
 blank entry too), and a cancelled folder dialog keeps the chosen folder; each pipeline's `check_inputs`
-treats a blank `batch_dir` as no folder. `test_dbsubmission_window.py` drives the window
+treats a blank `batch_dir` as no folder. Every window's `DuringABatch` (a batch held on its worker
+thread) ends it through the shared `tests/heldbatch.py` (#207): its cleanup releases the batch and
+waits for it to end while the window still exists, so a test that fails before its own `finish()` is
+an ordinary `FAIL`; before, the batch ended on deleted widgets and PyQt aborted the run with no `FAIL`
+line. `test_heldbatch.py` runs each file's `DuringABatch` in a subprocess with a deliberate failure
+first, and expects that one failure and nothing else. `test_dbsubmission_window.py` drives the window
 offscreen with `submit_batch` replaced by fakes, which run on the window's worker thread (#142). It checks
 the "ENA submission stopped" Warning for a `SubmissionStopped` (not the crash report), that its 15 inputs
 are disabled while the batch runs, and that closing is refused with ENA's longer message. It also checks

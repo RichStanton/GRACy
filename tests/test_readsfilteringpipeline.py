@@ -149,6 +149,54 @@ class ABatch(Batch):
         self.assertEqual(os.getcwd(), self.caller)
 
 
+
+class OneSample(Batch):
+    """#234: filter_one runs one sample as the batch does, returning its SampleResult, so the
+    one-command runner records each sample as the window does; with read_codes and
+    write_summary_table it can write summaryTable.txt as filter_batch does."""
+
+    def test_a_failed_sample_gets_its_marker_and_no_statistics(self):
+        pair = self.pair("bad", read1=CUT_1)
+        statistics = {}
+        result = rfp.filter_one(pair, rfp.read_codes([pair], self.settings()), self.settings(),
+                                log=self.lines.append, statistics=statistics)
+        self.assertEqual((result.name, result.ok, result.stage), ("bad", False, "input check"))
+        self.assertEqual(result.marker, self.out("bad_FAILED"))
+        self.assertTrue(os.path.isfile(result.marker))
+        self.assertEqual(statistics, {})
+        self.assertTrue(any("Sample bad FAILED in stage input check" in l for l in self.lines))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_a_completed_sample_gives_its_column(self):
+        pair = self.pair("good")
+        statistics = {}
+        result = rfp.filter_one(pair, rfp.read_codes([pair], self.settings()), self.settings(),
+                                statistics=statistics)
+        self.assertEqual((result.name, result.ok, result.log), ("good", True, self.out("good_logFile.txt")))
+        self.assertEqual(statistics, {pair: [4.0]})
+        self.assertEqual(self.read(self.out("good_1.fastq")), GOOD_1)
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_the_summary_table_from_the_columns(self):
+        a, b = self.pair("a"), self.pair("b")
+        settings = self.settings()
+        os.makedirs(self.batch_dir)
+        rfp.write_summary_table(self.batch_dir, {a: [4.0], b: [6.0]}, rfp.read_codes([a, b], settings), settings)
+        self.assertEqual(self.read(self.out("summaryTable.txt")), "Statistics\ta\tb\t\nOriginal reads\t4.0\t6.0\t\n")
+
+    def test_the_batch_runs_each_sample_through_it(self):
+        seen = []
+        real = rfp.filter_one
+
+        def spy(pair, codes, settings, log=print, statistics=None):
+            seen.append(pair)
+            return real(pair, codes, settings, log, statistics)
+        rfp.filter_one = spy
+        self.addCleanup(setattr, rfp, "filter_one", real)
+        a, b = self.pair("a"), self.pair("b", read1=CUT_1)
+        self.run_batch([a, b])
+        self.assertEqual(seen, [a, b])
+
 class TheInputsAreCheckedFirst(Batch):
     """Today's five checks before a run (#133 decision 3), with today's dialog and detail text."""
 

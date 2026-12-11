@@ -435,6 +435,28 @@ def genotype_sample(pair, settings, log=print):
 		os.chdir(here)
 
 
+def genotype_one(pair, settings, log=print):
+	"""Genotype one read pair as the batch does, and return its batch.SampleResult (#234): a failed
+	sample gets its <sample>_1_FAILED marker and a log line, and doesn't raise; a completed one keeps
+	its warnings. The inputs aren't checked here (check_inputs). Works in settings.scratch_dir and
+	gives the caller's working directory back."""
+	outputFolder = os.path.abspath(settings.batch_dir)
+	os.makedirs(outputFolder, exist_ok=True)
+	ctx = batch.SampleContext(os.path.basename(pair[0]))
+	here = os.getcwd()
+	try:
+		os.chdir(settings.scratch_dir)
+		_genotype_sample(pair, ctx, settings, log, outputFolder)
+		return batch.record_success(ctx)
+	except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+		result = batch.record_failure(ctx, exc, traceback.format_exc())
+		log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+		return result
+	finally:
+		ctx.close()
+		os.chdir(here)
+
+
 def genotype_batch(pairs, settings, log=print, on_sample=None):
 	"""Genotype every read pair in turn, in sorted order; return one batch.SampleResult each
 	(ADR-0004 decision 2).
@@ -466,15 +488,7 @@ def genotype_batch(pairs, settings, log=print, on_sample=None):
 			os.chdir(workingDirectory)
 			if on_sample is not None:
 				on_sample(dataset)
-			ctx = batch.SampleContext(os.path.basename(dataset[0]))
-			try:
-				_genotype_sample(dataset, ctx, settings, log, outputFolder)
-				results.append(batch.record_success(ctx))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-			finally:
-				ctx.close()
+			results.append(genotype_one(dataset, settings, log))
 		os.chdir(workingDirectory)
 
 		log("\n\nGenotyping complete!")

@@ -172,7 +172,7 @@ def _recoding_table_problem(pairs, path):
 	return Problem(_TABLE_FAULTS[found[0]], "%s\n\n%s" % (path, "\n".join(detail)))
 
 
-def _read_codes(pairs, settings):
+def read_codes(pairs, settings):
 	"""File name -> the name its outputs take: from the recoding table (check_inputs has checked
 	it), or each file's own name."""
 	codes = {}
@@ -506,6 +506,51 @@ def filter_sample(pair, codes, settings, log=print):
 		os.chdir(here)
 
 
+def filter_one(pair, codes, settings, log=print, statistics=None):
+	"""Filter one read pair as the batch does, and return its batch.SampleResult (#234): a failed
+	sample gets its <prefix>_FAILED marker and a log line, and doesn't raise. `codes` as read_codes
+	gives them. A completed sample's column of summaryTable.txt goes into `statistics[pair]`, if given;
+	a failed one adds nothing. The inputs aren't checked here (check_inputs). Works in
+	settings.scratch_dir and gives the caller's working directory back."""
+	ensure_tool_path(settings.installation_directory)
+	outputFolder = os.path.abspath(settings.batch_dir)
+	os.makedirs(outputFolder, exist_ok=True)
+	statisticsToReport, filteredReads = _statistics_rows(settings)
+	columns = {}
+	ctx = batch.SampleContext((pair[0].split("/"))[-1])
+	here = os.getcwd()
+	try:
+		os.chdir(settings.scratch_dir)
+		_filter_sample(pair, ctx, codes, settings, log, columns, statisticsToReport, filteredReads, outputFolder)
+		if statistics is not None:
+			statistics[pair] = columns[pair]
+		return batch.record_success(ctx)
+	except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+		# A failed sample's partial statistics stay out of summaryTable.txt (the batch summary names it).
+		result = batch.record_failure(ctx, exc, traceback.format_exc())
+		log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+		return result
+	finally:
+		ctx.close()
+		os.chdir(here)
+
+
+def write_summary_table(outputFolder, statistics, codes, settings):
+	"""summaryTable.txt in outputFolder: a row per statistic these settings report, a column per
+	completed sample (`statistics`: pair -> its column, in order), named by its code (#234)."""
+	statisticsToReport, _ = _statistics_rows(settings)
+	with open(os.path.join(outputFolder, "summaryTable.txt"), "w") as outfile:
+		outfile.write("Statistics\t")
+		for item in statistics:
+			outfile.write(get_prefix(codes[(item[0].split("/"))[-1]])  +"\t")
+		outfile.write("\n")
+		for a in range(len(statisticsToReport)):
+			outfile.write(statisticsToReport[a]+"\t")
+			for item in statistics:
+				outfile.write(str(statistics[item][a])+"\t")
+			outfile.write("\n")
+
+
 def filter_batch(pairs, settings, log=print, on_sample=None):
 	"""Filter every read pair in turn; return one batch.SampleResult each (ADR-0004 decision 2).
 
@@ -519,7 +564,7 @@ def filter_batch(pairs, settings, log=print, on_sample=None):
 	if problems:
 		raise ValueError("\n".join(p.text for p in problems))
 	ensure_tool_path(settings.installation_directory)
-	codes = _read_codes(pairs, settings)
+	codes = read_codes(pairs, settings)
 
 	outputFolder = os.path.abspath(settings.batch_dir)
 	os.makedirs(outputFolder, exist_ok=True)
@@ -528,43 +573,16 @@ def filter_batch(pairs, settings, log=print, on_sample=None):
 		os.chdir(settings.scratch_dir)
 		workingDirectory = os.getcwd()
 
-		#Start filtering
-
-		statisticsToReport, filteredReads = _statistics_rows(settings)
-		datasetStatistics = {}
-
+		datasetStatistics = {}   # each completed sample's column of summaryTable.txt
 		results = []
 		for dataset in pairs:
 			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
 			os.chdir(workingDirectory)
 			if on_sample is not None:
 				on_sample(dataset)
-			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
-			try:
-				_filter_sample(dataset, ctx, codes, settings, log, datasetStatistics, statisticsToReport, filteredReads, outputFolder)
-				results.append(batch.record_success(ctx))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				# A failed sample's partial statistics stay out of summaryTable.txt (the batch summary names it).
-				datasetStatistics.pop(dataset, None)
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-			finally:
-				ctx.close()
+			results.append(filter_one(dataset, codes, settings, log, datasetStatistics))
 		os.chdir(workingDirectory)
-		outfile = open("summaryTable.txt","w")
-		outfile.write("Statistics\t")
-
-		for item in datasetStatistics:
-			outfile.write(get_prefix(codes[(item[0].split("/"))[-1]])  +"\t")
-		outfile.write("\n")
-		for a in range(len(statisticsToReport)):
-			outfile.write(statisticsToReport[a]+"\t")
-			for item in datasetStatistics:
-				outfile.write(str(datasetStatistics[item][a])+"\t")
-			outfile.write("\n")
-
-		outfile.close()
-		shutil.move("summaryTable.txt", os.path.join(outputFolder, "summaryTable.txt"))
+		write_summary_table(outputFolder, datasetStatistics, codes, settings)
 		remove_files("coverage.txt", "*140875*")
 
 		log( "\n\nFiltering complete on all datasets!\n")

@@ -82,6 +82,47 @@ class NoWindowNeeded(unittest.TestCase):
         self.assertEqual(out.stdout.strip(), "[]")
 
 
+
+class OneSample(Batch):
+    """#234: genotype_one runs one sample as the batch does, returning its SampleResult, so the
+    one-command runner records each sample as the window does (marker, stage, warnings)."""
+
+    def test_a_failed_sample_gets_its_marker_and_stage(self):
+        result = gp.genotype_one(self.pair("broken"), self.settings(), log=self.lines.append)
+        self.assertEqual((result.name, result.ok, result.stage), ("broken", False, "input check"))
+        self.assertEqual(result.marker, self.out("broken_1_FAILED"))
+        self.assertTrue(os.path.isfile(result.marker))
+        self.assertTrue(any("Sample broken FAILED in stage input check" in l for l in self.lines))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_a_completed_sample_keeps_its_warnings(self):
+        def completed(dataset, ctx, settings, log, outputFolder):
+            ctx.name = "a"
+            ctx.sample_dir = outputFolder
+            ctx.logFile = open(os.path.join(outputFolder, "a_1_logFile.txt"), "w")
+            ctx.files.append(ctx.logFile)
+            ctx.warnings.append("likely mixed infection")
+        real = gp._genotype_sample
+        gp._genotype_sample = completed
+        self.addCleanup(setattr, gp, "_genotype_sample", real)
+        os.makedirs(self.batch_dir)
+        result = gp.genotype_one(self.pair("a"), self.settings())
+        self.assertEqual((result.name, result.ok, result.warnings), ("a", True, ["likely mixed infection"]))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_the_batch_runs_each_sample_through_it(self):
+        seen = []
+        real = gp.genotype_one
+
+        def spy(pair, settings, log=print):
+            seen.append(pair)
+            return real(pair, settings, log)
+        gp.genotype_one = spy
+        self.addCleanup(setattr, gp, "genotype_one", real)
+        a, b = self.pair("a"), self.pair("b")
+        self.run_batch([b, a])
+        self.assertEqual(seen, [a, b])
+
 class ABatch(Batch):
 
     def test_samples_that_fail_the_input_check_and_the_batch_carries_on(self):

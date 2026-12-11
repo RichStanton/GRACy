@@ -1486,6 +1486,28 @@ def annotate_genome(genome, settings, log=print):
 		os.chdir(here)
 
 
+def annotate_one(genome, settings, log=print, on_sample=None):
+	"""Annotate one genome as the batch does, and return its batch.SampleResult (#234): a failed
+	genome gets its <genome file name>_FAILED marker and a log line, and doesn't raise; a completed one
+	keeps its warnings. `on_sample(genome)` is called as it starts. The inputs aren't checked here
+	(check_inputs). Works in settings.scratch_dir and gives the caller's working directory back."""
+	outputFolder = os.path.abspath(settings.batch_dir)
+	os.makedirs(outputFolder, exist_ok=True)
+	ctx = batch.SampleContext((genome.split("/"))[-1])
+	here = os.getcwd()
+	try:
+		os.chdir(settings.scratch_dir)
+		_annotate_genome(genome, ctx, settings, log, outputFolder, on_sample)
+		return batch.record_success(ctx)
+	except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+		result = batch.record_failure(ctx, exc, traceback.format_exc())
+		log("\n\nGenome "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+		return result
+	finally:
+		ctx.close()
+		os.chdir(here)
+
+
 def annotate_batch(genomes, settings, log=print, on_sample=None):
 	"""Annotate every genome in turn, in the order given; return one batch.SampleResult each
 	(ADR-0004 decision 2).
@@ -1512,15 +1534,7 @@ def annotate_batch(genomes, settings, log=print, on_sample=None):
 		for file2Annotate in genomes:
 			# Every genome starts from the batch's folder, and one failed genome never stops the batch.
 			os.chdir(workingDirectory)
-			ctx = batch.SampleContext((file2Annotate.split("/"))[-1])
-			try:
-				_annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample)
-				results.append(batch.record_success(ctx))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				log("\n\nGenome "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-			finally:
-				ctx.close()
+			results.append(annotate_one(file2Annotate, settings, log, on_sample))
 		os.chdir(workingDirectory)
 
 		log("\n\nAnnotations completed!\n")

@@ -83,6 +83,46 @@ class NoWindowNeeded(unittest.TestCase):
         self.assertEqual(out.stdout.strip(), "[]")
 
 
+
+class OneSample(Batch):
+    """#234: call_snps_one runs one sample as the batch does, returning its SampleResult, so the
+    one-command runner records each sample as the window does (marker, stage, warnings)."""
+
+    def test_a_failed_sample_gets_its_marker_and_stage(self):
+        result = scp.call_snps_one(self.pair("broken"), self.settings(), log=self.lines.append)
+        self.assertEqual((result.name, result.ok, result.stage), ("broken", False, "input check"))
+        self.assertEqual(result.marker, self.out("broken_FAILED"))
+        self.assertTrue(os.path.isfile(result.marker))
+        self.assertTrue(any("Sample broken FAILED in stage input check" in l for l in self.lines))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_a_completed_sample_keeps_its_warnings(self):
+        def completed(dataset, ctx, settings, log, outputFolder, on_sample=None):
+            ctx.name = "a"
+            ctx.sample_dir = outputFolder
+            ctx.logFile = open(os.path.join(outputFolder, "a_logFile.txt"), "w")
+            ctx.files.append(ctx.logFile)
+            ctx.warnings.append("a warning")
+        real = scp._call_snps_sample
+        scp._call_snps_sample = completed
+        self.addCleanup(setattr, scp, "_call_snps_sample", real)
+        result = scp.call_snps_one(self.pair("a"), self.settings())
+        self.assertEqual((result.name, result.ok, result.warnings), ("a", True, ["a warning"]))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_the_batch_runs_each_sample_through_it(self):
+        seen = []
+        real = scp.call_snps_one
+
+        def spy(pair, settings, log=print, on_sample=None):
+            seen.append(pair)
+            return real(pair, settings, log, on_sample)
+        scp.call_snps_one = spy
+        self.addCleanup(setattr, scp, "call_snps_one", real)
+        a, b = self.pair("a"), self.pair("b")
+        self.run_batch([a, b])
+        self.assertEqual(seen, [a, b])
+
 class ABatch(Batch):
 
     def test_a_failed_sample_and_the_batch_carries_on(self):

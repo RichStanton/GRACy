@@ -28,7 +28,7 @@ This is step 1 (#193): nothing a tool does may change.
 
    | Env file | Folder | What |
    |---|---|---|
-   | `envs/app.yml` | `src/condaApp` | GRACy's own Python: **3.12**, PyQt5 5.15, Biopython 1.86, matplotlib, numpy, Pillow. `GRACy.py`, every module and every helper script (`python3`) run on it. |
+   | `envs/app.yml` | `src/condaApp` | GRACy's own Python: **3.12**, PyQt5 5.15, Biopython 1.86 (1.88 since #225), matplotlib, numpy, Pillow. `GRACy.py`, every module and every helper script (`python3`) run on it. |
    | `envs/tools.yml` | `src/condaTools` | Every tool at **its Miniconda-era version**, on the Python 3.7 they need. |
    | `envs/spades.yml` | `src/condaSpades` | SPAdes 4.2.0 (ADR-0002), unchanged. |
    | `envs/legacy.yml` | `src/condaLegacy` | ragout, mummer, bcftools, lofreq (ADR-0005), unchanged. |
@@ -63,7 +63,8 @@ This is step 1 (#193): nothing a tool does may change.
   picks drift as channels change. The lock pins every build.
 - **Biopython 1.86, not the newest (1.88):** 1.86 is the newest that still has `Bio.pairwise2`
   (annotation, the two joiners) and still skips text before a FASTA's first record. 1.87 raises on it,
-  and the failing-sample smoke test's `broken.fasta` must reach makeblastdb.
+  and the failing-sample smoke test's `broken.fasta` must reach makeblastdb. (Lifted by #225: see
+  its addendum.)
 - **What had to change with the channels** (none of it in a tool): Python 3.7.13 → 3.7.12 and
   openjdk 8.0.152 → 8.0.514 (Anaconda builds; conda-forge's nearest), curl 7.69.1 → 7.68.0 (7.69.1
   conflicts with r-base 3.6.1, which picard's histogram needs), and about 50 system libraries. The
@@ -78,7 +79,7 @@ This is step 1 (#193): nothing a tool does may change.
   (`int(ind[0][0])`), and the genotyping import guard checks only Qt and matplotlib, since Biopython's
   SeqIO imports numpy itself.
 - **`Bio.pairwise2` is deprecated.** A later Biopython will remove it, so the joiners and annotation
-  will need `Bio.Align.PairwiseAligner`, with their own bar.
+  will need `Bio.Align.PairwiseAligner`, with their own bar. (Done in #225.)
 - **Existing installs:** re-running `install.sh` adds Miniforge, `condaApp` and `condaTools` (several
   GB), and rewrites `GRACy.py`'s shebang. The old `src/conda` can then be deleted by hand.
 - **A user's `~/.condarc` written by the old installer is left as it is.** GRACy no longer reads it,
@@ -280,3 +281,27 @@ dropped".
   tool's old copy; 1.8 GB → 1.4 GB) and `condaLegacy` (bcftools 1.11 and lofreq 2.1.3.1, moved out in
   #197 and #198); the other four already matched. A second run found all six up to date.
 - `verify_install.sh` already compares each env with its lock (#193, `condaLofreq` added in #61).
+
+## Addendum: Biopython 1.88; the 1.86 hold lifted (#225, 2026-12-11)
+
+- **`Bio.pairwise2` is gone from GRACy:** the joiners imported it and never called it (the imports are
+  deleted). Annotation's three `localxx(a, b, score_only=True)` calls are one helper,
+  `_local_identity_score`, on a module-level `PairwiseAligner` (local; match 1, mismatch 0, gaps 0).
+  Its test compares it with scores recorded from `pairwise2` on 1.86: fixed cases, 300 seeded random
+  protein pairs and all 2704 ordered pairs of UL4's 52 models. An empty sequence scores 0.0
+  (`pairwise2` returned `[]`); annotation never passes one.
+- **Annotation checks each genome itself** (`check_genome`, first in stage "gene models"): the first
+  non-blank line starts with `>`, there is one record, and it has sequence. Otherwise the genome fails
+  with `GenomeFileError` saying why, and the batch carries on. A leading comment is refused, not
+  skipped, so 1.87's refusal of one never reaches a user. A multi-record file was silently
+  mis-annotated before (the last record, with BLAST hits from all of them). The failing-sample smoke
+  test's `broken.fasta` now fails with GRACy's message, not makeblastdb's. Only the genome given to
+  annotate is checked; other FASTA inputs are GRACy's own or a tool's output.
+- **The bump:** `biopython=1.88` in `envs/app.yml`; `envs/lock.sh --add app biopython=1.88` changed
+  only that package in `app.lock`. One test changed with it: the lncRNA helper's makeblastdb-failure
+  test used `broken.fasta`, which 1.88's parser now refuses first; it uses an empty genome instead.
+- **The bar, after each of the three commits:** every golden byte-identical (all 22 runs: every
+  assembly mode, annotation plain, failing-sample and window, and the other modules), each assembly
+  mode's applied counts equal to the baseline's, and no `BiopythonDeprecationWarning` in any log after
+  the input check (step 1's two came from Biopython skipping `broken.fasta`'s first line). No Biopython
+  change between 1.86 and 1.88 showed in an output, so none needed explaining.

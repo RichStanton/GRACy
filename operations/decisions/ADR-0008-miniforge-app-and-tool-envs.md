@@ -305,3 +305,12 @@ dropped".
   mode's applied counts equal to the baseline's, and no `BiopythonDeprecationWarning` in any log after
   the input check (step 1's two came from Biopython skipping `broken.fasta`'s first line). No Biopython
   change between 1.86 and 1.88 showed in an output, so none needed explaining.
+
+## Addendum: assembly's mpileup cap raised to 8000 (#208, 2026-12-11)
+
+The #194 addendum kept samtools 1.3.1's `mpileup` cap of 250 reads per position (`-d 250`). #208 raised
+it to `-d 8000`, samtools' own default since 1.9, still written explicitly at all three assembly sites
+and guarded by `tests/test_mpileup_depth_cap.py`. A consensus stage now logs where coverage reaches the
+cap (`src/scripts/utils/pileupcap.py`). It's a change of method, not of tool: testDataset never passes
+250, so every golden is byte-identical, and the deep-sample comparison and the maintainer's verdict are
+in #208's PR.

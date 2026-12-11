@@ -52,7 +52,8 @@ class SourceGuard(unittest.TestCase):
         self.assertEqual(self.src.count('"extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold"'), 1)
 
     def test_both_stages_run_every_portion_through_the_function(self):
-        calls = re.findall(r"for (\w+) in consensus_portions\(assemblyLength\):\n\t+consensusPortion\(runner, installationDirectory, threads, log, \*\1\)", self.src)
+        # Each stage adds up its portions' positions at the mpileup cap (#208).
+        calls = re.findall(r"for (\w+) in consensus_portions\(assemblyLength\):\n\t+(?:atCap \+= )?consensusPortion\(runner, installationDirectory, threads, log, \*\1\)", self.src)
         self.assertEqual(len(calls), 2, "stage 4 and stage 6")
 
     def test_function_does_not_bypass_the_runner(self):

@@ -690,7 +690,8 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 - `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.88 since #225; ADR-0008): GRACy's own Python, the `python3`
   that runs `GRACy.py`, every module and every helper script. Nothing else.
 - `src/condaCurrent` (Python 3.11; ADR-0008): each tool once its upgrade passed #61's bar, pinned
-  exactly: samtools 1.25 (#194; its `mpileup` keeps 1.3.1's `-d 250` cap, #208 to raise it), bwa
+  exactly: samtools 1.25 (#194; its `mpileup` passes `-d 8000` explicitly since #208, which raised 1.3.1's
+  250 cap and logs where coverage reaches it), bwa
   0.7.19 and bowtie2 2.5.5 (#195; `bowtie2-build` is run by this env's Python). Its perl (5.32.1, #200) runs
   every Perl script: this env's bin is first on PATH, so `#!/usr/bin/env perl` tools (trim_galore,
   prinseq, fastqc) run on it too. GapFiller is given the bwa to run (`-B`).

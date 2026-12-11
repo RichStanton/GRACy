@@ -575,16 +575,23 @@ def strand_genome(strand, a_read, a_length=30):
     return head + reverse_complement(a_read) + "CCC", {"A": (end - a_length + 1, end), "B": (7, 36)}
 
 
-def mirrored_genome(strand, upstream, a_read, a_length=30):
+def mirrored_genome(strand, upstream, a_read, a_length=30, downstream_edge=False):
     """#251: B a plain gene, then A, both on `strand`, with A read the same on either strand from
     `upstream` (what lies before A's start, as read) through `a_read` (A from its start, then on).
     strand_genome isn't a mirror upstream of A: the positive strand meets the stop ending B's region,
-    the negative the genome's edge. Here both strands' searches meet the same codons."""
+    the negative the genome's edge. Here both strands' searches meet the same codons. With
+    `downstream_edge` (#260), `a_read` ends at the genome's edge on either strand (B is placed before
+    A as read, so the negative strand's genome starts with A's downstream end)."""
     if strand == "+":
         head = "CCC" + "ATG" + "GCT" * 9 + "TAA" + "CCC"
         start = len(head) + len(upstream) + 1
-        return head + upstream + a_read + "CCC", {"A": (start, start + a_length - 1), "B": (4, 33)}
+        tail = "" if downstream_edge else "CCC"
+        return head + upstream + a_read + tail, {"A": (start, start + a_length - 1), "B": (4, 33)}
     head = "CCC" + "TTA" + "AGC" * 9 + "CAT" + "CCC"
+    if downstream_edge:
+        a = reverse_complement(upstream + a_read)   # A's downstream end at position 1
+        end = len(a_read)
+        return a + head, {"A": (end - a_length + 1, end), "B": (len(a) + 7, len(a) + 36)}
     end = len(head) + len(a_read)
     return head + reverse_complement(upstream + a_read) + "CCC", {"A": (end - a_length + 1, end), "B": (7, 36)}
 
@@ -1024,6 +1031,63 @@ class OneWordingPerEvent(AMissingGene):
         refining = next(i for i, line in enumerate(lines) if line.startswith("The prediction was not success"))
         self.assertEqual(lines[1:refining], lines[refining + 1:-1])
         self.assertIn("Valid start codon found upstream!", lines[refining + 1:])
+
+
+class ASearchThatFindsNothing(AMissingGene):
+    """#260: a codon search that ran to the end of its window (the model's length minus the gene's, plus
+    30 codons) wrote nothing, so a paragraph said a search started and never how it ended; and pass 1's
+    negative-strand stop search never set foundStopCodon to False, so a locus whose stop it didn't find
+    (UL26 on merlinVar) was written as a valid ORF without a stop."""
+
+    def paragraphs(self, upstream, a_read, a_length=30, a_model_length=10, downstream_edge=False):
+        """A's paragraph and the GFF on each strand, from mirrored genomes."""
+        found = {}
+        for strand in "+-":
+            shutil.rmtree(self.scratch, ignore_errors=True)
+            os.makedirs(self.scratch)
+            shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+            genome, span = mirrored_genome(strand, upstream, a_read, a_length, downstream_edge)
+            ctx, read = self.annotate("found", a_model_length=a_model_length, sequence=genome, span=span,
+                                      strand=strand)
+            found[strand] = (block(read["warn"], "A"), read["gff"])
+        return found
+
+    def assertNotValidInPass1(self, found):
+        for strand, (lines, gff) in found.items():
+            self.assertNotIn("A valid ORF has been found for gene A!", lines, "the %s strand" % strand)
+            self.assertIn("The prediction was not successful! Now attempting a refinement....", lines,
+                          "the %s strand" % strand)
+
+    def test_a_stop_not_found_in_its_window_sends_the_locus_to_refinement(self):
+        # A's ATG and 9 codons, then 60 codons with no stop: more than the 30-codon window.
+        self.assertNotValidInPass1(self.paragraphs(UPSTREAM_STOP, "ATG" + "GCT" * 69))
+
+    def test_each_search_that_runs_out_of_its_window_says_so(self):
+        # No start or stop near A: 40 GCT codons before it, 100 from it. A 10-residue model and an 11-codon
+        # gene (the model's 10 and the codon after it, where its stop would be): each search's window is
+        # 10 - 11 + 30 = 29 codons, and all three run out, in both passes.
+        found = self.paragraphs("GCT" * 40, "GCT" * 100)
+        self.assertEqual(found["+"][0], found["-"][0])
+        lines = found["+"][0]
+        for wording in ("- No start codon within 29 codons upstream!", "Start codon could not be found upstream",
+                        "- No start codon within 29 codons downstream!", "Start codon could not be found downstream",
+                        "- No stop codon within 29 codons downstream!"):
+            self.assertEqual(lines.count(wording), 2, wording)   # one per pass
+        # Each line follows its search's start.
+        up = lines.index("- Looking for start codon upstream....")
+        self.assertEqual(lines[up + 1:up + 3], ["- No start codon within 29 codons upstream!",
+                                                "Start codon could not be found upstream"])
+
+    def test_a_gene_much_longer_than_its_model_searches_nothing_and_says_so(self):
+        # A 10-residue model and a 43-codon gene (42 and the codon after): 10 - 43 + 30 < 0, an empty window.
+        lines = self.paragraphs("GCT" * 40, "GCT" * 100, a_length=126)["+"][0]
+        self.assertIn("- No start codon within 0 codons upstream!", lines)
+        self.assertIn("- No start codon within 0 codons downstream!", lines)
+        self.assertIn("- No stop codon within 0 codons downstream!", lines)
+
+    def test_a_stop_search_at_the_genomes_edge_sends_the_locus_to_refinement(self):
+        # A's ATG and 9 codons, then 5 more and the genome ends: inside the window.
+        self.assertNotValidInPass1(self.paragraphs(UPSTREAM_STOP, "ATG" + "GCT" * 14, downstream_edge=True))
 
 
 class TheGenomeIsUsedAsACopy(Batch):

@@ -382,6 +382,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		if exon[locus][0][2]=="+":   #************* Positive strand
 			if not is_start(cdsSeq[:3], locus):
 				foundStartCodon = False
+				notes += "- Looking for start codon upstream....\n"   # as the negative strand (#251)
 				for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 					newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
 					if newStart is None:   # the genome's edge: not found (#212)
@@ -745,6 +746,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			if exon[locus][0][2] == "+":  # ************* Positive strand
 				if not is_start(cdsSeq[:3], locus):
 					foundStartCodon = False
+					notes += "- Looking for start codon upstream....\n"   # as the negative strand (#251)
 					for a in range(len(sequence)-int(len(cdsSeq)/3)+30):
 						newStart = _codon_at(genomeSeq, int(exon[locus][0][0])-1-a*3-3, int(exon[locus][0][0])-1-a*3)
 						if newStart is None:   # the genome's edge: not found (#212)
@@ -799,6 +801,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								foundStartCodon = False
 								notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
+					if foundStartCodon == False:   # as the negative strand, and pass 1 on both (#251)
+						notes += "Start codon could not be found at this stage\n"
 
 			else:  # *********************** Negative Strand
 				# As the positive strand: search only if the start isn't one (#216; was always true).

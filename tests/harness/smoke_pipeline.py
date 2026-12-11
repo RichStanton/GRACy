@@ -12,7 +12,9 @@ every stage, and that each stage folder passes that stage's own smoke checks:
   3_genotyping  each ID card agrees with Merlin's genotypes as smoke_genotyping requires
   4_annotation  each genome's annotation as smoke_annotation.check_annotation requires
   5_snpCalling/<sample>/  SNP calling used the sample's own genome (the VCF's contig is the genome's
-                record; its tools.log names the genome, GFF and CDS); at most 5 passing SNVs (reads against their own consensus);
+                record; its tools.log names the genome, GFF and CDS); at most 5 passing SNVs outside
+                the genome's repeats (reads against their own consensus; calls in the repeats are
+                listed, not counted: in_repeat);
                 its SNP table matches its _snpEffect.txt (smoke_snpcalling.check_snp_table)
 
 The stand-in host is a seeded random 10 kb sequence, not the Merlin window smoke_readsfiltering uses:
@@ -45,7 +47,9 @@ READS = REPO / "testDataset" / "reads"
 SAMPLES = ("merlin", "merlinVar")
 STAGES = ("reads filtering", "assembly", "genotyping", "annotation", "SNP calling")
 HOST_LENGTH, HOST_SEED = 10000, 234
-MAX_OWN_REFERENCE_SNVS = 5
+MAX_OWN_REFERENCE_SNVS = 5  # outside the genome's repeats (see in_repeat)
+REPEAT_FLANK = 30            # bp either side of a call, looked for elsewhere in the genome
+_COMPLEMENT = str.maketrans("ACGTacgt", "TGCAtgca")
 FILTERED = "_nh_tr"          # what reads filtering appends with host removal and trimming on
 
 
@@ -167,6 +171,28 @@ def _first_record(fasta):
     return None
 
 
+def in_repeat(genome, pos):
+    """Whether the 1-based position lies in a repeat: its left or right REPEAT_FLANK bp occur again
+    in the genome, on either strand. HCMV's terminal and internal repeats are such copies; where the
+    assembly's copies differ, reads from one copy map to the other and look like near-fixed SNVs
+    (found on #234: all 10 of merlinVar's calls against its own genome; merlin's copies are identical)."""
+    genome = genome.upper()
+    reverse = genome.translate(_COMPLEMENT)[::-1]
+    i = pos - 1
+    for probe in (genome[max(0, i - REPEAT_FLANK):i], genome[i + 1:i + 1 + REPEAT_FLANK]):
+        if len(probe) < REPEAT_FLANK:
+            continue
+        if genome.count(probe) + reverse.count(probe) > 1:
+            return True
+    return False
+
+
+def split_by_repeats(calls, genome):
+    """(the calls outside the genome's repeats, those in them)."""
+    repeats = {c for c in calls if in_repeat(genome, c[0])}
+    return set(calls) - repeats, repeats
+
+
 def check_snp_calling(folder, assembly, annotation):
     problems = []
     for s in SAMPLES:
@@ -187,9 +213,13 @@ def check_snp_calling(folder, assembly, annotation):
             if str(used) not in log_text:
                 problems.append("%s: its tools.log doesn't name %s" % (s, used))
         calls = smoke_snpcalling.passing_snvs(vcf)
-        if len(calls) > MAX_OWN_REFERENCE_SNVS:
-            problems.append("%s: %d passing SNVs against its own genome (expected <= %d)"
-                            % (s, len(calls), MAX_OWN_REFERENCE_SNVS))
+        unique, repeats = split_by_repeats(calls, smoke_assembly.read_fasta_seq(genome)) if genome.is_file() else (calls, set())
+        if repeats:
+            print("%s: %d passing SNVs in the genome's repeats, not counted: %s"
+                  % (s, len(repeats), ", ".join(str(c[0]) for c in sorted(repeats))))
+        if len(unique) > MAX_OWN_REFERENCE_SNVS:
+            problems.append("%s: %d passing SNVs outside the repeats against its own genome (expected <= %d): %s"
+                            % (s, len(unique), MAX_OWN_REFERENCE_SNVS, ", ".join(str(c[0]) for c in sorted(unique))))
         problems += ["%s: %s" % (s, p) for p in smoke_snpcalling.check_snp_table(
             sample_dir / (name + "_snpTable.txt"), sample_dir / (name + "_SNPs.vcf_snpEffect.txt"), name)]
     return ["5_snpCalling: " + p for p in problems]

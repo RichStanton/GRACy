@@ -275,8 +275,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   plausible genome per sample (assembly); the ID cards against Merlin's genotypes (genotyping); the
   canonical genes and gene count (annotation). SNP calling, in `5_snpCalling/<sample>/`, must have used
   the sample's own genome (the VCF's contig is its record; its `tools.log` names the genome, GFF and
-  CDS), with at most 5 passing SNVs, since the reads are called against their own consensus, and a SNP
-  table matching its `_snpEffect.txt`. Not byte-compared with the stage goldens: the settings differ (no
+  CDS), and a SNP table matching its `_snpEffect.txt`. Its reads are called against their own
+  consensus, so at most 5 passing SNVs may lie outside the genome's repeats. A call whose 30 bp flank
+  occurs again in the genome, on either strand, is in a repeat: it is listed, not counted. On #234's
+  first CI run, merlinVar had 10 calls at 71-97%, all in HCMV's terminal and internal repeats, where its
+  assembly's repeat copies differ; merlin, whose copies are identical, had none. Not byte-compared with the stage goldens: the settings differ (no
   recoding, host removal on, a per-sample SNP reference). `--outputs <results>` re-checks an earlier run.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`

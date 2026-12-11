@@ -163,7 +163,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 
 | # | Title | Blocked by | State |
 |---|---|---|---|
-| [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc (tracking; decisions, chapter plan and the 2020 PDF's known drift recorded on the issue; split with `to-issues` when unblocked) — `ready-for-human` | #14, #61, and all other open issues (maintainer's choice) | open |
+| [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc and typst (tracking; decisions in ADR-0009; 12 chapters; split with `to-issues`) — `ready-for-human` | — (chapter 11 only: #234, #236) | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status

@@ -409,8 +409,11 @@ model is 50 aa and another model among the hits has the gene's 10, the gene is c
 in pass 2 for a negative-strand start moved 6 codons (as RL5A); the picked model is still the one
 aligned; with no model among the hits within 10 aa, or a fitting model in `proteinDB` without a hit,
 it stays incomplete. `ThePositiveStrandsSearches` (#223): a positive-strand start 6 codons into the
-model is found by the refinement, with the negative strand's notes and mirrored
-coordinates; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
+model is found by the refinement, with mirrored coordinates and, on `mirrored_genome` (#251: the
+two strands read the same codons upstream of A too, which `strand_genome`'s don't), the same whole
+paragraph on both strands, both passes, the positive strand now writing `- Looking for start codon
+upstream....`; when no start is found either way, both strands' refinements end the search with `Start
+codon could not be found at this stage`; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
 extends the last exon (the first unchanged), the gene ends there, and the CDS holds both exons.
 `TheLociRunInSortedOrder` (#246): with `listdir` patched to an unsorted list, the loci run in sorted
 file-name order. `OneParagraphPerLocus` (#246) checks the whole warnings file: a refined, a missing and

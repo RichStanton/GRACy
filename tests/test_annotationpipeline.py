@@ -575,6 +575,24 @@ def strand_genome(strand, a_read, a_length=30):
     return head + reverse_complement(a_read) + "CCC", {"A": (end - a_length + 1, end), "B": (7, 36)}
 
 
+def mirrored_genome(strand, upstream, a_read, a_length=30):
+    """#251: B a plain gene, then A, both on `strand`, with A read the same on either strand from
+    `upstream` (what lies before A's start, as read) through `a_read` (A from its start, then on).
+    strand_genome isn't a mirror upstream of A: the positive strand meets the stop ending B's region,
+    the negative the genome's edge. Here both strands' searches meet the same codons."""
+    if strand == "+":
+        head = "CCC" + "ATG" + "GCT" * 9 + "TAA" + "CCC"
+        start = len(head) + len(upstream) + 1
+        return head + upstream + a_read + "CCC", {"A": (start, start + a_length - 1), "B": (4, 33)}
+    head = "CCC" + "TTA" + "AGC" * 9 + "CAT" + "CCC"
+    end = len(head) + len(a_read)
+    return head + reverse_complement(upstream + a_read) + "CCC", {"A": (end - a_length + 1, end), "B": (7, 36)}
+
+
+# Upstream of A as read: three codons, then (read backwards, as the upstream search does) a stop.
+UPSTREAM_STOP = "CCC" + "TAA" + "GCT" * 3
+
+
 def block(warnings, locus):
     """A locus's block of the warnings file: from its name line to the next blank line."""
     lines = warnings.split("\n")
@@ -729,15 +747,19 @@ class ThePositiveStrandsSearches(AMissingGene):
         self.assertIn("\tCDS\t%d\t%d\t.\t+\t" % (start + 18, end + 3), read["gff"])   # ATG to the stop
 
     def test_both_strands_refine_alike(self):
+        # #251: the whole paragraph, both passes, on a mirrored fixture (strand_genome isn't one
+        # upstream of A, so this compared only the downstream half of the refinement's start search).
         found = {}
         for strand in "+-":
             self.fresh()
-            (start, end), read = self.late_start(strand)
+            genome, span = mirrored_genome(strand, UPSTREAM_STOP, "GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20,
+                                           a_length=48)
+            ctx, read = self.annotate("found", a_model_length=10, sequence=genome, span=span, strand=strand)
+            (start, end) = span["A"]
             notes = block(read["warn"], "A")
             refinement = notes[notes.index("The prediction was not successful! Now attempting a refinement...."):]
-            # The downstream start search's notes (the upstream context differs between the fixture's
-            # strands).
             downstream = refinement[refinement.index("- Looking for start codon downstream...."):]
+            self.assertEqual(found.setdefault("notes", notes), notes, "the %s strand's paragraph" % strand)
             cds = [line.split("\t")[3:5] for line in read["gff"].splitlines() if "\tCDS\t" in line and "ID=A_" in line]
             # The CDS from the gene's own start: the positive strand counts from `start`, the negative
             # from `end` (mirrored), each 18 bases in at the ATG and 3 past the model at the stop.
@@ -748,6 +770,19 @@ class ThePositiveStrandsSearches(AMissingGene):
                                          "- Start codon refined 6 codons downstream"])
         self.assertEqual(found["+"], found["-"])
         self.assertEqual(found["+"][1], (18, -3))
+
+    def test_both_strands_fail_alike(self):
+        # #251: no start either way (a stop upstream; A's own stop before any ATG downstream), in both
+        # passes. The refinement's negative strand said "Start codon could not be found at this stage";
+        # its positive strand said nothing (pass 1's said it on both).
+        found = {}
+        for strand in "+-":
+            self.fresh()
+            genome, span = mirrored_genome(strand, UPSTREAM_STOP, "GCT" * 10 + "TAA" + "GCT" * 20)
+            ctx, read = self.annotate("found", sequence=genome, span=span, strand=strand)
+            found[strand] = block(read["warn"], "A")
+        self.assertEqual(found["+"], found["-"])
+        self.assertEqual(found["+"].count("Start codon could not be found at this stage"), 2)   # one per pass
 
     def fresh(self):
         shutil.rmtree(self.scratch)
@@ -871,6 +906,7 @@ class OneParagraphPerLocus(AMissingGene):
         ctx, read = self.annotate("found", sequence=genome, span=span)
         self.assertEqual(read["warn"], "A\n"
                          "Either the start or the stop codon was not found. Searching nearby....\n"
+                         "- Looking for start codon upstream....\n"
                          "- Found a stop codon while searching for start codon upstream!\n"
                          "Start codon could not be found upstream\n"
                          "- Looking for start codon downstream....\n"
@@ -881,6 +917,7 @@ class OneParagraphPerLocus(AMissingGene):
                          "- Stop codon refined 0 codons downstream\n"
                          "The prediction was not successful! Now attempting a refinement....\n"
                          "Either the start or the stop codon was not found. Searching nearby....\n"
+                         "- Looking for start codon upstream....\n"
                          "- Found a stop codon while searching for start codon upstream!\n"
                          "Start codon could not be found upstream\n"
                          "- Looking for start codon downstream....\n"

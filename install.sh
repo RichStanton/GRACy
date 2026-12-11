@@ -91,3 +91,7 @@ for old in conda conda2; do
 		echo "Note: src/$old (an old env) is no longer used and can be deleted."
 	fi
 done
+
+# A user's conda configuration listing Anaconda's `defaults` (the old installer wrote one to ~/.condarc): pointed
+# out, never edited (#226). Run with the user's real HOME; it never fails the install.
+bash ./src/scripts/utils/check_condarc.sh

@@ -15,10 +15,6 @@ import shutil
 from Bio import SeqIO
 import biomodule
 
-# Import pairwise2 module
-from Bio import pairwise2
-# Import format_alignment method
-from Bio.pairwise2 import format_alignment
 
 
 projectName =sys.argv[1]

@@ -25,7 +25,7 @@ from os.path import isfile, join
 
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio import pairwise2
+from Bio.Align import PairwiseAligner
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (#33). See toolpath.py.
 from toolpath import ensure_tool_path
@@ -95,6 +95,43 @@ class MissingLocus(Exception):
 		super().__init__(locus)
 		self.locus = locus
 		self.message = message or "Missing gene: locus "+locus+" did not provide any alignment"
+
+
+# A local alignment scoring 1 per match, 0 per mismatch and nothing for gaps: what the deprecated
+# pairwise2's localxx gave (#225).
+_LOCALXX = PairwiseAligner(mode="local", match_score=1, mismatch_score=0, open_gap_score=0, extend_gap_score=0)
+
+
+def _local_identity_score(a, b):
+	"""How many residues of `a` and `b` a local alignment with free gaps matches: pairwise2's
+	`localxx(a, b, score_only=True)` (#225). An empty sequence scores 0.0 (pairwise2 returned [])."""
+	if len(a) == 0 or len(b) == 0:
+		return 0.0
+	return _LOCALXX.score(a, b)
+
+
+class GenomeFileError(ValueError):
+	"""A genome given to annotate that isn't one FASTA genome sequence (#225). The genome fails in stage
+	"gene models" and the batch carries on."""
+
+
+def check_genome(path):
+	"""Refuse a genome file that isn't one FASTA genome sequence (#225): its first non-blank line must
+	start with '>', it must hold exactly one record, and that record must have sequence. Only the genome
+	given to annotate is checked. A leading comment is refused, not skipped: Biopython 1.86 skipped it
+	and 1.87 on raises. Raises GenomeFileError naming the file."""
+	name = os.path.basename(path)
+	with open(path) as fh:
+		lines = [line.strip() for line in fh if line.strip()]
+	if not lines:
+		raise GenomeFileError(name+" is empty")
+	if not lines[0].startswith(">"):
+		raise GenomeFileError(name+" is not a FASTA file: its first line doesn't start with '>'")
+	records = sum(1 for line in lines if line.startswith(">"))
+	if records > 1:
+		raise GenomeFileError("annotation takes one genome sequence per file; %s has %d records" % (name, records))
+	if len(lines) == 1:
+		raise GenomeFileError(name+" has a header but no sequence")
 
 
 # A locus whose best tblastn hit has a higher e-value is a missing gene (#212). Measured on 9 strains
@@ -506,7 +543,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				plausablePrediction = False
 				newProt = translate_cds(cdsSeq[:a+3], locus)
 				for protein in protSeqs:
-					score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
+					score = _local_identity_score(newProt, protSeqs[protein].seq)
 					if score / float(len(protSeqs[protein].seq)) >= 0.8:
 						plausablePrediction = True
 						if exon[locus][0][2]=="+":  #Check it if the strand is positive
@@ -898,7 +935,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					plausablePrediction = False
 					newProt = translate_cds(cdsSeq[:a+3], locus)
 					for protein in protSeqs:
-						score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
+						score = _local_identity_score(newProt, protSeqs[protein].seq)
 						if score / float(len(protSeqs[protein].seq)) >= 0.8:
 							plausablePrediction = True
 							# Check it if the strand is positive
@@ -1026,7 +1063,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					plausablePrediction = False
 					newProt = translate_cds(cdsSeq[:a+3], locus)
 					for protein in protSeqs:
-						score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
+						score = _local_identity_score(newProt, protSeqs[protein].seq)
 						if score / float(len(protSeqs[protein].seq)) >= 0.8:
 							plausablePrediction = True
 							# Check it if the strand is positive
@@ -1153,11 +1190,12 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
                  installationDirectory, log):
 	"""Stage "gene models": every locus in proteinDB/, in directory order."""
 	ctx.stage = "gene models"
+	check_genome(genomeName)
 
 	remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
-	# A file with no FASTA records sets neither: makeblastdb, below, rejects it, as when these were only
-	# read inside the loop. Passing them to _annotate_locus needs them bound (#136).
+	# check_genome, above, has made sure there is one record (#225). Bound before the loop anyway, as
+	# _annotate_locus needs them (#136).
 	genomeSeq = assemblyName = None
 	for seq_record in SeqIO.parse(genomeName,"fasta"):
 		genomeSeq = str(seq_record.seq)

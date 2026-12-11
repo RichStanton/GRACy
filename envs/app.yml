@@ -7,9 +7,9 @@ channels:
 dependencies:
   - python=3.12.16
   - pyqt=5.15.11
-  # 1.86: the newest with Bio.pairwise2 (annotation, the joiners) that still skips text before a
-  # FASTA's first record, as 1.76 did; 1.87 raises on it.
-  - biopython=1.86
+  # Past the 1.86 hold (#225): annotation scores with PairwiseAligner, not the removed pairwise2, and
+  # checks each genome's FASTA itself before parsing it.
+  - biopython=1.88
   - matplotlib-base=3.11.2
   - numpy=2.5.5
   - pillow=13.0.0

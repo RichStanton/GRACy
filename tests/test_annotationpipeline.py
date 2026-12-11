@@ -23,6 +23,7 @@ import annotationpipeline as ap  # noqa: E402
 import toolrunner  # noqa: E402
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_toolrunner import FakeInstall  # noqa: E402
+from test_local_identity_score import ANY_LETTER  # noqa: E402
 
 
 class Batch(unittest.TestCase):
@@ -213,11 +214,10 @@ class NoLocusStopsTheRest(Batch):
                         Runner(), install, self.lines.append)
         self.assertEqual(seen, order)
 
-    def test_a_genome_with_no_fasta_records_still_reaches_its_first_tool(self):
-        # Master read the sequence only inside the locus, after makeblastdb had rejected the file: the
-        # failure is makeblastdb's, in stage "gene models" (the smoke test's broken.fasta), not an
-        # UnboundLocalError from passing the sequence in. Since #160 makeblastdb runs once, before the
-        # loop; this runner doesn't reject the file, so the loop is reached.
+    def test_a_genome_with_no_fasta_records_fails_before_any_tool(self):
+        # #136 kept this from being an UnboundLocalError, leaving makeblastdb to reject the file. Since
+        # #225 annotation's input check refuses it first: GenomeFileError in stage "gene models" (the
+        # smoke test's broken.fasta), with no tool run and no locus reached.
         install = os.path.join(self.dir, "install") + "/"
         db = install + "src/scripts/annotation/proteinDB/"
         os.makedirs(db)
@@ -228,10 +228,13 @@ class NoLocusStopsTheRest(Batch):
         seen = []
         self.patch_locus(lambda f, *args: seen.append(f))
         runner = Runner()
-        ap._gene_models(batch.SampleContext("broken.fasta"), genome, [], "broken.fasta", None, None, None, None,
-                        runner, install, self.lines.append)
-        self.assertEqual(runner.calls, [("makeblastdb", "-dbtype", "nucl", "-in", genome)])
-        self.assertEqual(seen, ["UL1_models.fasta"])
+        ctx = batch.SampleContext("broken.fasta")
+        with self.assertRaises(ap.GenomeFileError):
+            ap._gene_models(ctx, genome, [], "broken.fasta", None, None, None, None,
+                            runner, install, self.lines.append)
+        self.assertEqual(ctx.stage, "gene models")
+        self.assertEqual(runner.calls, [])
+        self.assertEqual(seen, [])
 
     def patch_locus(self, fake):
         old = ap._annotate_locus
@@ -506,6 +509,7 @@ class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
     """#167: pass 1's negative-strand downstream start search now stops at the first stop codon, as the
     other three start searches do, and the locus goes to refinement like any failed search."""
 
+    @unittest.skipUnless(ANY_LETTER, "this Biopython's PairwiseAligner can't score '*' (CI's 1.76, #238)")
     def test_a_stop_before_the_first_atg_stops_the_search(self):
         # Read downstream: GCT, TAA, GCT, then ATG. It used to scan past the stop and take that ATG,
         # three codons in (a "valid" ORF short of the reference protein's start).

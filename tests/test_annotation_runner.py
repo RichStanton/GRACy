@@ -40,9 +40,11 @@ class HelperFailsLoudly(unittest.TestCase):
     def test_makeblastdb_failure_exits_the_helper_non_zero(self):
         d = tempfile.mkdtemp(prefix="lnc_")
         self.addCleanup(shutil.rmtree, d)
-        genome = os.path.join(d, "broken.fasta")
-        with open(genome, "w") as fh:
-            fh.write("not a fasta file\nACGT\n")
+        # Empty: Biopython parses it (no records) and makeblastdb rejects it. Not the smoke test's
+        # broken.fasta, which Biopython 1.87 on refuses before makeblastdb runs; in the pipeline
+        # annotation's check_genome refuses both first (#225).
+        genome = os.path.join(d, "empty.fasta")
+        open(genome, "w").close()
         proc = subprocess.run(
             [PYTHON, os.path.join(REPO, "src", "scripts", "annotation", "lncRNA_annotation.py"),
              "-f", os.path.join(REPO, "src", "scripts", "annotation", "proteinDB", "lncRNAs.fasta"),

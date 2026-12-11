@@ -75,6 +75,8 @@ https://conda.anaconda.org/conda-forge/linux-64/pcre2-10.49-h8b3dc9c_0.conda#db7
 https://conda.anaconda.org/conda-forge/linux-64/pixman-0.46.4-h54a6638_3.conda#0ee5bb30034b081a1386c1e2c98ab0a7
 https://conda.anaconda.org/conda-forge/linux-64/qhull-2020.2-haf43d43_6.conda#578b0450481e846a6f3532c5f19deb83
 https://conda.anaconda.org/conda-forge/linux-64/readline-8.3-hd6e31c0_1.conda#69c01c781e7c8190bbdaf79e3848c5ca
+https://conda.anaconda.org/conda-forge/linux-64/xcb-util-keysyms-0.4.1-hb711507_0.conda#ad748ccca349aec3e91743e08b5e2b50
+https://conda.anaconda.org/conda-forge/linux-64/xcb-util-wm-0.4.2-hb711507_0.conda#608e0ef8256b81d04456e8d211eee3e8
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libsm-1.2.6-h0d788c3_1.conda#aa7459ed9ad086ba11dda843d764b33d
 https://conda.anaconda.org/conda-forge/linux-64/zlib-ng-2.3.3-hce19668_1.conda#1726acec19beeed1c764385cd8622405
 https://conda.anaconda.org/conda-forge/linux-64/brotli-bin-1.2.1-h9908984_1.conda#835def977f4c2a695127cb30a0818c10
@@ -87,9 +89,7 @@ https://conda.anaconda.org/conda-forge/linux-64/libsqlite-3.55.0-hf739112_0.cond
 https://conda.anaconda.org/conda-forge/linux-64/libtiff-4.7.2-h57b6509_4.conda#68b327d713c5ecad1b1e55b19667cc27
 https://conda.anaconda.org/conda-forge/linux-64/libxml2-16-2.15.4-h8e18bcb_2.conda#02e6d68c61a3a11fdc114e1174a078fb
 https://conda.anaconda.org/conda-forge/linux-64/xcb-util-0.4.1-hb83e432_3.conda#fc8c3bccdd5df87806280f46cdc94b00
-https://conda.anaconda.org/conda-forge/linux-64/xcb-util-keysyms-0.4.1-hb711507_0.conda#ad748ccca349aec3e91743e08b5e2b50
 https://conda.anaconda.org/conda-forge/linux-64/xcb-util-renderutil-0.3.10-hb83e432_1.conda#fe09b00753b7afbc263b2e8fdbf2a34f
-https://conda.anaconda.org/conda-forge/linux-64/xcb-util-wm-0.4.2-hb711507_0.conda#608e0ef8256b81d04456e8d211eee3e8
 https://conda.anaconda.org/conda-forge/linux-64/xorg-libx11-1.8.14-hb83e432_0.conda#e7752792cb214013a34e265cc0838352
 https://conda.anaconda.org/conda-forge/linux-64/brotli-1.2.1-h505cf86_1.conda#a7f3124ba39281097cf8fa98531a1c2f
 https://conda.anaconda.org/conda-forge/linux-64/cyrus-sasl-2.1.28-h33492a9_2.conda#b6e03e9a835bfd5d4c72effed2914a4b
@@ -143,7 +143,7 @@ https://conda.anaconda.org/conda-forge/linux-64/numpy-2.5.5-py312he827f4e_1.cond
 https://conda.anaconda.org/conda-forge/noarch/python-dateutil-4.0.0-pyh5ded981_0.conda#32ce63457e76085c204f2db1ec8fef01
 https://conda.anaconda.org/conda-forge/linux-64/sip-6.10.0-py312ha6a3dbb_2.conda#825b8783c728140e826f177b4e1c5dd3
 https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda#9a2124517bfd5d792e0f7b86eefdfeb8
-https://conda.anaconda.org/conda-forge/linux-64/biopython-1.86-py312h4c3975b_1.conda#3ac9618188667d35c7df3f6106cf0117
+https://conda.anaconda.org/conda-forge/linux-64/biopython-1.88-py312h5cc1888_3.conda#cdf8161656dfcd6155469bbc717c36bd
 https://conda.anaconda.org/conda-forge/linux-64/contourpy-1.4.0-py312h9be0db6_3.conda#c6da4c8a0af696b06288aabb14e2f43d
 https://conda.anaconda.org/conda-forge/linux-64/gstreamer-1.28.9-h00814a1_4.conda#11eadc3c8ffa29e35df7946113dab14d
 https://conda.anaconda.org/conda-forge/linux-64/libclang13-23.1.7-default_h599d93d_0.conda#b3eed1f6e3d6c6e5852289f17e7ea399

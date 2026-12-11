@@ -84,14 +84,15 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   in `tests/fixtures/snpcalling/` that the SNP-calling smoke test (#68) uses as input. Since the
   command-runner migration (#49), `<genome>_logFile.txt`, `<genome>_tools.log` and
   `batch_summary.txt` are left out of the fingerprint (the golden predates them; the summary is
-  checked instead). `--with-failing-sample` puts `broken.fasta` (not FASTA) first: makeblastdb
-  rejects it, so it must fail alone in stage "gene models" with `broken.fasta_FAILED` and no
+  checked instead). `--with-failing-sample` puts `broken.fasta` (not FASTA) first: annotation's
+  input check refuses it (#225, `GenomeFileError`; makeblastdb did before), so it must fail alone in
+  stage "gene models" with `broken.fasta_FAILED` and no
   annotation files, the summary must say 2 of 3, and the two real genomes must still match the golden.
   Since #136 the harness calls `annotationpipeline.annotate_batch` directly, with no window.
   `--with-failing-sample --via-window` (#141) runs that batch through the real annotation window
   offscreen; it also checks the end-of-batch dialog (a Warning saying 2 of 3) and that a timer on the
   GUI thread never went more than 2 s without a tick, and reports the longest gap: annotation's
-  in-process work (pairwise2, GFF refinement) holds the GIL on the worker thread (#175 was the same
+  in-process work (protein scoring, GFF refinement) holds the GIL on the worker thread (#175 was the same
   question for genotyping). Run it whenever the window or `utils/qtbatch.py` changes.
 
 - **SNP calling** (#68): `bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest`

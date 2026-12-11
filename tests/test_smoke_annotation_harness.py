@@ -161,8 +161,9 @@ class Export(unittest.TestCase):
 
 class RunnerFilesAndFailover(unittest.TestCase):
     """#49: the command runner adds <genome>_logFile.txt, <genome>_tools.log and batch_summary.txt,
-    none fingerprinted (the golden predates them); --with-failing-sample adds a genome makeblastdb
-    rejects, which must fail alone with a FAILED marker and no annotation."""
+    none fingerprinted (the golden predates them); --with-failing-sample adds a genome that isn't FASTA,
+    which must fail alone with a FAILED marker and no annotation. Since #225 GRACy's own input check
+    refuses it (GenomeFileError) before makeblastdb sees it."""
 
     def setUp(self):
         self.h = load()
@@ -187,7 +188,9 @@ class RunnerFilesAndFailover(unittest.TestCase):
         for g in ok:
             (self.d / (g + "_annotation.gff")).write_text("x\n")
         for g in failed:
-            (self.d / (g + "_FAILED")).write_text("GRACy: this sample FAILED (now)\nstage: gene models\ntool: makeblastdb\n")
+            (self.d / (g + "_FAILED")).write_text(
+                "GRACy: this sample FAILED (now)\nstage: gene models\nerror: GenomeFileError: %s is not a FASTA "
+                "file: its first line doesn't start with '>'\n" % g)
         (self.d / "batch_summary.txt").write_text("%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
 
     def test_batch_outcome(self):
@@ -195,6 +198,11 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.write(good, [self.h.BROKEN])
         self.assertEqual(self.h.check_batch(self.d, good, [self.h.BROKEN]), [])
         self.assertTrue(self.h.check_batch(self.d, good, []))                       # summary says 2 of 3
+        # The marker before #225: makeblastdb, not GRACy's input check, refused the genome.
+        (self.d / (self.h.BROKEN + "_FAILED")).write_text(
+            "GRACy: this sample FAILED (now)\nstage: gene models\ntool: makeblastdb\n")
+        self.assertTrue(any("GenomeFileError" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
+        self.write([], [self.h.BROKEN])
         (self.d / (self.h.BROKEN + "_annotation.gff")).write_text("partial\n")
         self.assertTrue(any("annotation" in p for p in self.h.check_batch(self.d, good, [self.h.BROKEN])))
 

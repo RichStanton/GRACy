@@ -655,7 +655,7 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused
 
 **Conda environments** (each tool's env is one entry in `src/scripts/utils/toolrunner.py`'s table):
-- `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.86; ADR-0008): GRACy's own Python, the `python3`
+- `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.88 since #225; ADR-0008): GRACy's own Python, the `python3`
   that runs `GRACy.py`, every module and every helper script. Nothing else.
 - `src/condaCurrent` (Python 3.11; ADR-0008): each tool once its upgrade passed #61's bar, pinned
   exactly: samtools 1.25 (#194; its `mpileup` keeps 1.3.1's `-d 250` cap, #208 to raise it), bwa

@@ -259,3 +259,24 @@ This is step 1 (#193): nothing a tool does may change.
 - **The bar, after each of the six steps:** every golden matched (genotyping, SNP calling, reads
   filtering, ENA submission and annotation in all three modes; 6 assembly modes with the consensus
   calls' applied counts unchanged). No golden re-recorded.
+
+## Addendum: an env that differs from its lock is rebuilt from it (#231, 2026-12-11)
+
+Supersedes #195's "Existing installs follow the locks" and #197's "An updated env keeps what its lock
+dropped".
+
+- **An env is up to date when its packages are exactly its lock's:** `install.sh` compares
+  `conda list -p <env> --explicit --md5` with the lock's package lines, both sorted. `.gracy-env.lock`
+  is no longer written; an old one left in an env is ignored. The comparison also catches what the
+  copy couldn't see: an env "updated" by `conda install --file` already had a copy equal to its lock.
+- **One that differs is rebuilt, not updated in place:** `conda install --file` adds and replaces but
+  never removes, and `conda remove --force` of the extras would take files a kept package shares (libpython
+  and python). A conda env can't be moved (its path is written into its files), so the old env is
+  moved aside (`<env>.old`), the env is created at its real path, and the old one is deleted once the new
+  one has its check binary and matches its lock; otherwise the old one is put back. A run stopped
+  mid-rebuild leaves `<env>.old`, which the next run restores first unless the new env was complete. A
+  package added to a GRACy env by hand is removed by the rebuild. Peak disk: the old env plus the new one.
+- **On the dev box** the first run rebuilt `condaTools` (30 packages its lock doesn't list: every moved
+  tool's old copy; 1.8 GB → 1.4 GB) and `condaLegacy` (bcftools 1.11 and lofreq 2.1.3.1, moved out in
+  #197 and #198); the other four already matched. A second run found all six up to date.
+- `verify_install.sh` already compares each env with its lock (#193, `condaLofreq` added in #61).

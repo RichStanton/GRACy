@@ -25,7 +25,7 @@ from os.path import isfile, join
 
 from Bio import SeqIO
 from Bio.Seq import Seq
-from Bio import pairwise2
+from Bio.Align import PairwiseAligner
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (#33). See toolpath.py.
 from toolpath import ensure_tool_path
@@ -101,6 +101,19 @@ class MissingLocus(Exception):
 # (Merlin and 8 from hcmv_genomes.fasta), every real gene's best hit is 1.7e-16 or lower (RL9A, a
 # 47-aa protein, the worst); on a 10 kb slice of Merlin, the best hit of a gene that isn't in it is
 # 8.8e-05, and UL128 cut out of Merlin gives 3.4. 1e-10 is about six orders of magnitude from both.
+# A local alignment scoring 1 per match, 0 per mismatch and nothing for gaps: what the deprecated
+# pairwise2's localxx gave (#225).
+_LOCALXX = PairwiseAligner(mode="local", match_score=1, mismatch_score=0, open_gap_score=0, extend_gap_score=0)
+
+
+def _local_identity_score(a, b):
+	"""How many residues of `a` and `b` a local alignment with free gaps matches: pairwise2's
+	`localxx(a, b, score_only=True)` (#225). An empty sequence scores 0.0 (pairwise2 returned [])."""
+	if len(a) == 0 or len(b) == 0:
+		return 0.0
+	return _LOCALXX.score(a, b)
+
+
 MAX_EVALUE = 1e-10
 
 
@@ -506,7 +519,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				plausablePrediction = False
 				newProt = translate_cds(cdsSeq[:a+3], locus)
 				for protein in protSeqs:
-					score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
+					score = _local_identity_score(newProt, protSeqs[protein].seq)
 					if score / float(len(protSeqs[protein].seq)) >= 0.8:
 						plausablePrediction = True
 						if exon[locus][0][2]=="+":  #Check it if the strand is positive
@@ -898,7 +911,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					plausablePrediction = False
 					newProt = translate_cds(cdsSeq[:a+3], locus)
 					for protein in protSeqs:
-						score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
+						score = _local_identity_score(newProt, protSeqs[protein].seq)
 						if score / float(len(protSeqs[protein].seq)) >= 0.8:
 							plausablePrediction = True
 							# Check it if the strand is positive
@@ -1026,7 +1039,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					plausablePrediction = False
 					newProt = translate_cds(cdsSeq[:a+3], locus)
 					for protein in protSeqs:
-						score = pairwise2.align.localxx(newProt, protSeqs[protein].seq,score_only=True)
+						score = _local_identity_score(newProt, protSeqs[protein].seq)
 						if score / float(len(protSeqs[protein].seq)) >= 0.8:
 							plausablePrediction = True
 							# Check it if the strand is positive

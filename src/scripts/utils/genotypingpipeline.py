@@ -99,6 +99,39 @@ def likely_mixed(id_card, min_genes=2, min_share=0.10):
 	return Mixed(len(qualifying) >= min_genes, genes, qualifying)
 
 
+# One genotype's evidence in one gene: the reads its k-mers matched, its k-mers found (each in more
+# than min_reads reads) and its k-mers in the database (#254).
+Call = namedtuple("Call", "genotype reads kmers db_kmers")
+
+
+def coverage(call):
+	"""A call's k-mer coverage: the fraction of its genotype's database k-mers found (#254)."""
+	return float(call.kmers) / call.db_kmers if call.db_kmers else 0.0
+
+
+def judge_calls(calls, detection_threshold, min_coverage, min_kmers):
+	"""A gene's calls as its ID card line holds them, and the calls dropped (#254). A call is kept when
+	its reads reach the detection threshold, its k-mer coverage is at least `min_coverage`, and it has
+	at least `min_kmers` k-mers, or all of a genotype's that has fewer. Kept: (genotype, share, the kept
+	calls' reads, kmers), each share over the kept calls' reads. Dropped: calls that reached the
+	detection threshold but not the rest; a genotype below it was never a call."""
+	called = [c for c in calls if c.reads > 0 and c.reads >= detection_threshold]
+	kept = [c for c in called if coverage(c) >= min_coverage and c.kmers >= min(min_kmers, c.db_kmers)]
+	dropped = [c for c in called if c not in kept]
+	total = sum(c.reads for c in kept)
+	return [(c.genotype, float(c.reads) / total, total, c.kmers) for c in kept], dropped
+
+
+def _below(call, settings):
+	"""What a dropped call fell short of (#254): the coverage bar, the k-mer floor, or both."""
+	short = []
+	if coverage(call) < settings.min_kmer_coverage:
+		short.append(str(settings.min_kmer_coverage))
+	if call.kmers < min(settings.min_kmers, call.db_kmers):
+		short.append("%d k-mers" % settings.min_kmers)
+	return " and ".join(short)
+
+
 def _shares(calls, sep):
 	return sep.join("%s %.2f" % call for call in calls)
 
@@ -147,6 +180,12 @@ class RunSettings:
 	# share or more. Not in the window; calibrated on known single-strain and mixed samples.
 	mixed_min_genes: int = 2
 	mixed_min_share: float = 0.10
+	# A call is kept only on enough of its genotype's own k-mers (#254): a k-mer coverage of at least
+	# min_kmer_coverage, and at least min_kmers of them (all, for a genotype with fewer). Not in the
+	# window. Set low, so low-proportion variants still show: 0.01 keeps every real minor of a smoke
+	# mixture down to 5% (the lowest at 0.017) and drops calls on 2-7 k-mers of hundreds (#254).
+	min_kmer_coverage: float = 0.01
+	min_kmers: int = 2
 
 
 # A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
@@ -318,19 +357,13 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 				for seqs in geneKmers[item]:
 					specificKmerGroup[item[1]].append(seqs)
 
-		countSeq = {}
-		totCount = 0
-		numMatchedKmers = {}
+		calls = []
 		for gr in specificKmerGroup:
-
-			if not gr in countSeq:
-				countSeq[gr] = 0
 
 			if not gr in matchedReads:
 				matchedReads[gr] = set()
 
-			if not gr in numMatchedKmers:
-				numMatchedKmers[gr] = 0
+			numMatchedKmers = 0
 
 			runner.run("jellyfish", "query", KMER_COUNTS, *specificKmerGroup[gr], stdout="counts.txt")
 
@@ -342,23 +375,27 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 					break
 				countFields = countLine.split(" ")
 				if int(countFields[1])>settings.min_reads:
-					numMatchedKmers[gr] +=1
+					numMatchedKmers +=1
 					for item in readsKmer[countFields[0]]:
 						matchedReads[gr].add(item)
 			countFile.close()
 			logFile.write(gene+"\t"+"For genotype "+gr+" there are "+str(len(matchedReads[gr]))+" reads matching\n")
-			if len(matchedReads[gr])>=detectionTreshold:
-				countSeq[gr] = len(matchedReads[gr])
-				totCount = totCount + len(matchedReads[gr])
+			calls.append(Call(gr, len(matchedReads[gr]), numMatchedKmers, len(set(specificKmerGroup[gr]))))
+
+		# Kept only on enough of the genotype's own k-mers (#254); a dropped call is named in the log.
+		kept, dropped = judge_calls(calls, detectionTreshold, settings.min_kmer_coverage, settings.min_kmers)
+		for call in dropped:   # in the log file and the window
+			line = ("%s: %s dropped, k-mer coverage %.3f (%d of %d k-mers), below %s"
+			        % (gene, call.genotype, coverage(call), call.kmers, call.db_kmers, _below(call, settings)))
+			logFile.write(line+"\n")
+			log(line)
 
 		outfile.write(gene)
 
-		for gr in countSeq:
-			if countSeq[gr]>0:
-				percentage = float(countSeq[gr])/float(totCount)
-				outfile.write("\t"+gr+"\t"+str(percentage)+"\t"+str(totCount)+"\t"+str(numMatchedKmers[gr]))
+		for gr, percentage, totCount, kmers in kept:
+			outfile.write("\t"+gr+"\t"+str(percentage)+"\t"+str(totCount)+"\t"+str(kmers))
 
-				log("Found signature for genotype "+gr+" with a percentage of "+(str(percentage*100))[:5]+"%\n")
+			log("Found signature for genotype "+gr+" with a percentage of "+(str(percentage*100))[:5]+"%\n")
 
 		outfile.write("\n")
 

@@ -294,6 +294,35 @@ class UnevenMatesCount(Batch):
         self.assertIn("\t", roomy)   # some genotype called: the comparison means something
         self.assertEqual(self.id_card("1k", "tiny"), roomy)
 
+    def test_a_call_on_too_few_of_its_kmers_leaves_the_id_card_and_is_named_in_the_log(self):
+        """#254: a genotype is kept only on enough of its own k-mers. GX, made up for ul74, holds all of
+        G5's k-mers among 49 times as many random ones: it matches G5's reads (the detection threshold
+        alone would call it, as it did) on under 1% of its k-mers, so it is dropped and G5 is alone."""
+        import random
+        rng = random.Random(254)
+        with open(DB) as src:
+            lines = src.read().splitlines()
+        g5 = [l.split("\t")[2] for l in lines if l.startswith("ul74\tG5\t")][0].strip(",").split(",")
+        made_up = g5 + ["".join(rng.choice("ACGT") for _ in range(17)) for _ in range(49 * len(g5))]
+        db = os.path.join(self.dir, "with_gx.txt")
+        with open(db, "w") as out:
+            out.write("\n".join(lines + ["ul74\tGX\t" + ",".join(made_up)]) + "\n")
+        gp.JELLYFISH_HASH_SIZE = "100M"
+        self.batch_dir = os.path.join(self.dir, "gx")
+        [result] = self.run_batch([self.pair("s", read1=GOOD_1)], installation_directory=self.inst.dir, threads=1,
+                                  db_file=db, min_kmer_coverage=0.05)
+        self.assertTrue(result.ok)
+        with open(self.out("s_1_IDCard.txt")) as fh:
+            ul74 = [l for l in fh.read().splitlines() if l.startswith("ul74")][0].split("\t")
+        self.assertEqual(ul74[1:3], ["G5", "1.0"])
+        self.assertNotIn("GX", ul74)
+        with open(self.out("s_1_logFile.txt")) as fh:
+            dropped = [l for l in fh.read().splitlines() if "dropped" in l]
+        self.assertEqual(len(dropped), 1)
+        self.assertRegex(dropped[0], r"^ul74: GX dropped, k-mer coverage 0\.005 \(150 of %d k-mers\), below 0\.05$"
+                         % len(made_up))
+        self.assertIn(dropped[0], [line.strip() for line in self.lines])   # the window shows it too
+
     def test_a_kmer_counts_whichever_strand_the_database_holds_it_on(self):
         """#249: `jellyfish merge` wrote a hash not marked canonical, though both counts were `-C`, so a
         query found a database k-mer only if it was written in canonical form: about half were never

@@ -81,6 +81,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
   which may blend the strains. Genotyping flags a **likely mixed** sample, as a warning, when its ID
   card shows a second genotype at a share of 10% or more in at least 2 genes (#237). (Not "co-infection" or "multi-strain sample".)
+- **K-mer coverage**: the fraction of one genotype's own k-mers (in the k-mer database) found in a
+  sample's reads. A genotype the sample really carries has high coverage; one called on a few stray
+  k-mers has low coverage, whatever its share of the reads (#254). (Not "k-mer count" or "k-mer
+  share": a share is of the matching reads, coverage is of the genotype's k-mers.)
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
   which genotyping looks for in a sample's reads. GRACy ships two (filtered, the default, and
   unfiltered); a user may choose their own.

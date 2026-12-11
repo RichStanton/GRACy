@@ -399,13 +399,13 @@ constructed negative-strand genomes: a stop before the first ATG stops pass 1's 
 (A and B are both annotated; the GFF was empty). `AlternativeStartCodons` (#216): the table holds UL30A's ACG only, translated
 with Met first (also in the proteins file); a negative-strand model one codon short of an ACG finds
 it upstream when the locus is in the table and stays incomplete when it isn't; a negative-strand ATG
-gene with a bad stop has no start search; a positive and a negative copy of one gene get the same
-notes (apart from the existing "codon(s)" wording). `ALongerPickedModel` (#221): when the picked
+gene with a bad stop has no start search; a positive and a negative copy of one gene get exactly the
+same notes (#247: the negative strand's "codon(s)" is gone). `ALongerPickedModel` (#221): when the picked
 model is 50 aa and another model among the hits has the gene's 10, the gene is complete in pass 1, and
 in pass 2 for a negative-strand start moved 6 codons (as RL5A); the picked model is still the one
 aligned; with no model among the hits within 10 aa, or a fitting model in `proteinDB` without a hit,
 it stays incomplete. `ThePositiveStrandsSearches` (#223): a positive-strand start 6 codons into the
-model is found by the refinement, with the negative strand's notes (pass 2's "dowstream") and mirrored
+model is found by the refinement, with the negative strand's notes and mirrored
 coordinates; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
 extends the last exon (the first unchanged), the gene ends there, and the CDS holds both exons.
 `TheLociRunInSortedOrder` (#246): with `listdir` patched to an unsorted list, the loci run in sorted
@@ -414,7 +414,11 @@ a searching locus, a refined one with a frameshift, and a refined one whose CDS 
 and without a search, and with a frameshift) are each one paragraph, with one blank line after and
 none before, the failed one written once. `test_smoke_annotation_harness.py`'s `OutputsComparedAsWritten`
 (#246): the same warnings grouped differently, GFF lines or FASTA records in another order, give
-different fingerprints.
+different fingerprints. `OneWordingPerEvent` (#247): a start or stop moved 1 codon says `1 codon`,
+otherwise `N codons` (0 and 6 checked); pass 1 and pass 2 word the same search alike (a positive-strand
+late start, and a negative-strand start found upstream: "dowstream", "upstrean" and pass 1's missing
+`!` were the differences). `AMissingGene.annotate()` also checks every fixture's warnings file for the
+old misspellings, double spaces and trailing whitespace (`assertWordedOneWay`).
 `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.

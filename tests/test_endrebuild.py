@@ -43,14 +43,14 @@ class RebuildingAnEnd(unittest.TestCase):
         stubs = Stubs({ASSEMBLY: "piece"}, {"piece": "NEW" + GENOME})
         self.assertEqual(stubs.rebuild(), ("NEW" + GENOME, "assembly"))
         self.assertEqual(stubs.joined, [ASSEMBLY])
-        self.assertEqual(stubs.said, ["5' end successfully reconstructed!", "firstPortion successuffly joined!"])
+        self.assertEqual(stubs.said, ["5' end successfully reconstructed!", "firstPortion successfully joined!"])
 
     def test_no_joined_piece_and_the_fill_reads_are_tried(self):
         stubs = Stubs({FILL: "piece"}, {"piece": "NEW" + GENOME})
         self.assertEqual(stubs.rebuild(), ("NEW" + GENOME, "fill"))
         self.assertEqual(stubs.joined, [ASSEMBLY, FILL])
         self.assertEqual(stubs.said, ["5' end not reconstructed", "Retrying the 5' end with the fill reads",
-                                      "5' end successfully reconstructed!", "firstPortion successuffly joined!"])
+                                      "5' end successfully reconstructed!", "firstPortion successfully joined!"])
 
     def test_joined_but_not_fused_and_the_fill_reads_are_tried(self):
         stubs = Stubs({ASSEMBLY: "bad", FILL: "good"}, {"good": "NEW" + GENOME})
@@ -78,7 +78,7 @@ class RebuildingAnEnd(unittest.TestCase):
     def test_the_3_prime_ends_own_messages(self):
         stubs = Stubs({ASSEMBLY: "piece"}, {"piece": GENOME + "NEW"})
         self.assertEqual(stubs.rebuild(end="3'"), (GENOME + "NEW", "assembly"))
-        self.assertEqual(stubs.said, ["3' end successfully reconstructed!", "last portion successuffly joined!"])
+        self.assertEqual(stubs.said, ["3' end successfully reconstructed!", "last portion successfully joined!"])
         stubs = Stubs({}, {})
         stubs.rebuild(end="3'", fill=None)
         self.assertEqual(stubs.said, ["3' end not reconstructed"])

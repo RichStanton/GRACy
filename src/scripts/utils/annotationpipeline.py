@@ -220,6 +220,11 @@ def _frameshift_count(attributes):
 	return int(found.group(1)) if found else 0
 
 
+def _codons(n):
+	"""A refined codon count, one wording on both strands and in both passes (#247): "1 codon", "6 codons"."""
+	return "%d codon%s" % (n, "" if n == 1 else "s")
+
+
 def _frameshift_notes(exons):
 	"""The lines for a locus's block in the warnings file: one per exon with frameshifts (#190)."""
 	return "".join("Frameshift in exon %s-%s (%d frameshift%s, from exonerate)\n" % (start, end, n, "" if n == 1 else "s")
@@ -391,7 +396,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						for item in exon[locus]:
 							cdsSeq+=genomeSeq[int(item[0])-1:int(item[1])]
 						foundStartCodon = True
-						notes += "- Start codon refined  "+str(a)+" codons upstream\n"
+						notes += "- Start codon refined "+_codons(a)+" upstream\n"
 						numCodonRefines = a
 						break
 					if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
@@ -415,7 +420,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							for item in exon[locus]:
 								cdsSeq+=genomeSeq[int(item[0])-1:int(item[1])]
 							foundStartCodon = True
-							notes += "- Start codon refined  "+str(a)+" codons downstream\n"
+							notes += "- Start codon refined "+_codons(a)+" downstream\n"
 							numCodonRefines = a
 							break
 						if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
@@ -445,7 +450,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						for a1 in range(len(exon[locus])-1,-1,-1):
 							cdsSeq+=reverse_complement(genomeSeq[ int(exon[locus][a1][0])-1: int(exon[locus][a1][1]) ])
 						foundStartCodon = True
-						notes += "- Start codon refined  "+str(a)+" codons upstream\n"
+						notes += "- Start codon refined "+_codons(a)+" upstream\n"
 						numCodonRefines = a
 						break
 					if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
@@ -471,7 +476,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							for a1 in range(len(exon[locus])-1,-1,-1):
 								cdsSeq+=reverse_complement(genomeSeq[ int(exon[locus][a1][0])-1: int(exon[locus][a1][1]) ])
 							foundStartCodon = True
-							notes += "- Start codon refined  "+str(a)+" codons downstream\n"
+							notes += "- Start codon refined "+_codons(a)+" downstream\n"
 							numCodonRefines = a
 							break
 						# Inside the search's loop, as in the other three start searches (#167): it stops at the
@@ -479,7 +484,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						# beyond one), and a window ending on a stop returned True, ending the loop over the loci.
 						if newStart == "TGA" or newStart == "TAA" or newStart=="TAG":
 							foundStartCodon = False
-							notes += "- Found a stop codon while searching for start codon downstream! \nStart codon could not be found downstream\n"
+							notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 							break
 
 					if foundStartCodon == False:
@@ -496,7 +501,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
 						break
 					if newStop == "TAA" or newStop=="TGA" or newStop=="TAG":
-						notes += "Valid stop codon found downstream\n"
+						notes += "Valid stop codon found downstream!\n"
 						# The last exon ends at the stop (#223: the new end went to the first exon).
 						exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])+a*3, exon[locus][-1][2])
 						gene[locus] = (int(gene[locus][0]), int(exon[locus][-1][1]), gene[locus][2])
@@ -504,8 +509,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						for item in exon[locus]:
 							cdsSeq+=genomeSeq[int(item[0])-1:int(item[1])]
 						foundStopCodon = True
-						notes += "- Stop codon refined " + \
-							str(a)+" codon downstream\n"
+						notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 						break
 
 		else: # *********************** Negative Strand
@@ -517,15 +521,14 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						notes += "- Reached the genome's edge while searching for stop codon downstream!\n"
 						break
 					if newStop == "TAA" or newStop=="TGA" or newStop=="TAG":
-						notes += "Valid stop codon found downstream\n"
+						notes += "Valid stop codon found downstream!\n"
 						exon[locus][0]=(int(exon[locus][0][0])-a*3,exon[locus][0][1],exon[locus][0][2])
 						gene[locus] =(int(exon[locus][0][0])-a*3, int(gene[locus][1]),gene[locus][2])
 						cdsSeq = ""
 						for b in range(len(exon[locus])-1,-1,-1):
 							cdsSeq+=reverse_complement(genomeSeq[ int(exon[locus][b][0])-1: int(exon[locus][b][1]) ])
 						foundStopCodon = True
-						notes += "- Stop codon refined " + \
-							str(a)+" codon(s) downstream\n"
+						notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 						break
 
 	if foundStartCodon == True and foundStopCodon == True and numCodonRefines <5 and _fits_a_model(cdsSeq, modelLengths) : # Write gff and cds file ********************
@@ -648,7 +651,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			frameshifted.append(locus)
 
 	else:
-		notes += "The prediction was not successfull! Now attempting a refinement....\n"
+		notes += "The prediction was not successful! Now attempting a refinement....\n"
 
 		log("Annotation needs refinement....\n")
 
@@ -759,8 +762,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								cdsSeq += genomeSeq[int(
 									item[0])-1:int(item[1])]
 							foundStartCodon = True
-							notes += "- Start codon refined  " + \
-								str(a)+" codons upstream\n"
+							notes += "- Start codon refined "+_codons(a)+" upstream\n"
 							numCodonRefines = a
 							break
 						if newStart == "TGA" or newStart == "TAA" or newStart == "TAG":
@@ -780,7 +782,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
 							if is_start(newStart, locus):
-								notes += "Valid start codon found dowstream!\n"
+								notes += "Valid start codon found downstream!\n"
 								exon[locus][0] = (
 									int(exon[locus][0][0])+a*3, exon[locus][0][1], exon[locus][0][2])
 								gene[locus] = (
@@ -790,9 +792,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 									cdsSeq += genomeSeq[int(
 										item[0])-1:int(item[1])]
 								foundStartCodon = True
-								notes += "- Start codon refined  " + \
-									str(a) + \
-									" codons dowstream\n"
+								notes += "- Start codon refined "+_codons(a)+" downstream\n"
 								numCodonRefines = a
 								break
 							if newStart == "TGA" or newStart == "TAA" or newStart == "TAG":
@@ -812,7 +812,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 							notes += "- Reached the genome's edge while searching for start codon upstream!\nStart codon could not be found upstream\n"
 							break
 						if is_start(newStart, locus):
-							notes += "Valid start codon found upstrean!\n"
+							notes += "Valid start codon found upstream!\n"
 							exon[locus][-1] = (int(exon[locus][-1][0]), int(
 								exon[locus][-1][1])+a*3+3, exon[locus][-1][2])
 							gene[locus] = (int(gene[locus][0]), int(
@@ -822,8 +822,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								cdsSeq += reverse_complement(
 									genomeSeq[int(exon[locus][a1][0])-1: int(exon[locus][a1][1])])
 							foundStartCodon = True
-							notes += "- Start codon refined  " + \
-								str(a)+" codons upstream\n"
+							notes += "- Start codon refined "+_codons(a)+" upstream\n"
 							numCodonRefines = a
 							break
 						if newStart == "TGA" or newStart == "TAA" or newStart == "TAG":
@@ -840,7 +839,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								notes += "- Reached the genome's edge while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
 							if is_start(newStart, locus):
-								notes += "Valid start codon found dowstream!\n"
+								notes += "Valid start codon found downstream!\n"
 								exon[locus][-1] = (int(exon[locus][-1][0]), int(exon[locus][-1][1])-a*3, exon[locus][-1][2])
 								gene[locus] = (int(gene[locus][0]), int(
 									exon[locus][-1][1])-a*3-3, gene[locus][2])
@@ -849,14 +848,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 									cdsSeq += reverse_complement(
 										genomeSeq[int(exon[locus][a1][0])-1: int(exon[locus][a1][1])])
 								foundStartCodon = True
-								notes += "- Start codon refined  " + \
-									str(a) + \
-									" codons dowstream\n"
+								notes += "- Start codon refined "+_codons(a)+" downstream\n"
 								numCodonRefines = a
 								break
 							if newStart == "TGA" or newStart == "TAA" or newStart == "TAG":
 								foundStartCodon = False
-								notes += "- Found a stop codon while searching for start codon downstream! \nStart codon could not be found downstream\n"
+								notes += "- Found a stop codon while searching for start codon downstream!\nStart codon could not be found downstream\n"
 								break
 					if foundStartCodon == False:
 						notes += "Start codon could not be found at this stage\n"
@@ -881,9 +878,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								cdsSeq += genomeSeq[int(
 									item[0])-1:int(item[1])]
 							foundStopCodon = True
-							notes += "- Stop codon refined " + \
-								str(a) + \
-								" codon downstream\n"
+							notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 							break
 
 			else:  # *********************** Negative Strand
@@ -909,9 +904,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								cdsSeq += reverse_complement(
 									genomeSeq[int(exon[locus][b][0])-1: int(exon[locus][b][1])])
 							foundStopCodon = True
-							notes += "- Stop codon refined " + \
-								str(a) + \
-								" codon downstream\n"
+							notes += "- Stop codon refined "+_codons(a)+" downstream\n"
 							break
 
 			searched = True

@@ -30,6 +30,7 @@ import qualityfilter
 import genomeends
 import intermediates
 import gapreport
+import pileupcap
 import endrebuild
 from alignment import bowtie2_index, align_pe
 from bamfastq import bam_to_fastq
@@ -88,7 +89,8 @@ def bowtiePE(reference,read1,read2,numTh,runner):
 def consensusPortion(runner, installationDirectory, threads, log, start, end, label, vcfName, filteredVcfName):
 	"""Consensus on one portion of finalScaffold.fasta, in the current folder (stages 4 and 6, #60):
 	extract it, align the clean reads, deduplicate, call variants with varscan, filter, and apply
-	them. Leaves <portion>_con.fasta and the two VCFs (renamed to vcfName / filteredVcfName)."""
+	them. Leaves <portion>_con.fasta and the two VCFs (renamed to vcfName / filteredVcfName).
+	Returns how many of the portion's positions reached the mpileup cap (#208)."""
 	reference = portion_reference(start, end)
 	log("*  Analyzing "+label+" portion....")
 	runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", start, end, "f")
@@ -109,8 +111,9 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	remove_files("*.dict")   # picard refuses to overwrite an existing .dict
 	runner.run("picard", "CreateSequenceDictionary", "R="+reference)
 	runner.run("samtools", "faidx", reference)
-	# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
-	runner.run("samtools", "mpileup", "-d", "250", "-f", reference, "dedupped.bam", stdout="pileup.txt")
+	# -d 8000: samtools' default since 1.9, pinned (#208; 1.3.1's 250 was kept by #194 until then).
+	runner.run("samtools", "mpileup", "-d", "8000", "-f", reference, "dedupped.bam", stdout="pileup.txt")
+	atCap = pileupcap.positions_at_cap("pileup.txt")
 	runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
 	runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
 	runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
@@ -124,6 +127,7 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	shutil.move("output_filtered.vcf", filteredVcfName)
 	remove_files("test*")
 	remove_files("*.dict")
+	return atCap
 
 def bwaPE(reference,read1,read2,alName,numThreads,editDist,runner):
 	installationDirectory = runner.installation_directory
@@ -356,8 +360,9 @@ def _first_consensus(s):
 			assemblyLength = len(str(seq_record.seq))
 
 		# The three portions, each through the same steps (#60; were three copies of them).
+		atCap = 0
 		for portion in consensus_portions(assemblyLength):
-			consensusPortion(runner, installationDirectory, threads, log, *portion)
+			atCap += consensusPortion(runner, installationDirectory, threads, log, *portion)
 
 		finalSequence = ""
 
@@ -371,6 +376,8 @@ def _first_consensus(s):
 
 		log("First round of consensus calling completed on sample "+projectName+"!!")
 
+		# The portions are disjoint pieces of the genome, so their counts add up (#208).
+		logFile.write(pileupcap.cap_line(atCap))
 		now = datetime.datetime.now()
 		logFile.write("First consensus calling ended at "+now.strftime("%H:%M")+"\n\n")
 		os.chdir("../")
@@ -431,8 +438,8 @@ def _refine_assembly(s):
 
 			log("*  Looking for low coverage regions ")
 
-			# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
-			runner.run("samtools", "mpileup", "-d", "250", "-f", "newReference.fasta", "test_sorted.bam", stdout="finalPileup.txt")
+			# -d 8000: samtools' default since 1.9, pinned (#208; 1.3.1's 250 was kept by #194 until then).
+			runner.run("samtools", "mpileup", "-d", "8000", "-f", "newReference.fasta", "test_sorted.bam", stdout="finalPileup.txt")
 
 			log("*  Masking low coverage regions ")
 
@@ -617,8 +624,9 @@ def _final_consensus(s):
 			assemblyLength = len(str(seq_record.seq))
 
 		# The three portions, each through the same steps (#60; were three copies of them).
+		atCap = 0
 		for portion in consensus_portions(assemblyLength):
-			consensusPortion(runner, installationDirectory, threads, log, *portion)
+			atCap += consensusPortion(runner, installationDirectory, threads, log, *portion)
 
 		finalSequence = ""
 
@@ -655,8 +663,10 @@ def _final_consensus(s):
 		runner.run("samtools", "faidx", projectName+"_genome.fasta")
 		runner.run("samtools", "view", "-b", "-h", "-F", "1024", "dedupped.bam", stdout="dedupped_nodup.bam")
 		bam_to_fastq(runner, "dedupped_nodup.bam", "deduppedReads", which="aligned")   # #200
-		# -d 250: the cap samtools 1.3.1 used; 1.9 raised the default to 8000 (#194). Raising it: #208.
-		runner.run("samtools", "mpileup", "-d", "250", "-f", projectName+"_genome.fasta", "dedupped.bam", stdout="pileup.txt")
+		# -d 8000: samtools' default since 1.9, pinned (#208; 1.3.1's 250 was kept by #194 until then).
+		runner.run("samtools", "mpileup", "-d", "8000", "-f", projectName+"_genome.fasta", "dedupped.bam", stdout="pileup.txt")
+		# Both pileups cover the same genome, so the stage reports the larger count, not their sum (#208).
+		logFile.write(pileupcap.cap_line(max(atCap, pileupcap.positions_at_cap("pileup.txt"))))
 		runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
 		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf", "-1", "deduppedReads_1.fastq", "-g", "1", "-2", "deduppedReads_2.fastq", "-r", projectName+"_genome.fasta", "-p", installationDirectory)
 		runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")

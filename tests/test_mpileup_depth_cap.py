@@ -1,13 +1,17 @@
-"""Every `samtools mpileup` keeps the 250-read depth cap it had under samtools 1.3.1 (#194).
+"""Every `samtools mpileup` caps depth at 8000 reads, written explicitly (#208).
 
-samtools 1.9 raised mpileup's default cap from 250 to 8000. HCMV samples are routinely deeper than
-250x, so without `-d 250` varscan would see more reads and the consensus frequencies would move: a
-change of method, not of tool, left for #208. There are exactly 3 sites (assembly's portion helper,
-its gap/end pileup and its final consensus); a new one must choose its cap, and #208 changes them.
+samtools 1.3.1 capped mpileup at 250 reads per position; #194 kept that with `-d 250` when samtools
+moved to 1.25, whose default is 8000 (since 1.9). HCMV samples are routinely deeper than 250x, so
+varscan's consensus frequencies came from a capped, positionally skewed subset of the reads (mpileup
+keeps the first reads it meets). #208 raised the cap to 8000, samtools' own default, pinned so a future
+default can't move it. Not `-d 0`: unlimited makes time and memory grow with depth on cultured samples.
+There are exactly 3 sites (assembly's portion helper, its gap/end pileup and its final consensus); a
+new one must choose its cap.
 """
 
 import os
 import re
+import sys
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,17 +33,25 @@ def mpileup_calls():
     return calls
 
 
-class EveryMpileupKeepsTheOldCap(unittest.TestCase):
+class EveryMpileupCapsAt8000(unittest.TestCase):
 
     def test_there_are_exactly_three_sites(self):
         calls = mpileup_calls()
         self.assertEqual(len(calls), 3, calls)
         self.assertEqual({path for path, _ in calls}, {os.path.join("src", "scripts", "utils", "assemblypipeline.py")})
 
-    def test_each_passes_d_250(self):
+    def test_each_passes_d_8000(self):
         for path, call in mpileup_calls():
             with self.subTest(call=call):
-                self.assertIn('"-d", "250"', call)
+                self.assertIn('"-d", "8000"', call)
+
+    def test_the_logged_cap_is_the_one_passed(self):
+        # logFile.log's "Coverage reaches N reads" line counts against pileupcap.MPILEUP_CAP.
+        sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+        import pileupcap
+        for path, call in mpileup_calls():
+            with self.subTest(call=call):
+                self.assertIn('"-d", "%d"' % pileupcap.MPILEUP_CAP, call)
 
     def test_no_samtools_mpileup_outside_the_runner(self):
         # A pileup run any other way would escape this check.

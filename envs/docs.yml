@@ -1,0 +1,11 @@
+# The docs env (#266, ADR-0009): what docs/manual/build.sh needs to turn the manual into a PDF.
+# Not installed by install.sh: users read the manual, only whoever builds the PDF needs this.
+# build.sh creates it as src/condaDocs from its lock (docs.lock) the first time it runs;
+# regenerate the lock with envs/lock.sh after editing this.
+name: docs
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - pandoc=3.9.0.2
+  - typst=0.15.1

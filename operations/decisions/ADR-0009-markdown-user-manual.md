@@ -96,3 +96,12 @@ that way.
 - Every PR after the skeleton carries a manual check in review.
 - A window change means re-running `screenshots.py`, so the script has to keep working as the
   windows change.
+
+## Addendum 2026-12-11 (#266)
+
+- **The docs env's file** follows the other envs' naming: `envs/docs.yml` and `envs/docs.lock`, created
+  as `src/condaDocs` by `build.sh` the first time it runs (decision 3 said `envs/condaDocs.yml`). A
+  change to `envs/docs.lock` doesn't start the pipeline smoke tests.
+- **The launcher can't be captured offscreen** (decision 4): it is Tkinter, and Qt's offscreen platform
+  only captures Qt windows. The screenshot script's first capture is the reads filtering window
+  instead; how the launcher's image is made is settled in #267.

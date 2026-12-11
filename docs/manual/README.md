@@ -1,0 +1,36 @@
+# GRACy user manual
+
+**GRACy — Genome Reconstruction and Annotation of Cytomegalovirus.** This manual describes this fork
+of GRACy as it is now. It is being written: a chapter still to be written says so and links to its issue.
+
+## Chapters
+
+1. [What GRACy is](01-what-gracy-is.md)
+2. [Installing](02-installing.md)
+3. [Launching and the GUI](03-launching-and-the-gui.md)
+4. [Reads filtering](04-reads-filtering.md)
+5. [Genotyping](05-genotyping.md)
+6. [De novo assembly](06-de-novo-assembly.md)
+7. [Annotation](07-annotation.md)
+8. [SNP calling](08-snp-calling.md)
+9. [ENA submission](09-ena-submission.md)
+10. [Troubleshooting and known limitations](10-troubleshooting.md)
+11. [Running the whole pipeline](11-running-the-whole-pipeline.md)
+12. [Differences from upstream GRACy](12-differences-from-upstream.md)
+
+## The PDF
+
+`bash docs/manual/build.sh` builds the manual as one PDF (`docs/manual/_build/GRACy-manual.pdf`). The
+first run creates the docs env it needs (pandoc and typst) from `envs/docs.lock`. CI builds the PDF on
+every pull request that changes the manual and keeps it as an artifact.
+
+## Screenshots
+
+The images in `img/` come from `screenshots.py`, which opens GRACy's windows without a display:
+`QT_QPA_PLATFORM=offscreen src/condaApp/bin/python docs/manual/screenshots.py`. Re-run it when a window
+changes, rather than taking screenshots by hand.
+
+## Keeping it current
+
+A change a user would notice updates its chapter in the same pull request
+([ADR-0009](../../operations/decisions/ADR-0009-markdown-user-manual.md)).

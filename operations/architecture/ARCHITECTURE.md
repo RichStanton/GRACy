@@ -111,7 +111,7 @@ GRACy/
 ├── envs/                           # one .yml + explicit .lock per conda env; lock.sh regenerates (ADR-0008)
 ├── LICENSE.txt                     # GPL3
 ├── README.md                       # Minimal (2 sentences)
-├── GRACy manual.pdf                # User documentation
+├── docs/manual/                    # User manual: Markdown chapters, build.sh (PDF), screenshots.py (ADR-0009)
 ├── data/
 │   ├── assembly.conf               # Example assembly config (`Key<TAB>value` lines)
 │   ├── ENA submission worksheet.xlsx
@@ -720,6 +720,9 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 - `src/condaLegacy` (Python 3.6): the tools that used to need Python 2, frozen at their last release
   (ADR-0005): ragout and mummer, for good (#198; bcftools moved to `condaCurrent`, #197, and lofreq to
   `condaLofreq`, #198). It replaced `src/conda2` (Python 2.7), which older installs may still have, unused.
+- `src/condaDocs`: pandoc and typst, for building the user manual's PDF (ADR-0009). Not installed by
+  `install.sh` and not on GRACy's PATH: `docs/manual/build.sh` creates it from `envs/docs.lock` the
+  first time it runs.
 - `src/conda` (Miniconda, Python 3.7; ADR-0001, superseded): older installs still have it, unused.
 - Each env is `envs/<env>.yml` (exact versions) plus `envs/<env>.lock` (every build), regenerated with
   `envs/lock.sh` (a fresh solve; `--add <env> spec…` / `--remove <env> name…` change only those

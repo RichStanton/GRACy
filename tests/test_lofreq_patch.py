@@ -69,9 +69,9 @@ class InstallRunsThePatcher(unittest.TestCase):
         # it must not sit inside the "already installed" skip, or existing installs never get it
         # after the loop that creates (or skips) every env, condaLofreq among them (#193, #198)
         self.assertGreater(text.index("patch_lofreq.sh"), text.index("lofreq:condaLofreq"))
-        # and after an update too (#195): updating the env from its lock reinstalls the unpatched wrapper
+        # and after a rebuild too (#195, #231): rebuilding the env from its lock reinstalls the unpatched wrapper
         self.assertGreater(text.index("patch_lofreq.sh"), text.index('echo "$folder env up to date"'))
-        self.assertGreater(text.index("patch_lofreq.sh"), text.index('echo "$folder env updated"'))
+        self.assertGreater(text.index("patch_lofreq.sh"), text.index('echo "$folder env rebuilt"'))
 
     @unittest.skipUnless(os.path.exists(INSTALLED), "src/condaLofreq not installed")
     def test_the_installed_wrapper_is_patched(self):

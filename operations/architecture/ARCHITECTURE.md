@@ -647,9 +647,10 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 2. Installs Miniforge (a pinned release, conda-forge only) in `src/miniforge` if absent (ADR-0008)
 3. Creates each missing env from its explicit lock, `envs/<env>.lock` (every build, nothing solved),
    with conda run under a scratch `HOME` so no user config adds a channel; it never writes conda
-   config. Each env keeps a copy of the lock it was made from (`.gracy-env.lock`); when `envs/` has a
-   newer lock, an existing env is brought to it (`conda install --file`, which adds and replaces but
-   never removes) and its copy is rewritten only on success (#195). Re-running adds any missing env.
+   config. An existing env whose packages differ from its lock (`conda list --explicit --md5`) is
+   rebuilt from it: moved aside to `<env>.old`, created at its real path, and put back if that fails;
+   a leftover `<env>.old` from an interrupted run is restored first (#231, replacing #195's `conda
+   install --file`, which never removed what a lock dropped). Re-running adds any missing env.
 4. Applies the one-line lofreq patch to `src/condaLofreq` (ADR-0005, #198)
 5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused
 
@@ -676,8 +677,8 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   `samtools fastq`.
 - `src/condaTools` (Python 3.7): only bedtools 2.29.2, held (#199, #200): from 2.30 its `bamtofastq`
   writes each read twice, and 2.29.2 can't share `condaCurrent`'s xz, so this env stays until a
-  bedtools release carries the fix. An existing install keeps the old copies of moved tools here,
-  unused (`install.sh` never removes packages, #231).
+  bedtools release carries the fix. An existing install's old copies of moved tools are removed
+  when `install.sh` rebuilds it to its lock (#231).
 - `src/condaSpades`: SPAdes 4.2.0 (ADR-0002)
 - `src/condaLofreq` (Python 3.11): lofreq 2.1.5 with htslib 1.24 (#198). Every bioconda build of 2.1.5
   pins htslib <1.25, so it can't share `condaCurrent`'s; it moves there once a build against 1.25

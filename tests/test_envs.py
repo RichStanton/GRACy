@@ -244,7 +244,9 @@ class TheInstaller(unittest.TestCase):
             with self.subTest(env=env):
                 self.assertRegex(self.text, r"%s:%s\b" % (env, folder))
         self.assertIn('lock="./envs/$env.lock"', self.text)
-        self.assertRegex(self.text, r'conda create -q -y -p "\./src/\$folder" \\\n\s*--file "\$lock"')
+        self.assertRegex(self.text, r'conda_ create -q -y -p "\./src/\$folder" --file "\$lock"')
+        # conda_ is conda with the scratch HOME, so no user config reaches the install (#193)
+        self.assertIn('conda_ () { HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/conda "$@"; }', self.text)
 
     def test_every_env_folder_and_miniforge_are_ignored(self):
         # Each holds tens of thousands of files: untracked, they swamp git (and VS Code's git view).

@@ -79,6 +79,50 @@ def _reads_kmers(files, wanted, kmerLength, log=None):
 orderedHyperLoci = ["rl5a","rl6","rl12","rl13","ul1","ul9","ul11","ul20","ul73","ul74","ul120","ul139","ul146"]
 
 
+# A likely mixed infection (#237): what likely_mixed found in an ID card. `genes` holds every gene with
+# two or more genotypes, in the card's order, each as (gene, [(genotype, share), ...] largest share first),
+# including those under the rule; `flag` is whether enough of them pass it.
+Mixed = namedtuple("Mixed", "flag genes qualifying")
+
+
+def likely_mixed(id_card, min_genes=2, min_share=0.10):
+	"""Whether a sample's ID card (its text) shows a likely mixed infection: at least `min_genes` genes
+	each with a second genotype whose share is at least `min_share` (#237). Any genes: a mixture needn't
+	show in the same ones. `qualifying` lists the genes that pass, as `genes` does."""
+	genes = []
+	for line in id_card.splitlines():
+		fields = line.rstrip("\n").split("\t")
+		calls = [(fields[i], float(fields[i + 1])) for i in range(1, len(fields) - 3, 4)]
+		if len(calls) >= 2:
+			genes.append((fields[0], sorted(calls, key=lambda c: -c[1])))
+	qualifying = [(gene, calls) for gene, calls in genes if calls[1][1] >= min_share]
+	return Mixed(len(qualifying) >= min_genes, genes, qualifying)
+
+
+def _shares(calls, sep):
+	return sep.join("%s %.2f" % call for call in calls)
+
+
+def mixed_warning(mixed):
+	"""The sample's warning phrase for a likely mixed infection (#237), or None. Names each gene that
+	passes the rule with its genotypes' shares."""
+	if not mixed.flag:
+		return None
+	return "likely mixed infection: %d genes with 2+ genotypes (%s)" % (
+		len(mixed.qualifying), ", ".join("%s %s" % (gene, _shares(calls, "/")) for gene, calls in mixed.qualifying))
+
+
+def mixed_log_lines(mixed, min_genes, min_share):
+	"""The sample log's lines on genes with 2+ genotypes (#237): every one, with its shares, and the
+	rule's verdict. Nothing when there are none, so a single-strain sample's log is as before."""
+	if not mixed.genes:
+		return ""
+	verdict = "likely mixed infection" if mixed.flag else "not a likely mixed infection"
+	head = "Genes with 2+ genotypes (%s: at least %d genes with a second genotype at %.2f or more):\n" % (
+		verdict, min_genes, min_share)
+	return head + "".join("  %s: %s\n" % (gene, _shares(calls, ", ")) for gene, calls in mixed.genes)
+
+
 # jellyfish count's -s is only the hash's initial size: jellyfish doubles it in memory as it fills
 # (nothing spills to disk without --disk), so it changes memory and a little time, never the counts.
 # It was 6G, which peaked at ~9 GB per count (#149); 100M peaks well under 1 GB on the smoke reads, and a
@@ -96,6 +140,10 @@ class RunSettings:
 	threads: int                # jellyfish count -t and bowtie2 -p (#149)
 	installation_directory: str
 	scratch_dir: str            # the scratch folder: the pipeline works here, with relative paths
+	# A likely mixed infection (#237): at least this many genes, each with a second genotype at this
+	# share or more. Not in the window; calibrated on known single-strain and mixed samples.
+	mixed_min_genes: int = 2
+	mixed_min_share: float = 0.10
 
 
 # A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
@@ -313,10 +361,20 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 
 		outfile.write("\n")
 
+	outfile.close()
+	# A likely mixed infection, from the finished ID card (#237): a warning, and every gene with 2+
+	# genotypes in the log. The ID card itself is unchanged.
+	with open(fileRoot1+"_IDCard.txt") as card:
+		mixed = likely_mixed(card.read(), settings.mixed_min_genes, settings.mixed_min_share)
+	logFile.write(mixed_log_lines(mixed, settings.mixed_min_genes, settings.mixed_min_share))
+	warning = mixed_warning(mixed)
+	if warning:
+		ctx.warnings.append(warning)
+		log("Warning: "+warning+"\n")
+
 	now = datetime.datetime.now()
 	logFile.write("Genotyping sample "+fileRoot1+"  ended at "+now.strftime("%H:%M")+"\n")
 	logFile.close()
-	outfile.close()
 	remove_files(dedupFile1, dedupFile2, "*.jf")
 	remove_files("alignmenthsbfy43223_sorted.bam", "null", "counts.txt")
 	shutil.move(fileRoot1+"_IDCard.txt", os.path.join(outputFolder, fileRoot1+"_IDCard.txt"))

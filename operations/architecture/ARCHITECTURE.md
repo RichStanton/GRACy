@@ -80,7 +80,7 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   the matching reads. The genotyping Plot action draws one ring per ID card.
 - **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
   which may blend the strains. Genotyping flags a **likely mixed** sample, as a warning, when its ID
-  card shows a second genotype in several genes (#237). (Not "co-infection" or "multi-strain sample".)
+  card shows a second genotype at a share of 10% or more in at least 2 genes (#237). (Not "co-infection" or "multi-strain sample".)
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
   which genotyping looks for in a sample's reads. GRACy ships two (filtered, the default, and
   unfiltered); a user may choose their own.
@@ -328,6 +328,12 @@ as before), any other as its full path, so a user's own database needn't be copi
 **Outputs** (in the batch folder): an **ID card** per sample (`<sample>_1_IDCard.txt`: per gene,
 genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_logFile.txt`,
 `<sample>_1_tools.log`, and `batch_summary.txt`.
+**Likely mixed infection** (#237): from each finished ID card, `likely_mixed()` flags a sample with at
+least `mixed_min_genes` (2) genes each having a second genotype at `mixed_min_share` (0.10) or more, in
+any genes. A flagged sample completes **with a warning** ("likely mixed infection: N genes with 2+
+genotypes (gene G1 0.62/G4B 0.38, …)"), so the dialog is a Warning and `batch_summary.txt` lists it; its
+log lists every gene with 2+ genotypes and the verdict (nothing when there are none). The ID card, and
+every other output, is unchanged. The two numbers are `RunSettings` fields, not in the window.
 
 **Plot** (a separate action): draws chosen ID cards as concentric pie rings, one per sample, into
 `<output folder>/<name>.png`. The drawing is `utils/genotypeplot.py`'s `plot_genotypes()` (matplotlib's

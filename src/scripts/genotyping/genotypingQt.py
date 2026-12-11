@@ -265,7 +265,8 @@ class Ui_Form(object):
 	def batchFinished(self, results):
 		self.setRunning(False)
 		msg = QMessageBox()
-		msg.setIcon(QMessageBox.Information if all(r.ok for r in results) else QMessageBox.Warning)
+		# A sample with warnings (#237: a likely mixed infection) makes it a Warning, as in the other modules (#123).
+		msg.setIcon(QMessageBox.Information if batch.all_clean(results) else QMessageBox.Warning)
 		msg.setWindowTitle("Genotyping finished")
 		msg.setText(batch.format_summary(results))
 		msg.setStandardButtons(QMessageBox.Ok)

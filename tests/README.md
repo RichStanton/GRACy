@@ -184,7 +184,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   golden) genotypes merlin's first 70,000 pairs plus 30,000 wgsim pairs (seed 237) from PAV11, a clinical
   strain differing from Merlin in 10 of 13 genes; those 10 must show both genotypes, Merlin's on top
   and PAV11's second at 0.10-0.45 (actual: 0.14-0.38; 0.13-0.38 before #249), the other 3 one, and the sample must carry the
-  warning.
+  warning. It also shows #254 keeps a real minor strain: every PAV11 genotype is at full k-mer
+  coverage here. #254's default (0.01) was calibrated on this mixture with PAV11 at 30%, 10% and 5%
+  (wgsim seed 237, calibration only) and on two clinical samples: the lowest real minor, 5%'s ul74 G2B,
+  is at 0.017.
   (~1 min 15 s). The one `jellyfish count -m 17 -s 100M` over both mates (#249; before it, one per mate
   and a `merge`) peaks at ~367 MB resident (#149; with the old `-s 6G` it was ~9.3 GB and was
   OOM-killed on the 9.7 GB dev box). `-s` is only jellyfish's initial hash size, doubled as needed, so
@@ -195,8 +198,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   then the Plot drawing on both IDCards. Since #134 it calls `genotypingpipeline.genotype_batch` and
   `genotypeplot.plot_genotypes` directly, with no window. Sanity, against Merlin's genotypes in
   `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes
-  (actual: 13/13); merlinVar in ≥ 11 (actual: 12: its SNPs break ul73's G4D k-mers, and since #249 one G3B k-mer gives ul73 a G3B call, where
-  before it had none).
+  (actual: 13/13); merlinVar in ≥ 11 (actual: 12: its SNPs break ul73's G4D k-mers; #249's
+  canonical lookups gave ul73 a G3B call on 1 of 117 k-mers, which #254's k-mer floor drops, so ul73 has
+  no call and its log says why). Re-recorded for #254: merlinVar's ID card and log, and the plot.
   Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs (re-recorded
   for #193, the app env's matplotlib 3.5.3 → 3.11.2: only the PNG changed, and it looks the same). Since the
   command-runner migration (#47), the runner's `HH:MM:SS OK tool` log lines, `<sample>_1_tools.log`

@@ -328,7 +328,14 @@ window with `--via-window`.
   database). `mainDB_seqs_filtered.txt` is `mainDB_seqs.txt` with the ambiguous k-mers
   (`ambiguousKmers.txt`) and about 4,100 others removed; how the others were chosen isn't recorded.
   A genotype counts when its k-mers seen more than "minimum number of reads" times are
-  carried by at least the detection threshold of reads.
+  carried by at least the detection threshold of reads, and (#254, `judge_calls`) on enough of its
+  own k-mers: a **k-mer coverage** (those k-mers found / the genotype's k-mers in the database) of at
+  least `min_kmer_coverage` (0.01; set low so low-proportion variants still show: it keeps every real
+  minor of a smoke mixture with PAV11 at 5%, the lowest at 0.017, and 0.02 would not), and at least `min_kmers` (2) of them, or all of a genotype's that
+  has fewer (ul73 G4C has 1). Both are `RunSettings` only, not in the window. A dropped call is left
+  off the ID card, the kept calls' shares are recomputed over their reads, and the sample's log names
+  it (`ul74: GX dropped, k-mer coverage 0.005 (150 of 27650 k-mers), below 0.05`). Before #254 one
+  stray k-mer could call a genotype: merlinVar's ul73 was G3B on 1 of its 118 k-mers.
 
 **Inputs:** paired-end FASTQ files, a k-mer database, minimum reads, minimum frequency. Since #151
 "Change DB" opens a file dialog in `kmerDB/`: a database there shows as its bare name (typed names work

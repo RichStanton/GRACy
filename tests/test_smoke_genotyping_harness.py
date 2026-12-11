@@ -270,7 +270,8 @@ class DrivesThePipelineHeadless(unittest.TestCase):
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
             "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/",
-            "scratch_dir": run_dir + "/work", "mixed_min_genes": 2, "mixed_min_share": 0.10})   # #237's defaults
+            "scratch_dir": run_dir + "/work", "mixed_min_genes": 2, "mixed_min_share": 0.10,   # #237's defaults
+            "min_kmer_coverage": 0.01, "min_kmers": 2})   # #254's
         self.assertEqual(seen["plot"], [["merlinVar_1_IDCard.txt", "merlin_1_IDCard.txt"],
                                         run_dir + "/output/genotypes.png"])
         self.assertEqual(seen["qt"], [])
@@ -345,7 +346,8 @@ class ThroughTheWindow(unittest.TestCase):
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
             "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/",
-            "mixed_min_genes": 2, "mixed_min_share": 0.10})   # #237's defaults: not in the window
+            "mixed_min_genes": 2, "mixed_min_share": 0.10,   # #237's defaults: not in the window
+            "min_kmer_coverage": 0.01, "min_kmers": 2})   # #254's: not in the window either
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
         self.assertEqual(len(seen["pairs"]), 3)
         self.assertEqual(seen["plot"][1], run_dir + "/output/genotypes.png")   # the harness still plots

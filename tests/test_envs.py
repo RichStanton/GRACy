@@ -89,10 +89,10 @@ class TheAppEnv(unittest.TestCase):
         for name in ("biopython", "matplotlib-base", "numpy", "pillow", "tk"):
             self.assertIn(name, packages)
 
-    def test_biopython_keeps_pairwise2_and_the_old_fasta_parsing(self):
-        # 1.87 refuses text before a FASTA's first record (1.76 skipped it, and the failing-sample
-        # smoke test's broken.fasta must reach makeblastdb); pairwise2 is still in 1.86.
-        self.assertEqual(lock_packages("app")["biopython"][0], "1.86")
+    def test_biopython_past_the_186_hold(self):
+        # 1.86 was held for Bio.pairwise2 and its skipping of text before a FASTA's first record. #225
+        # moved annotation to PairwiseAligner and checks each genome itself, so the hold is lifted.
+        self.assertEqual(lock_packages("app")["biopython"][0], "1.88")
 
     def test_no_tool_in_the_app_env(self):
         packages = lock_packages("app")

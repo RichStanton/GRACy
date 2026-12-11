@@ -14,9 +14,9 @@ FROM_FILL = "endsFromFillReads.txt"
 
 # What each attempt prints (to tools.log), as before #122: (joined, fused, not fused, no joined piece).
 MESSAGES = {
-    "5'": ("5' end successfully reconstructed!", "firstPortion successuffly joined!", "firstPortion not joined",
+    "5'": ("5' end successfully reconstructed!", "firstPortion successfully joined!", "firstPortion not joined",
            "5' end not reconstructed"),
-    "3'": ("3' end successfully reconstructed!", "last portion successuffly joined!", "last portion not joined",
+    "3'": ("3' end successfully reconstructed!", "last portion successfully joined!", "last portion not joined",
            "3' end not reconstructed"),
 }
 

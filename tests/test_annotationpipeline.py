@@ -399,7 +399,16 @@ class AMissingGene(Batch):
         for name in ("gff", "warn", "cds", "log"):
             with open(name) as fh:
                 read[name] = fh.read()
+        self.assertWordedOneWay(read["warn"])
         return ctx, read
+
+    def assertWordedOneWay(self, warnings):
+        """#247: every fixture's warnings file, whatever the test checks: none of the old misspellings,
+        no double space, no trailing whitespace."""
+        for line in warnings.splitlines():
+            for wrong in ("successfull", "dowstream", "upstrean", "imcoplete", "  "):
+                self.assertNotIn(wrong, line, "warnings line %r" % line)
+            self.assertEqual(line, line.rstrip(), "trailing whitespace: %r" % line)
 
     def assertMissingA(self, ctx, read):
         self.assertIn("Missing gene: locus A did not provide any alignment\n", read["warn"])
@@ -539,7 +548,7 @@ class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
         ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
         self.assertNotIn("Valid start codon found downstream!", read["warn"])
         self.assertNotIn("A valid ORF has been found for gene A!", read["warn"])
-        self.assertIn("- Found a stop codon while searching for start codon downstream! \n"
+        self.assertIn("- Found a stop codon while searching for start codon downstream!\n"
                       "Start codon could not be found downstream\n", read["warn"])
         self.assertIn("incomplete ORF for gene A after prediction refinement!", read["warn"])
         self.assertIn("ID=A_gene", read["gff"])
@@ -551,7 +560,7 @@ class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
         ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
         self.assertIn("ID=A_gene", read["gff"])
         self.assertIn("ID=B_gene", read["gff"])
-        self.assertIn("- Found a stop codon while searching for start codon downstream! \n"
+        self.assertIn("- Found a stop codon while searching for start codon downstream!\n"
                       "Start codon could not be found downstream\n", read["warn"])
 
 
@@ -613,7 +622,7 @@ class AlternativeStartCodons(AMissingGene):
         genome, span = strand_genome("-", "ACG" + "GCT" * 9 + "TAA" + "GCT" * 30, a_length=30)
         span["A"] = (span["A"][0], span["A"][1] - 3)
         ctx, read = self.annotate("found", sequence=genome, span=span, strand="-")
-        self.assertIn("Valid start codon found upstream!\n- Start codon refined  0 codons upstream\n", read["warn"])
+        self.assertIn("Valid start codon found upstream!\n- Start codon refined 0 codons upstream\n", read["warn"])
         self.assertIn("A valid ORF has been found for gene A!", read["warn"])
         # The CDS runs from the stop codon to the ACG, 3 bases past the model's end.
         self.assertIn("\tCDS\t%d\t%d\t" % (span["A"][0] - 3, span["A"][1] + 3), read["gff"])
@@ -640,8 +649,8 @@ class AlternativeStartCodons(AMissingGene):
             shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
             genome, span = strand_genome(strand, "ATG" + "GCT" * 15 + "TAA" + "GCT" * 20)
             ctx, read = self.annotate("found", sequence=genome, span=span, strand=strand)
-            # The negative strand's stop note says "codon(s)", the positive "codon": left as it is.
-            found[strand] = [line.replace("codon(s)", "codon") for line in block(read["warn"], "A")]
+            # Exactly: the negative strand's stop note said "codon(s)", the positive "codon" (#247).
+            found[strand] = block(read["warn"], "A")
         self.assertEqual(found["+"], found["-"])
 
 
@@ -676,7 +685,7 @@ class ALongerPickedModel(AMissingGene):
         # moves 6 codons downstream, too many for pass 1 whatever the lengths; pass 2 decides.
         genome, span = strand_genome("-", "GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, a_length=48)
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span, strand="-", **models)
-        self.assertIn("- Start codon refined  6 codons downstream\n", read["warn"])
+        self.assertIn("- Start codon refined 6 codons downstream\n", read["warn"])
         return span["A"], read
 
     def test_in_the_refinement_too(self):
@@ -725,9 +734,9 @@ class ThePositiveStrandsSearches(AMissingGene):
             self.fresh()
             (start, end), read = self.late_start(strand)
             notes = block(read["warn"], "A")
-            refinement = notes[notes.index("The prediction was not successfull! Now attempting a refinement...."):]
+            refinement = notes[notes.index("The prediction was not successful! Now attempting a refinement...."):]
             # The downstream start search's notes (the upstream context differs between the fixture's
-            # strands), in pass 2's own spelling on both.
+            # strands).
             downstream = refinement[refinement.index("- Looking for start codon downstream...."):]
             cds = [line.split("\t")[3:5] for line in read["gff"].splitlines() if "\tCDS\t" in line and "ID=A_" in line]
             # The CDS from the gene's own start: the positive strand counts from `start`, the negative
@@ -735,8 +744,8 @@ class ThePositiveStrandsSearches(AMissingGene):
             offsets = (int(cds[0][0]) - start, end - int(cds[0][1])) if strand == "+" else \
                 (end - int(cds[0][1]), int(cds[0][0]) - start)
             found[strand] = (downstream[:3], offsets)
-        self.assertEqual(found["+"][0], ["- Looking for start codon downstream....", "Valid start codon found dowstream!",
-                                         "- Start codon refined  6 codons dowstream"])
+        self.assertEqual(found["+"][0], ["- Looking for start codon downstream....", "Valid start codon found downstream!",
+                                         "- Start codon refined 6 codons downstream"])
         self.assertEqual(found["+"], found["-"])
         self.assertEqual(found["+"][1], (18, -3))
 
@@ -866,20 +875,20 @@ class OneParagraphPerLocus(AMissingGene):
                          "Start codon could not be found upstream\n"
                          "- Looking for start codon downstream....\n"
                          "Valid start codon found downstream!\n"
-                         "- Start codon refined  6 codons downstream\n"
+                         "- Start codon refined 6 codons downstream\n"
                          "- Looking for stop codon downstream....\n"
-                         "Valid stop codon found downstream\n"
-                         "- Stop codon refined 0 codon downstream\n"
-                         "The prediction was not successfull! Now attempting a refinement....\n"
+                         "Valid stop codon found downstream!\n"
+                         "- Stop codon refined 0 codons downstream\n"
+                         "The prediction was not successful! Now attempting a refinement....\n"
                          "Either the start or the stop codon was not found. Searching nearby....\n"
                          "- Found a stop codon while searching for start codon upstream!\n"
                          "Start codon could not be found upstream\n"
                          "- Looking for start codon downstream....\n"
-                         "Valid start codon found dowstream!\n"
-                         "- Start codon refined  6 codons dowstream\n"
+                         "Valid start codon found downstream!\n"
+                         "- Start codon refined 6 codons downstream\n"
                          "- Looking for stop codon downstream....\n"
                          "Valid stop codon found downstream!\n"
-                         "- Stop codon refined 0 codon downstream\n"
+                         "- Stop codon refined 0 codons downstream\n"
                          "A valid ORF for gene A after prediction refinement!\n\n"
                          "A valid ORF has been found for gene B!\n\n")
 
@@ -890,7 +899,7 @@ class OneParagraphPerLocus(AMissingGene):
                       "Either the start or the stop codon was not found. Searching nearby....\n"
                       "- Looking for stop codon downstream....\n"
                       "- Reached the genome's edge while searching for stop codon downstream!\n"
-                      "The prediction was not successfull! Now attempting a refinement....\n"
+                      "The prediction was not successful! Now attempting a refinement....\n"
                       "Either the start or the stop codon was not found. Searching nearby....\n"
                       "- Looking for stop codon downstream....\n"
                       "- Reached the genome's edge while searching for stop codon downstream!\n")
@@ -922,10 +931,62 @@ class OneParagraphPerLocus(AMissingGene):
         # found ...", the check's line). Now once, in order.
         genome, span = strand_genome("+", self.FAILED_CDS, a_length=30)
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
-        self.assertEqual(read["warn"], "The prediction was not successfull! Now attempting a refinement....\n"
+        self.assertEqual(read["warn"], "The prediction was not successful! Now attempting a refinement....\n"
                                        "An incomplete ORF for gene A after prediction refinement!\n"
                                        "- The coding sequence is interrupted by a stop codon\n\n"
                                        "A valid ORF has been found for gene B!\n\n")
+
+
+class OneWordingPerEvent(AMissingGene):
+    """#247: each event in the warnings file is worded one way, in both passes and on both strands. The
+    refined-codon lines said "codon", "codon(s)" or "codons" whatever the count ("1 codons", "6 codon")
+    and the start's had a double space; now "1 codon", otherwise "N codons", with one space."""
+
+    def fresh_run(self):
+        shutil.rmtree(self.scratch, ignore_errors=True)
+        os.makedirs(self.scratch)
+        shutil.rmtree(os.path.join(self.dir, "install"), ignore_errors=True)
+
+    def warnings_for(self, a_read, a_length):
+        self.fresh_run()
+        genome, span = strand_genome("+", a_read, a_length=a_length)
+        ctx, read = self.annotate("found", sequence=genome, span=span)
+        return read["warn"].splitlines()
+
+    def test_a_stop_moved_1_or_6_codons(self):
+        for k, words in ((1, "1 codon"), (6, "6 codons")):
+            lines = self.warnings_for("ATG" + "GCT" * (9 + k) + "TAA" + "GCT" * 20, 30)
+            self.assertIn("- Stop codon refined %s downstream" % words, lines)
+
+    def test_a_start_moved_1_or_6_codons_then_the_stop_0(self):
+        # A start search also searches for the stop, found where the model ends: 0 codons.
+        for k, words in ((1, "1 codon"), (6, "6 codons")):
+            lines = self.warnings_for("GCT" * k + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, 3 * k + 30)
+            self.assertIn("- Start codon refined %s downstream" % words, lines)
+            self.assertIn("- Stop codon refined 0 codons downstream", lines)
+
+    def test_both_passes_word_a_search_alike(self):
+        # The late start: both passes search, and meet the same events (a stop upstream, a start 6
+        # codons downstream, the stop where the model ends). Pass 2 said "dowstream", pass 1 had no "!"
+        # after its stop.
+        lines = self.warnings_for("GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, 48)
+        refining = next(i for i, line in enumerate(lines) if line.startswith("The prediction was not success"))
+        first, second = lines[1:refining], lines[refining + 1:lines.index("", refining) - 1]
+        self.assertEqual(first, second)
+        self.assertEqual(second[-3:], ["- Looking for stop codon downstream....", "Valid stop codon found downstream!",
+                                       "- Stop codon refined 0 codons downstream"])
+
+    def test_both_passes_word_a_negative_strand_start_found_upstream_alike(self):
+        # A negative-strand model one codon inside its ATG: both passes find it upstream (a 50-residue
+        # model, so pass 1's gene is too short and it's refined). Pass 2 said "upstrean".
+        self.fresh_run()
+        genome, span = strand_genome("-", "ATG" + "GCT" * 9 + "TAA" + "GCT" * 30, a_length=30)
+        span["A"] = (span["A"][0], span["A"][1] - 3)
+        ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span, strand="-")
+        lines = block(read["warn"], "A")
+        refining = next(i for i, line in enumerate(lines) if line.startswith("The prediction was not success"))
+        self.assertEqual(lines[1:refining], lines[refining + 1:-1])
+        self.assertIn("Valid start codon found upstream!", lines[refining + 1:])
 
 
 class TheGenomeIsUsedAsACopy(Batch):

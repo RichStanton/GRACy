@@ -42,7 +42,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   completes; a failed sample keeps them for diagnosis. (Not "temporary file" or "scratch file".)
 - **Repeat region**: parts of the HCMV genome present in more than one copy (the terminal and
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
-  variant comparisons exclude them.
+  variant comparisons exclude them. Each copy is a **repeat copy** (its counterpart: the partner
+  copy). A genome's repeat copies are usually identical; where they differ, assembly's consensus
+  gives both copies one copy's sequence, so own-genome variant calls in a repeat region aren't
+  trusted (#278). (Not "duplicate" or "mirror".)
 - **Assembly reads**: a sample's reads that are cleaned, assembled and used for every consensus
   (`Read*_toAssemble` in its conf).
 - **Fill reads**: a sample's reads used only to close gaps (`Read*_toFill` in its conf), which may

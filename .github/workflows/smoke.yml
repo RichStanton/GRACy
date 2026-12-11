@@ -2,10 +2,10 @@
 # env installed by install.sh (.github/actions/install-gracy), each run exactly as by hand
 # (tests/README.md). Wall time is the slowest job (assembly or annotation).
 #
-# Runs on demand (Actions > smoke > Run workflow), on a PR that changes envs/*.lock, and on a PR
-# labelled `smoke`. Not on a schedule. A PR changing a lock or a pipeline links a green run in its
-# description (operations/delivery/README.md). A golden a runner doesn't reproduce is investigated,
-# never re-recorded just to make this green.
+# Runs on demand (Actions > smoke > Run workflow), on a PR that changes envs/*.lock (but not the docs
+# env's docs.lock, which runs no pipeline: #266), and on a PR labelled `smoke`. Not on a schedule. A PR
+# changing a lock or a pipeline links a green run in its description (operations/delivery/README.md).
+# A golden a runner doesn't reproduce is investigated, never re-recorded just to make this green.
 name: smoke
 on:
   workflow_dispatch:
@@ -35,7 +35,7 @@ jobs:
             [ "$ADDED" = smoke ] && run=true   # another label added: nothing new to test
           elif [ "$LABELLED" = true ]; then
             run=true
-          elif gh pr diff "$PR" --repo "$REPO" --name-only | grep -qE '^envs/[^/]+\.lock$'; then
+          elif gh pr diff "$PR" --repo "$REPO" --name-only | grep -E '^envs/[^/]+\.lock$' | grep -qv '^envs/docs\.lock$'; then
             run=true
           fi
           echo "run=$run" >> "$GITHUB_OUTPUT"

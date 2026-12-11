@@ -29,6 +29,7 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
 | `src/` | Application code — Tkinter launcher, PyQt5 module GUIs, per-stage scripts. |
 | `tests/` | Regression tests (stdlib `unittest`) + `harness/` scripts, `expected/` golden outputs. Run: `src/condaApp/bin/python -m unittest discover -s tests`. Layout + conventions: [`tests/README.md`](tests/README.md). |
 | `.claude/agents/` | Project subagents. `tester` — verification specialist (reproduce real failures, red→green, writes only under `tests/`). |
+| `docs/manual/` | The user manual: a Markdown file per chapter, `build.sh` (PDF), `screenshots.py` (ADR-0009). |
 | `data/` | Reference genome, example configs. |
 | `docs/agents/` | Agent-skill docs managed by `setup-matt-pocock-skills` — leave in place. |
 
@@ -38,6 +39,8 @@ Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This
   verifies on a branch; **you own decisions and merges**.
 - **Execution is test-first (`/tdd`), not fix-first.** The full pipeline and the red→green loop live in
   **[`operations/delivery/README.md`](operations/delivery/README.md)** — read it before executing.
+- **A change a user would notice updates the manual (`docs/manual/`) in the same PR** (ADR-0009;
+  until a chapter is written, note the change on its issue). Details in the delivery README.
 - **Decisions that gate work or would surprise a future reader → an ADR** in `operations/decisions/`.
 - **One fact, one home — link, don't restate.** This file is the map; depth lives in `operations/`.
 

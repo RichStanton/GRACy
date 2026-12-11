@@ -1,0 +1,47 @@
+# The user manual's PDF (#266, ADR-0009), built on every PR that changes the manual, its build or the
+# docs env, and on pushes to master. A chapter that breaks the build fails this job; the PDF is kept as
+# an artifact (Actions > the run > Artifacts), the copy to hand out.
+#
+# Only Miniforge and the docs env are installed (not GRACy's envs): docs/manual/build.sh creates the docs
+# env from envs/docs.lock with the Miniforge version install.sh pins.
+name: manual
+on:
+  push:
+    branches: [master]
+    paths: ["docs/manual/**", "envs/docs.*", ".github/workflows/manual.yml"]
+  pull_request:
+    branches: [master]
+    paths: ["docs/manual/**", "envs/docs.*", ".github/workflows/manual.yml"]
+  workflow_dispatch:
+jobs:
+  pdf:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Miniforge, at install.sh's version
+        run: |
+          version=$(sed -n 's/^MINIFORGE_VERSION="\(.*\)"$/\1/p' install.sh)
+          installer="Miniforge3-$version-Linux-x86_64.sh"
+          wget -q "https://github.com/conda-forge/miniforge/releases/download/$version/$installer"
+          bash "$installer" -b -p "$RUNNER_TEMP/miniforge"
+      - name: Build the PDF with docs/manual/build.sh
+        env:
+          CONDA: ${{ runner.temp }}/miniforge/bin/conda
+          DOCS_ENV: ${{ runner.temp }}/condaDocs
+        run: bash docs/manual/build.sh GRACy-manual.pdf
+      - name: Every chapter is in it
+        run: |
+          sudo apt-get install -y -qq poppler-utils >/dev/null
+          pdftotext GRACy-manual.pdf manual.txt
+          missing=0
+          for chapter in docs/manual/[0-9][0-9]-*.md; do
+            heading=$(head -1 "$chapter" | sed 's/^# //')
+            grep -qF "$heading" manual.txt || { echo "Not in the PDF: $heading ($chapter)"; missing=1; }
+          done
+          exit $missing
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GRACy-manual
+          path: GRACy-manual.pdf
+          retention-days: 90

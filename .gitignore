@@ -7,6 +7,7 @@ src/condaTools/
 src/condaLegacy/
 src/condaLofreq/
 src/condaSpades/
+src/condaDocs/
 .claude/settings.local.json
 
 # Local backups from the Windows->WSL consolidation (kept on disk, not tracked)

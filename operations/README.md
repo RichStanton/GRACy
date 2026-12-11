@@ -10,7 +10,7 @@ decision record. Code lives elsewhere (`src/`, `data/`); throwaway/legacy analys
 | **Delivery** | `delivery/` | How work flows — tracker, labels, PR/merge method, and the `backlog.md` index. |
 | **Journal** | `journal/` | Dated progress log — what happened each working session. |
 | **Decisions** | `decisions/` | ADRs — why, append-only. |
-| **Archive** | `archive/` | Historical notes, not maintained (e.g. the original code review). |
+| **Archive** | `archive/` | Historical notes, not maintained (e.g. the original code review, upstream's 2020 v0.1 manual). |
 
 ## Conventions
 

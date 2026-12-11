@@ -79,6 +79,17 @@ or genotyping (memory-heavy: run alone): `bash tests/harness/smoke_genotyping.sh
 (and its likely-mixed check: `--mixed-sample`, no golden),
 or ENA submission (no network, never contacts ENA): `bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest`.
 
+## The manual is updated in the same PR
+
+The user manual (`docs/manual/`, [ADR-0009](../decisions/ADR-0009-markdown-user-manual.md)) describes
+GRACy as it is. **A PR that changes something a user would notice updates the chapter that describes
+it, in the same PR**, as part of "done": a window, a setting, an output file or what's in it, a
+warning's or error's wording, an install step. If a window changed, re-run
+`QT_QPA_PLATFORM=offscreen src/condaApp/bin/python docs/manual/screenshots.py` and commit the images.
+Until a module's chapter is written (it says "Still to be written" and links its issue), note the
+change on that chapter's issue instead. No test can tell whether a change is user-visible, so review
+checks this; the manual's CI job (`.github/workflows/manual.yml`) checks that the PDF still builds.
+
 ## Autonomous (AFK) execution
 
 When Claude works unattended, autonomy is bounded by the triage-label gate:

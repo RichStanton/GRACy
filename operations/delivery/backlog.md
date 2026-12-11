@@ -163,7 +163,18 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 
 | # | Title | Blocked by | State |
 |---|---|---|---|
-| [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc and typst (tracking; decisions in ADR-0009; 12 chapters; split with `to-issues`) — `ready-for-human` | — (chapter 11 only: #234, #236) | open |
+| [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc and typst (tracking; decisions in ADR-0009; 12 chapters; split 2026-12-11 into #266–#276) — `ready-for-human` | — (chapter 11 only: #234, #236) | open |
+| [#266](https://github.com/RichStanton/GRACy/issues/266) | Manual: skeleton, PDF build (pandoc + typst), CI, screenshot script, 2020 PDF archived, same-PR rule (A) — `ready-for-agent` | — | open |
+| [#267](https://github.com/RichStanton/GRACy/issues/267) | Manual: chapters 1–3 (what GRACy is, installing, the GUI) and the README quick start (B) — `ready-for-agent` | #266 | open |
+| [#268](https://github.com/RichStanton/GRACy/issues/268) | Manual: chapter 4, reads filtering (C) — `ready-for-agent` | #266 | open |
+| [#269](https://github.com/RichStanton/GRACy/issues/269) | Manual: chapter 5, genotyping (D) — `ready-for-agent` | #266 | open |
+| [#270](https://github.com/RichStanton/GRACy/issues/270) | Manual: chapter 6, de novo assembly, `make_confs.py` and the conf reference (E) — `ready-for-agent` | #266, #267 | open |
+| [#271](https://github.com/RichStanton/GRACy/issues/271) | Manual: chapter 7, annotation (F) — `ready-for-agent` | #266 | open |
+| [#272](https://github.com/RichStanton/GRACy/issues/272) | Manual: chapter 8, SNP calling (G) — `ready-for-agent` | #266 | open |
+| [#273](https://github.com/RichStanton/GRACy/issues/273) | Manual: chapter 9, ENA submission, never contacting ENA (H) — `ready-for-agent` | #266 | open |
+| [#274](https://github.com/RichStanton/GRACy/issues/274) | Manual: chapter 10, troubleshooting and known limitations (I) — `ready-for-agent` | #268–#273 | open |
+| [#275](https://github.com/RichStanton/GRACy/issues/275) | Manual: chapter 11, running the whole pipeline (J) — `ready-for-agent` | #266, #234, #236 | open |
+| [#276](https://github.com/RichStanton/GRACy/issues/276) | Manual: chapter 12, differences from upstream GRACy (K) — `ready-for-agent` | #266 | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status

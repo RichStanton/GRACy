@@ -89,7 +89,8 @@ def check_run(code, out):
     if not lines or not lines[0].startswith("# host reads removed: yes"):
         problems.append("run_summary.tsv doesn't say host reads were removed: %r" % (lines[:1],))
     rows = [line.split("\t") for line in lines if not line.startswith("#")][1:]
-    want = [(s, stage) for s in SAMPLES for stage in STAGES]
+    # The run's order is the read 1 files' (readpairs.pair_reads): merlinVar_1 sorts before merlin_1.
+    want = [(s, stage) for s in sorted(SAMPLES, key=lambda s: s + "_1.fastq") for stage in STAGES]
     if [tuple(r[:2]) for r in rows] != want:
         problems.append("run_summary.tsv rows are %s, expected %s" % ([tuple(r[:2]) for r in rows], want))
     problems += ["%s %s: %s" % tuple(r) for r in rows if len(r) == 3 and not (r[2] == "ok" or r[2].startswith("warnings"))]

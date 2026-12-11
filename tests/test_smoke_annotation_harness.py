@@ -92,32 +92,44 @@ class SanityChecks(unittest.TestCase):
         self.assertTrue(any("_cds.fasta" in p for p in self.h.check_annotation(self.out, "g.fasta")))
 
 
-class WarningsFingerprint(unittest.TestCase):
-    """#238: annotation runs the loci in os.listdir() order, which differs between filesystems, and
-    some warnings end with a blank line and some don't, so which messages share a paragraph depends on
-    the machine (a GitHub runner grouped them differently from the dev box). The warnings file is
-    compared as sorted lines: every message exactly, not which ones are adjacent."""
+class OutputsComparedAsWritten(unittest.TestCase):
+    """#246: annotation's four outputs are fingerprinted byte for byte. They were compared in sorted form
+    (GFF lines, FASTA records, and warnings lines since #238), because the module ran its loci in
+    os.listdir() order, which differs between filesystems; that hid the very difference users saw. The
+    loci now run in sorted order and each locus's warnings are one paragraph, so the files are the same
+    on every machine, and the golden pins their order: a change of order or grouping is a change."""
 
     def setUp(self):
         self.h = load()
-        self.d = Path(tempfile.mkdtemp(prefix="annot_warn_"))
+        self.d = Path(tempfile.mkdtemp(prefix="annot_fp_"))
         self.addCleanup(shutil.rmtree, str(self.d))
 
-    def fp(self, text):
-        (self.d / "g.fasta_annotationWarnings.txt").write_text(text)
-        return self.h.fingerprints(self.d)["g.fasta_annotationWarnings.txt"]
+    def fp(self, name, text):
+        (self.d / name).write_text(text)
+        return self.h.fingerprints(self.d)[name]
 
-    def test_the_same_messages_grouped_differently_match(self):
+    def test_the_same_warnings_grouped_differently_differ(self):
+        name = "g.fasta_annotationWarnings.txt"
         a = "A valid ORF for gene UL119 after prediction refinement!\nA valid ORF has been found for gene UL25!\n\n" \
             "A valid ORF has been found for gene US30!\n\n"
-        # The refinement line, with no blank line after it, now joins US30's paragraph, not UL25's.
         b = "A valid ORF has been found for gene UL25!\n\nA valid ORF for gene UL119 after prediction refinement!\n" \
             "A valid ORF has been found for gene US30!\n\n"
-        self.assertEqual(self.fp(a), self.fp(b))
+        self.assertNotEqual(self.fp(name, a), self.fp(name, b))
+
+    def test_the_same_gff_lines_in_another_order_differ(self):
+        name = "g.fasta_annotation.gff"
+        a = "g\tGRACy\tgene\t1\t9\t.\t+\t.\tID=RL1_gene\ng\tGRACy\tgene\t20\t29\t.\t+\t.\tID=UL1_gene\n"
+        b = "".join(reversed(a.splitlines(True)))
+        self.assertNotEqual(self.fp(name, a), self.fp(name, b))
+
+    def test_the_same_fasta_records_in_another_order_differ(self):
+        for name in ("g.fasta_cds.fasta", "g.fasta_proteins.fasta"):
+            self.assertNotEqual(self.fp(name, ">RL1\nATG\n>UL1\nATGA\n"), self.fp(name, ">UL1\nATGA\n>RL1\nATG\n"))
 
     def test_a_changed_message_differs(self):
-        self.assertNotEqual(self.fp("A valid ORF has been found for gene UL25!\n\n"),
-                            self.fp("A valid ORF has been found for gene UL26!\n\n"))
+        name = "g.fasta_annotationWarnings.txt"
+        self.assertNotEqual(self.fp(name, "A valid ORF has been found for gene UL25!\n\n"),
+                            self.fp(name, "A valid ORF has been found for gene UL26!\n\n"))
 
 
 class Inputs(unittest.TestCase):

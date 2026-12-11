@@ -8,11 +8,11 @@ through module_smoke.py), with no window, on a two-genome batch:
 and checks its outputs (per genome: _annotation.gff, _cds.fasta, _proteins.fasta,
 _annotationWarnings.txt) for plausibility and against a golden manifest.
 
-The module writes features in os.listdir() order of its protein models, which depends on the
-filesystem, so outputs are compared in canonical form (GFF lines and FASTA records sorted, warning
-lines sorted): the content must match exactly, the order may not. Warnings are sorted by line, not
-paragraph (#238): some end with a blank line and some don't, so which share a paragraph depends on
-the order the loci ran in.
+Outputs are compared byte for byte (#246). The module ran its loci in os.listdir() order, which
+depends on the filesystem, so they were compared in sorted form (GFF lines, FASTA records, and warning
+lines since #238), which hid the difference users saw. The loci now run in sorted order and each
+locus's warnings are one paragraph, so the same genome gives the same files on every machine, and the
+golden pins their order.
 
 Usage (bundled interpreter; ~11 minutes per genome, so ~22 per run):
   bash tests/harness/smoke_annotation.sh                       # run, check plausibility, print manifest
@@ -60,7 +60,6 @@ GENOMES = ("merlin_reference.fasta", "merlinVar_genome.fasta")
 REFERENCE = REPO / "data" / "merlinReference" / "hcmv_genome.fasta"
 VAR_FIXTURE = REPO / "tests" / "fixtures" / "annotation" / "merlinVar_genome.fasta.gz"
 OUTPUT_SUFFIXES = ("_annotation.gff", "_cds.fasta", "_proteins.fasta", "_annotationWarnings.txt")
-CANONICAL = {".gff": ms.canonical_lines, ".fasta": ms.canonical_fasta, "_annotationWarnings.txt": ms.canonical_lines}
 DEFAULT_RESULTS = REPO / "tests" / "_results"
 
 # Sanity: well-known HCMV genes that must be annotated in any complete genome, and a plausible
@@ -312,7 +311,7 @@ RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt")   # added by 
 def fingerprints(out_dir, skip=()):
     """Fingerprints of the module's outputs; runner files and files of the genomes in `skip` (the
     deliberately failing one) are left out."""
-    fp = ms.fingerprint_folder(out_dir, canonical=CANONICAL)
+    fp = ms.fingerprint_folder(out_dir)   # byte for byte (#246)
     return {rel: d for rel, d in fp.items()
             if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(g + "_" for g in skip))}
 

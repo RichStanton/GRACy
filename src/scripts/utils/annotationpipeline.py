@@ -14,6 +14,7 @@ outputs go to the **batch folder**.
 """
 
 import glob
+import io
 import os
 import re
 import shutil
@@ -732,6 +733,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		# Check CDS integrity *********************************************************
 		foundStartCodon = True
 		foundStopCodon = True
+		searched = False   # a refinement that searched writes its notes; one that didn't, only the outcome (#246)
 		if not is_start(cdsSeq[:3], locus) or not (cdsSeq[-3:] == "TGA" or cdsSeq[-3:] == "TAA" or cdsSeq[-3:] == "TAG"):
 
 			notes += "Either the start or the stop codon was not found. Searching nearby....\n"
@@ -912,16 +914,15 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 								" codon downstream\n"
 							break
 
-			warnFile.write(notes)#+"\n")
+			searched = True
 
 		# Write gff and cds file ********************
 		if foundStartCodon == True and foundStopCodon == True and _fits_a_model(cdsSeq, modelLengths):
 
-			warnFile.write("A valid ORF for gene "+locus+" after prediction refinement!\n")
-			if notes == "":
-				notes = "A valid ORF for gene "+locus+" after prediction refinement!\n"
-			else:
-				notes += "A valid ORF has been found for gene "+locus+" after prediction refinement!\n"
+			# The block is written once, at the end (#246): it was written here, then again in full when
+			# the CDS failed its check, with a second wording of this line.
+			outcome = "A valid ORF for gene "+locus+" after prediction refinement!\n"
+			notes += outcome
 			gffNote = ""
 			#  ******************* Check CDS integrity
 			cdsGood = True
@@ -1026,7 +1027,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 			else: # CDS DID NOT passed quality check
 
-				warnFile.write(notes+_frameshift_notes(warnings)+"\n")
+				warnFile.write(notes+_frameshift_notes(warnings))   # the CDS check's lines are in notes
 				gffNote += "Pseudo "
 				if exon[locus][0][2]=="+":   #************* Positive strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0]))+"\t"+str(int(gene[locus][1])+3)+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
@@ -1047,11 +1048,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					cdsFile.write(">"+locus+" - Note: " +gffNote+"\n"+cdsSeq+"\n")
 
 		else:
-			warnFile.write("An incomplete ORF for gene "+locus+" after prediction refinement!\n")
-			if notes == "":
-				notes = "An incomplete ORF for gene "+locus+" after prediction refinement!\n"
-			else:
-				notes += "An imcoplete ORF has been found for gene "+locus+" after prediction refinement!\n"
+			outcome = "An incomplete ORF for gene "+locus+" after prediction refinement!\n"
+			notes += outcome
 			gffNote = ""
 			#  ******************* Check CDS integrity
 			cdsGood = True
@@ -1146,7 +1144,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					cdsFile.write(">"+locus+" -\n"+cdsSeq+"\n")
 
 			else: # CDS DID NOT passed quality check
-				warnFile.write(notes+_frameshift_notes(warnings)+"\n")
+				warnFile.write(notes+_frameshift_notes(warnings))   # the CDS check's lines are in notes
 				gffNote += "Pseudo "
 				if exon[locus][0][2]=="+":   #************* Positive strand
 					gffFile.write(assemblyName+"\texonerate\t"+"gene"+"\t"+str(int(gene[locus][0]))+"\t"+str(int(gene[locus][1])+3)+"\t.\t"+str(gene[locus][2])+"\t.\tID="+locus+"_gene;Name="+locus+";Product="+locus+";Note:"+gffNote+"\n")
@@ -1166,8 +1164,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 						numExon += 1
 					cdsFile.write(">"+locus+" - Note: " +gffNote+"\n"+cdsSeq+"\n")
 
-		if cdsGood:   # the block's last line was written above; a failed CDS's notes carry them (#190)
-			warnFile.write(_frameshift_notes(warnings))
+		if cdsGood:   # a failed CDS's block was written above, frameshifts included (#190)
+			warnFile.write((notes if searched else outcome)+_frameshift_notes(warnings))
 		if warnings:
 			frameshifted.append(locus)
 
@@ -1186,9 +1184,17 @@ def _input_copy(ctx, file2Annotate):
 	return copy
 
 
+def _write_paragraph(warnFile, text):
+	"""A locus's warnings as one paragraph: no blank line before it, one after (#246). Its writes ended
+	with none, one or two newlines, so the next locus's messages could join its paragraph."""
+	text = text.strip("\n")
+	if text:
+		warnFile.write(text+"\n\n")
+
+
 def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile, cdsFile, logFile, runner,
                  installationDirectory, log):
-	"""Stage "gene models": every locus in proteinDB/, in directory order."""
+	"""Stage "gene models": every locus in proteinDB/, in sorted file-name order (#246)."""
 	ctx.stage = "gene models"
 	check_genome(genomeName)
 
@@ -1201,7 +1207,8 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 		genomeSeq = str(seq_record.seq)
 		assemblyName = str(seq_record.id)
 
-	onlyfiles = [f for f in listdir(installationDirectory+"src/scripts/annotation/proteinDB/") if isfile(join(installationDirectory+"src/scripts/annotation/proteinDB/", f))]
+	# Sorted: listdir()'s order is the filesystem's, so it differed between machines (#246).
+	onlyfiles = [f for f in sorted(listdir(installationDirectory+"src/scripts/annotation/proteinDB/")) if isfile(join(installationDirectory+"src/scripts/annotation/proteinDB/", f))]
 	for f in onlyfiles:
 		if f[-13:] == "_models.fasta":
 			prot2map.append(f)
@@ -1211,15 +1218,17 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
 	missing, frameshifted = [], []
 	for f in prot2map:   # every locus: none ends the loop (#167)
+		paragraph = io.StringIO()   # the locus's warnings, written as one paragraph (#246)
 		try:
-			_annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile,
+			_annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, paragraph, cdsFile,
 			                logFile, runner, installationDirectory, log, frameshifted)
 		except MissingLocus as gone:   # a missing gene: skipped, the others annotated (#186)
 			message = gone.message
-			warnFile.write(message+"\n")
+			paragraph.write(message+"\n")
 			logFile.write(message+"\n")
 			log(message+"\n")
 			missing.append(gone.locus)
+		_write_paragraph(warnFile, paragraph.getvalue())
 	_record_missing(ctx, missing)
 	_record_frameshifts(ctx, frameshifted)
 	remove_files("tempFasta.fasta", "outputExonerate", "outputBlast.txt")

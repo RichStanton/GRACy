@@ -85,8 +85,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   It annotates the Merlin reference and the merlinVar golden genome (`tests/fixtures/annotation/`),
   ~11 min per genome. It checks plausibility (canonical genes such as UL55/UL83/UL123 annotated,
   150–200 genes, every internal stop explained in the warnings file) and the golden. Outputs are
-  compared in canonical form (GFF lines and FASTA records sorted), because the module writes genes in
-  `os.listdir()` order, which depends on the filesystem. `--twice` checks determinism; `--record`
+  compared byte for byte (#246): the module runs its loci in sorted order and writes each locus's
+  warnings as one paragraph, so the same genome gives the same files on every machine (before, it ran
+  them in `os.listdir()` order and the outputs were compared sorted). `--twice` checks determinism; `--record`
   writes a new manifest (only when the checks pass). It also produced the Merlin GFF + CDS fixture
   in `tests/fixtures/snpcalling/` that the SNP-calling smoke test (#68) uses as input. Since the
   command-runner migration (#49), `<genome>_logFile.txt`, `<genome>_tools.log` and
@@ -403,6 +404,13 @@ it stays incomplete. `ThePositiveStrandsSearches` (#223): a positive-strand star
 model is found by the refinement, with the negative strand's notes (pass 2's "dowstream") and mirrored
 coordinates; a stop one codon past a one- or two-exon positive-strand model, in pass 1 or pass 2,
 extends the last exon (the first unchanged), the gene ends there, and the CDS holds both exons.
+`TheLociRunInSortedOrder` (#246): with `listdir` patched to an unsorted list, the loci run in sorted
+file-name order. `OneParagraphPerLocus` (#246) checks the whole warnings file: a refined, a missing and
+a searching locus, a refined one with a frameshift, and a refined one whose CDS fails its check (with
+and without a search, and with a frameshift) are each one paragraph, with one blank line after and
+none before, the failed one written once. `test_smoke_annotation_harness.py`'s `OutputsComparedAsWritten`
+(#246): the same warnings grouped differently, GFF lines or FASTA records in another order, give
+different fingerprints.
 `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.

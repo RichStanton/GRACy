@@ -211,7 +211,7 @@ class NoLocusStopsTheRest(Batch):
         self.patch_locus(locus)
         ap._gene_models(batch.SampleContext("g.fasta"), genome, [], "g.fasta", None, None, None, None,
                         Runner(), install, self.lines.append)
-        self.assertEqual(seen, order)
+        self.assertEqual(seen, sorted(order))   # #246
 
     def test_a_genome_with_no_fasta_records_fails_before_any_tool(self):
         # #136 kept this from being an UnboundLocalError, leaving makeblastdb to reject the file. Since
@@ -243,6 +243,30 @@ class NoLocusStopsTheRest(Batch):
     def test_no_locus_returns_true_any_more(self):
         with open(os.path.join(UTILS, "annotationpipeline.py")) as fh:
             self.assertEqual(fh.read().count("return True"), 0)
+
+
+class TheLociRunInSortedOrder(Batch):
+    """#246: the loci ran in os.listdir() order, which differs between filesystems (a GitHub runner's
+    ext4 isn't the dev box's), so the GFF, CDS and protein files listed the same records in a different
+    order on each machine. They run in sorted file-name order: the same files on every machine."""
+
+    def test_whatever_order_the_folder_lists_them_in(self):
+        install = os.path.join(self.dir, "install") + "/"
+        db = install + "src/scripts/annotation/proteinDB/"
+        os.makedirs(db)
+        listed = ["UL2_models.fasta", "RL13_models.fasta", "lncRNAs.fasta", "RL1_models.fasta",
+                  "UL10_models.fasta.phr", "UL10_models.fasta"]
+        for name in listed:
+            open(db + name, "w").close()
+        genome = os.path.join(self.genomes, "g.fasta")
+        with open(genome, "w") as fh:
+            fh.write(">g\nACGT\n")
+        seen = []
+        with mock.patch.object(ap, "_annotate_locus", lambda f, *args: seen.append(f)), \
+                mock.patch.object(ap, "listdir", lambda path: list(listed)):
+            ap._gene_models(batch.SampleContext("g.fasta"), genome, [], "g.fasta", None, None, None, None,
+                            Runner(), install, self.lines.append)
+        self.assertEqual(seen, ["RL13_models.fasta", "RL1_models.fasta", "UL10_models.fasta", "UL2_models.fasta"])
 
 
 # A genome with two loci, B a real one-exon gene (ATG, nine GCT, TAA at 4..36), A another at 43..75.
@@ -806,6 +830,102 @@ class AFrameshiftedModel(AMissingGene):
         ctx.logFile = None
         summary = batch.format_summary([batch.record_success(ctx)])
         self.assertIn("g.fasta: 1 locus missing: A; 1 locus with frameshifts: B", summary)
+
+
+class OneParagraphPerLocus(AMissingGene):
+    """#246: everything the warnings file says about a locus is one paragraph, with one blank line after
+    it and none before. The refinement's lines and the missing-gene message ended with no blank line,
+    so the next locus's messages joined their paragraph, and which messages shared one depended on the
+    order the loci ran in. Each test checks the whole file."""
+
+    def test_a_refined_locus_then_a_valid_one(self):
+        ctx, read = self.annotate("found", a_model_length=50)
+        self.assertEqual(read["warn"], "An incomplete ORF for gene A after prediction refinement!\n\n"
+                                       "A valid ORF has been found for gene B!\n\n")
+
+    def test_a_missing_locus_then_a_valid_one(self):
+        ctx, read = self.annotate("no hit")
+        self.assertEqual(read["warn"], "Missing gene: locus A did not provide any alignment\n\n"
+                                       "A valid ORF has been found for gene B!\n\n")
+
+    def test_a_refined_locus_with_a_frameshift(self):
+        ctx, read = self.annotate("found", a_model_length=50,
+                                  attributes={("A", True): ["insertions 0 ; deletions 0 ; frameshifts 2"]})
+        self.assertEqual(read["warn"], "An incomplete ORF for gene A after prediction refinement!\n"
+                                       "Frameshift in exon 43-72 (2 frameshifts, from exonerate)\n\n"
+                                       "A valid ORF has been found for gene B!\n\n")
+
+    def test_a_locus_that_searches_for_its_codons(self):
+        # #221's late start: both passes search, and the refinement finds the start 6 codons in. The
+        # search notes begin with the locus's name, which had a blank line of its own before it.
+        genome, span = strand_genome("+", "GCT" * 6 + "ATG" + "GCT" * 9 + "TAA" + "GCT" * 20, a_length=48)
+        ctx, read = self.annotate("found", sequence=genome, span=span)
+        self.assertEqual(read["warn"], "A\n"
+                         "Either the start or the stop codon was not found. Searching nearby....\n"
+                         "- Found a stop codon while searching for start codon upstream!\n"
+                         "Start codon could not be found upstream\n"
+                         "- Looking for start codon downstream....\n"
+                         "Valid start codon found downstream!\n"
+                         "- Start codon refined  6 codons downstream\n"
+                         "- Looking for stop codon downstream....\n"
+                         "Valid stop codon found downstream\n"
+                         "- Stop codon refined 0 codon downstream\n"
+                         "The prediction was not successfull! Now attempting a refinement....\n"
+                         "Either the start or the stop codon was not found. Searching nearby....\n"
+                         "- Found a stop codon while searching for start codon upstream!\n"
+                         "Start codon could not be found upstream\n"
+                         "- Looking for start codon downstream....\n"
+                         "Valid start codon found dowstream!\n"
+                         "- Start codon refined  6 codons dowstream\n"
+                         "- Looking for stop codon downstream....\n"
+                         "Valid stop codon found downstream!\n"
+                         "- Stop codon refined 0 codon downstream\n"
+                         "A valid ORF for gene A after prediction refinement!\n\n"
+                         "A valid ORF has been found for gene B!\n\n")
+
+    # A refined locus whose CDS then fails its check: an internal stop, no stop at the model's end (so
+    # both passes search to the genome's edge), and a 50-residue model, so the first pass is refined.
+    FAILED_CDS = "ATG" + "GCT" * 4 + "TAA" + "GCT" * 4 + "TAA" + "C" * 30
+    REFINED_SEARCH = ("A\n"
+                      "Either the start or the stop codon was not found. Searching nearby....\n"
+                      "- Looking for stop codon downstream....\n"
+                      "- Reached the genome's edge while searching for stop codon downstream!\n"
+                      "The prediction was not successfull! Now attempting a refinement....\n"
+                      "Either the start or the stop codon was not found. Searching nearby....\n"
+                      "- Looking for stop codon downstream....\n"
+                      "- Reached the genome's edge while searching for stop codon downstream!\n")
+
+    def test_a_refined_locus_whose_cds_fails_is_written_once(self):
+        # Its block was written, then written again with the CDS check's line and a second wording of
+        # the outcome ("An imcoplete ORF has been found ..."), a blank line between the two copies.
+        genome, span = strand_genome("+", self.FAILED_CDS, a_length=33)
+        ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
+        self.assertEqual(read["warn"], self.REFINED_SEARCH +
+                         "An incomplete ORF for gene A after prediction refinement!\n"
+                         "- The coding sequence is interrupted by a stop codon\n\n"
+                         "A valid ORF has been found for gene B!\n\n")
+
+    def test_a_refined_locus_whose_cds_fails_with_a_frameshift(self):
+        genome, span = strand_genome("+", self.FAILED_CDS, a_length=33)
+        ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span,
+                                  attributes={("A", True): [FRAMESHIFT]})
+        self.assertEqual(read["warn"], self.REFINED_SEARCH +
+                         "An incomplete ORF for gene A after prediction refinement!\n"
+                         "- The coding sequence is interrupted by a stop codon\n"
+                         "Frameshift in exon 40-72 (1 frameshift, from exonerate)\n\n"
+                         "A valid ORF has been found for gene B!\n\n")
+        self.assertEqual(ctx.warnings, ["1 locus with frameshifts: A"])
+
+    def test_a_refined_locus_that_didnt_search_whose_cds_fails(self):
+        # The span ends at the stop, so neither pass searches. Only the outcome line was written, then the
+        # block in full after it (the first pass's line, the outcome again as "An imcoplete ORF has been
+        # found ...", the check's line). Now once, in order.
+        genome, span = strand_genome("+", self.FAILED_CDS, a_length=30)
+        ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
+        self.assertEqual(read["warn"], "The prediction was not successfull! Now attempting a refinement....\n"
+                                       "An incomplete ORF for gene A after prediction refinement!\n"
+                                       "- The coding sequence is interrupted by a stop codon\n\n"
+                                       "A valid ORF has been found for gene B!\n\n")
 
 
 class TheGenomeIsUsedAsACopy(Batch):

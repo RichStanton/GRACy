@@ -182,16 +182,20 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   A likely mixed infection (#237): `bash tests/harness/smoke_genotyping.sh --mixed-sample` (~1 min, no
   golden) genotypes merlin's first 70,000 pairs plus 30,000 wgsim pairs (seed 237) from PAV11, a clinical
   strain differing from Merlin in 10 of 13 genes; those 10 must show both genotypes, Merlin's on top
-  and PAV11's second at 0.10-0.45 (actual: 0.13-0.38), the other 3 one, and the sample must carry the
+  and PAV11's second at 0.10-0.45 (actual: 0.14-0.38; 0.13-0.38 before #249), the other 3 one, and the sample must carry the
   warning.
-  (~1 min 15 s). Each `jellyfish count -m 17 -s 100M` peaks at ~367 MB resident (#149; with the old
-  `-s 6G` it was ~9.3 GB and was OOM-killed on the 9.7 GB dev box). `-s` is only jellyfish's initial
-  hash size, doubled as needed, so it never changes the counts. Module
+  (~1 min 15 s). The one `jellyfish count -m 17 -s 100M` over both mates (#249; before it, one per mate
+  and a `merge`) peaks at ~367 MB resident (#149; with the old `-s 6G` it was ~9.3 GB and was
+  OOM-killed on the 9.7 GB dev box). `-s` is only jellyfish's initial hash size, doubled as needed, so
+  it never changes the counts. Re-recorded for #249: the merge's hash was not marked canonical, so
+  about half the database's k-mers were never found; every top call is unchanged, about twice as many
+  k-mers match, and the ID cards, logs and plot changed. Module
   defaults (DB `mainDB_seqs_filtered.txt`, frequency 0.02, minimum reads 10), merlin + merlinVar,
   then the Plot drawing on both IDCards. Since #134 it calls `genotypingpipeline.genotype_batch` and
   `genotypeplot.plot_genotypes` directly, with no window. Sanity, against Merlin's genotypes in
   `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes
-  (actual: 13/13); merlinVar in ≥ 11 (actual: 12, no call for ul73, whose G4D k-mers its SNPs break).
+  (actual: 13/13); merlinVar in ≥ 11 (actual: 12: its SNPs break ul73's G4D k-mers, and since #249 one G3B k-mer gives ul73 a G3B call, where
+  before it had none).
   Normalised: the log's "at HH:MM" times only; the plot PNG is byte-identical across runs (re-recorded
   for #193, the app env's matplotlib 3.5.3 → 3.11.2: only the PNG changed, and it looks the same). Since the
   command-runner migration (#47), the runner's `HH:MM:SS OK tool` log lines, `<sample>_1_tools.log`

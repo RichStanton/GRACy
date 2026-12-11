@@ -126,8 +126,11 @@ def mixed_log_lines(mixed, min_genes, min_share):
 # jellyfish count's -s is only the hash's initial size: jellyfish doubles it in memory as it fills
 # (nothing spills to disk without --disk), so it changes memory and a little time, never the counts.
 # It was 6G, which peaked at ~9 GB per count (#149); 100M peaks well under 1 GB on the smoke reads, and a
-# large clinical sample (~130 M distinct 17-mers) needs one doubling, ~0.7 GB.
+# large clinical sample (~130 M distinct 17-mers) needs one doubling, ~0.7 GB. Since #249 one count
+# covers both mates: on a 5.98 M-pair clinical sample it peaks at 1.08 GB (as R2's own count did).
 JELLYFISH_HASH_SIZE = "100M"
+# Both mates' k-mer counts (#249): the queries read it; removed with the sample's other *.jf.
+KMER_COUNTS = "mer_counts.jf"
 
 
 @dataclass(frozen=True)
@@ -282,18 +285,16 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 
 	overallGeneInfo = {}
 
-	log("Calculating kmer frequencies for file "+dedupFile1+"....")
+	log("Calculating kmer frequencies for files "+dedupFile1+" and "+dedupFile2+"....")
 
 	ctx.stage = "k-mer counting"
-	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile1, "-o", dedupFile1+"_kmerCount.jf")
-
-	log("Calculating kmer frequencies for file "+dedupFile2+"....")
-
-	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile2, "-o", dedupFile2+"_kmerCount.jf")
-
-	log("Merging kmer files....")
-
-	runner.run("jellyfish", "merge", dedupFile1+"_kmerCount.jf", dedupFile2+"_kmerCount.jf")
+	# Both mates in one count (#249). Each mate had its own count, then `jellyfish merge`, which refuses
+	# two hashes of different sizes: a sample whose mates' hashes doubled differently (R2's sequencing
+	# errors add distinct k-mers) failed here. One count gives the same counts, with no merge to break.
+	# It also stays marked canonical (-C), which the merge's output was not: a query found a database
+	# k-mer only if it was written in canonical form, so about half were never counted. Now each is
+	# counted whichever strand the database holds it on, and more k-mers match than before.
+	runner.run("jellyfish", "count", "-m", "17", "-s", JELLYFISH_HASH_SIZE, "-t", str(settings.threads), "-C", dedupFile1, dedupFile2, "-o", KMER_COUNTS)
 
 	# Only the database's k-mers are looked up (#175: every k-mer was kept); read 1's file first.
 	readsKmer = _reads_kmers((dedupFile1, dedupFile2), _wanted_kmers(geneKmers), kmerLength, log)
@@ -331,7 +332,7 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 			if not gr in numMatchedKmers:
 				numMatchedKmers[gr] = 0
 
-			runner.run("jellyfish", "query", "mer_counts_merged.jf", *specificKmerGroup[gr], stdout="counts.txt")
+			runner.run("jellyfish", "query", KMER_COUNTS, *specificKmerGroup[gr], stdout="counts.txt")
 
 			countFile = open("counts.txt")
 

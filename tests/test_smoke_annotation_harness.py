@@ -92,6 +92,34 @@ class SanityChecks(unittest.TestCase):
         self.assertTrue(any("_cds.fasta" in p for p in self.h.check_annotation(self.out, "g.fasta")))
 
 
+class WarningsFingerprint(unittest.TestCase):
+    """#238: annotation runs the loci in os.listdir() order, which differs between filesystems, and
+    some warnings end with a blank line and some don't, so which messages share a paragraph depends on
+    the machine (a GitHub runner grouped them differently from the dev box). The warnings file is
+    compared as sorted lines: every message exactly, not which ones are adjacent."""
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="annot_warn_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def fp(self, text):
+        (self.d / "g.fasta_annotationWarnings.txt").write_text(text)
+        return self.h.fingerprints(self.d)["g.fasta_annotationWarnings.txt"]
+
+    def test_the_same_messages_grouped_differently_match(self):
+        a = "A valid ORF for gene UL119 after prediction refinement!\nA valid ORF has been found for gene UL25!\n\n" \
+            "A valid ORF has been found for gene US30!\n\n"
+        # The refinement line, with no blank line after it, now joins US30's paragraph, not UL25's.
+        b = "A valid ORF has been found for gene UL25!\n\nA valid ORF for gene UL119 after prediction refinement!\n" \
+            "A valid ORF has been found for gene US30!\n\n"
+        self.assertEqual(self.fp(a), self.fp(b))
+
+    def test_a_changed_message_differs(self):
+        self.assertNotEqual(self.fp("A valid ORF has been found for gene UL25!\n\n"),
+                            self.fp("A valid ORF has been found for gene UL26!\n\n"))
+
+
 class Inputs(unittest.TestCase):
 
     def test_prepares_merlin_reference_and_the_merlinvar_golden_genome(self):

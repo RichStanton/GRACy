@@ -1,0 +1,262 @@
+"""smoke_pipeline.py — end-to-end smoke test of the one-command pipeline (#234).
+
+Runs the real command, src/scripts/run_pipeline.py, as a user would, on testDataset/reads (merlin,
+merlinVar), with host removal against a stand-in host index, and checks that every sample completed
+every stage, and that each stage folder passes that stage's own smoke checks:
+
+  run           exit code 0; run_summary.tsv: every sample x stage "ok" or "warnings (...)", and
+                "host reads removed: yes"; run_settings.txt; no scratch folder left
+  1_readsFiltering  summaryTable.txt: both samples, read counts never increase from step to step, the
+                original reads cover >= 95% of Merlin with >= 90% mapping (smoke_readsfiltering's bars)
+  2_assembly    each sample's genome is plausible (smoke_assembly.check_plausible)
+  3_genotyping  each ID card agrees with Merlin's genotypes as smoke_genotyping requires
+  4_annotation  each genome's annotation as smoke_annotation.check_annotation requires
+  5_snpCalling/<sample>/  SNP calling used the sample's own genome (the VCF's contig is the genome's
+                record; its tools.log names the genome, GFF and CDS); at most 5 passing SNVs outside
+                the genome's repeats (reads against their own consensus; calls in the repeats are
+                listed, not counted: in_repeat);
+                its SNP table matches its _snpEffect.txt (smoke_snpcalling.check_snp_table)
+
+The stand-in host is a seeded random 10 kb sequence, not the Merlin window smoke_readsfiltering uses:
+in a full run, a Merlin window would remove 10 kb of the reads the assembly and genotyping need.
+Host removal still runs (and removes next to nothing).
+
+Not byte-compared with the stage goldens: the settings differ (no recoding, host removal on, each
+sample its own SNP reference). Memory-heavy (assembly): run it alone, or on CI (smoke.yml, job
+`pipeline`).
+
+  bash tests/harness/smoke_pipeline.sh [--run-dir DIR] [--threads N] [--memory-gb N]
+"""
+
+import random
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import module_smoke as ms  # noqa: E402
+import smoke_annotation  # noqa: E402
+import smoke_assembly  # noqa: E402
+import smoke_genotyping  # noqa: E402
+import smoke_readsfiltering  # noqa: E402
+import smoke_snpcalling  # noqa: E402
+
+REPO = ms.REPO
+READS = REPO / "testDataset" / "reads"
+SAMPLES = ("merlin", "merlinVar")
+STAGES = ("reads filtering", "assembly", "genotyping", "annotation", "SNP calling")
+HOST_LENGTH, HOST_SEED = 10000, 234
+MAX_OWN_REFERENCE_SNVS = 5  # outside the genome's repeats (see in_repeat)
+REPEAT_FLANK = 30            # bp either side of a call, looked for elsewhere in the genome
+_COMPLEMENT = str.maketrans("ACGTacgt", "TGCAtgca")
+FILTERED = "_nh_tr"          # what reads filtering appends with host removal and trimming on
+
+
+def write_host_index(folder):
+    """A bowtie2 index of a seeded random 10 kb sequence; returns its prefix."""
+    folder.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(HOST_SEED)
+    fasta = folder / "host.fasta"
+    fasta.write_text(">stand_in_host\n%s\n" % "".join(rng.choice("ACGT") for _ in range(HOST_LENGTH)))
+    bin_ = REPO / "src" / "condaCurrent" / "bin"
+    subprocess.run([str(bin_ / "python"), str(bin_ / "bowtie2-build"), "-q", str(fasta), str(folder / "host")],
+                   check=True)
+    return folder / "host"
+
+
+def run(run_dir, threads, memory_gb):
+    """Make the reads folder and host index, run the command; returns (exit code, output folder)."""
+    reads = run_dir / "reads"
+    reads.mkdir(parents=True)
+    for s in SAMPLES:
+        for mate in (1, 2):
+            (reads / ("%s_%d.fastq" % (s, mate))).symlink_to(READS / ("%s_%d.fastq" % (s, mate)))
+    host = write_host_index(run_dir / "host")
+    out = run_dir / "results"
+    command = [sys.executable, str(REPO / "src" / "scripts" / "run_pipeline.py"), "--reads", str(reads),
+               "--out", str(out), "--host-index", str(host), "--threads", str(threads),
+               "--memory-gb", str(memory_gb)]
+    print("$ " + " ".join(command), flush=True)
+    started = time.time()
+    code = subprocess.run(command).returncode
+    print("the pipeline ran in %.0f s, exit code %d" % (time.time() - started, code), flush=True)
+    return code, out
+
+
+def check_run(code, out):
+    problems = [] if code == 0 else ["exit code %d, expected 0" % code]
+    summary = out / "run_summary.tsv"
+    if not summary.is_file():
+        return problems + ["no run_summary.tsv"]
+    lines = summary.read_text().splitlines()
+    if not lines or not lines[0].startswith("# host reads removed: yes"):
+        problems.append("run_summary.tsv doesn't say host reads were removed: %r" % (lines[:1],))
+    rows = [line.split("\t") for line in lines if not line.startswith("#")][1:]
+    # The run's order is the read 1 files' (readpairs.pair_reads): merlinVar_1 sorts before merlin_1.
+    want = [(s, stage) for s in sorted(SAMPLES, key=lambda s: s + "_1.fastq") for stage in STAGES]
+    if [tuple(r[:2]) for r in rows] != want:
+        problems.append("run_summary.tsv rows are %s, expected %s" % ([tuple(r[:2]) for r in rows], want))
+    problems += ["%s %s: %s" % tuple(r) for r in rows if len(r) == 3 and not (r[2] == "ok" or r[2].startswith("warnings"))]
+    if not (out / "run_settings.txt").is_file():
+        problems.append("no run_settings.txt")
+    scratch = sorted(str(p.relative_to(out)) for p in out.rglob(".scratch_*"))
+    if scratch:
+        problems.append("scratch folders left: %s" % ", ".join(scratch))
+    return problems
+
+
+def check_filtering(folder):
+    path = folder / "summaryTable.txt"
+    if not path.is_file():
+        return ["1_readsFiltering: no summaryTable.txt"]
+    table = smoke_readsfiltering.read_summary(path)
+    if sorted(table) != sorted(SAMPLES):
+        return ["1_readsFiltering: summary columns are %s" % sorted(table)]
+    problems = []
+    for s in SAMPLES:
+        t = table[s]
+        counts = [t.get(r) for r in smoke_readsfiltering.COUNT_ROWS]
+        if any(not isinstance(c, float) for c in counts):
+            problems.append("%s: missing read counts %s" % (s, counts))
+        elif any(b > a for a, b in zip(counts, counts[1:])):
+            problems.append("%s: read counts increase from step to step: %s" % (s, counts))
+        covered = t.get("Number of bases covered by original reads")
+        if not isinstance(covered, float) or 100.0 * covered / smoke_readsfiltering.MERLIN_LENGTH < smoke_readsfiltering.MIN_BREADTH_PCT:
+            problems.append("%s: original reads covered %s of Merlin's bases" % (s, covered))
+        mapping = t.get("Percentage Original reads mapping to Merlin")
+        if not isinstance(mapping, float) or mapping < smoke_readsfiltering.MIN_MAPPING_PCT:
+            problems.append("%s: %s%% of original reads mapping to Merlin" % (s, mapping))
+        for mate in (1, 2):
+            for code in (FILTERED, FILTERED + "_dd"):
+                if not (folder / ("%s%s_%d.fastq" % (s, code, mate))).is_file():
+                    problems.append("%s: no %s%s_%d.fastq" % (s, s, code, mate))
+    return ["1_readsFiltering: " + p for p in problems]
+
+
+def check_assembly(folder):
+    problems = []
+    for s in SAMPLES:
+        genome = folder / ("%s_genome.fasta" % s)
+        if not genome.is_file():
+            problems.append("%s: no genome" % s)
+            continue
+        problems += ["%s: %s" % (s, p) for p in smoke_assembly.check_plausible(smoke_assembly.read_fasta_seq(genome))]
+    return ["2_assembly: " + p for p in problems]
+
+
+def check_genotyping(folder):
+    problems = []
+    for s, check in (("merlin", smoke_genotyping.check_merlin_sample),
+                     ("merlinVar", smoke_genotyping.check_variant_sample)):
+        card = folder / ("%s%s_1_IDCard.txt" % (s, FILTERED))
+        if not card.is_file():
+            problems.append("%s: no %s" % (s, card.name))
+            continue
+        problems += check(smoke_genotyping.read_idcard(card))
+    return ["3_genotyping: " + p for p in problems]
+
+
+def check_annotation(folder):
+    problems = []
+    for s in SAMPLES:
+        problems += smoke_annotation.check_annotation(folder, "%s_genome.fasta" % s)
+    return ["4_annotation: " + p for p in problems]
+
+
+def _first_record(fasta):
+    for line in fasta.read_text().splitlines():
+        if line.startswith(">"):
+            return line[1:].split()[0]
+    return None
+
+
+def in_repeat(genome, pos):
+    """Whether the 1-based position lies in a repeat: its left or right REPEAT_FLANK bp occur again
+    in the genome, on either strand: HCMV's terminal and internal repeats. On #234's first CI run all
+    10 of merlinVar's calls against its own genome (71-97%) were in them, where its consensus
+    disagrees with most of its own reads (#278); merlin had none."""
+    genome = genome.upper()
+    reverse = genome.translate(_COMPLEMENT)[::-1]
+    i = pos - 1
+    for probe in (genome[max(0, i - REPEAT_FLANK):i], genome[i + 1:i + 1 + REPEAT_FLANK]):
+        if len(probe) < REPEAT_FLANK:
+            continue
+        if genome.count(probe) + reverse.count(probe) > 1:
+            return True
+    return False
+
+
+def split_by_repeats(calls, genome):
+    """(the calls outside the genome's repeats, those in them)."""
+    repeats = {c for c in calls if in_repeat(genome, c[0])}
+    return set(calls) - repeats, repeats
+
+
+def check_snp_calling(folder, assembly, annotation):
+    problems = []
+    for s in SAMPLES:
+        sample_dir, name = folder / s, s + FILTERED
+        vcf = sample_dir / (name + "_SNPs.vcf")
+        if not vcf.is_file():
+            problems.append("%s: no %s" % (s, vcf.name))
+            continue
+        genome = assembly / ("%s_genome.fasta" % s)
+        contigs = {line.split("\t")[0] for line in vcf.read_text().splitlines() if line and not line.startswith("#")}
+        record = _first_record(genome) if genome.is_file() else None
+        if contigs and contigs != {record}:
+            problems.append("%s: the VCF's contigs are %s, not its own genome's record %s" % (s, sorted(contigs), record))
+        log = sample_dir / (name + "_tools.log")   # every command, with its arguments
+        log_text = log.read_text() if log.is_file() else ""
+        for used in (genome, annotation / ("%s_genome.fasta_annotation.gff" % s),
+                     annotation / ("%s_genome.fasta_cds.fasta" % s)):
+            if str(used) not in log_text:
+                problems.append("%s: its tools.log doesn't name %s" % (s, used))
+        calls = smoke_snpcalling.passing_snvs(vcf)
+        unique, repeats = split_by_repeats(calls, smoke_assembly.read_fasta_seq(genome)) if genome.is_file() else (calls, set())
+        if repeats:
+            print("%s: %d passing SNVs in the genome's repeats, not counted: %s"
+                  % (s, len(repeats), ", ".join(str(c[0]) for c in sorted(repeats))))
+        if len(unique) > MAX_OWN_REFERENCE_SNVS:
+            problems.append("%s: %d passing SNVs outside the repeats against its own genome (expected <= %d): %s"
+                            % (s, len(unique), MAX_OWN_REFERENCE_SNVS, ", ".join(str(c[0]) for c in sorted(unique))))
+        problems += ["%s: %s" % (s, p) for p in smoke_snpcalling.check_snp_table(
+            sample_dir / (name + "_snpTable.txt"), sample_dir / (name + "_SNPs.vcf_snpEffect.txt"), name)]
+    return ["5_snpCalling: " + p for p in problems]
+
+
+def check_all(code, out):
+    return (check_run(code, out) + check_filtering(out / "1_readsFiltering") + check_assembly(out / "2_assembly")
+            + check_genotyping(out / "3_genotyping") + check_annotation(out / "4_annotation")
+            + check_snp_calling(out / "5_snpCalling", out / "2_assembly", out / "4_annotation"))
+
+
+def main(argv=None):
+    import argparse
+    import tempfile
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--run-dir", type=Path, default=None, help="default: a fresh folder under tests/_results")
+    p.add_argument("--threads", type=int, default=4)
+    p.add_argument("--memory-gb", type=int, default=8)
+    p.add_argument("--outputs", type=Path, default=None,
+                   help="check the results folder of an earlier run instead of running again (exit code taken as 0)")
+    args = p.parse_args(argv)
+    if args.outputs:
+        code, out = 0, args.outputs.resolve()
+    else:
+        (REPO / "tests" / "_results").mkdir(parents=True, exist_ok=True)
+        base = (args.run_dir.resolve() if args.run_dir else
+                Path(tempfile.mkdtemp(prefix="smoke_pipeline_%s_" % time.strftime("%Y%m%d_%H%M%S"),
+                                      dir=str(REPO / "tests" / "_results"))))
+        print("run dir   : %s" % base, flush=True)
+        code, out = run(base, args.threads, args.memory_gb)
+    problems = check_all(code, out)
+    print("pipeline  : %s" % ("every sample completed every stage, and every stage's checks pass"
+                              if not problems else "FAILED"))
+    for line in problems:
+        print("  - " + line)
+    return int(bool(problems))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

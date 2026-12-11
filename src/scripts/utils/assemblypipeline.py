@@ -788,6 +788,25 @@ def assemble_sample(config, settings, log=print):
 		os.chdir(here)
 
 
+def assemble_one(config, settings, log=print):
+	"""Assemble one sample as the batch does, and return its batch.SampleResult (#234): a failed
+	sample gets its FAILED marker and a log line, and doesn't raise; a completed one keeps its warnings
+	(#123) and the genome it delivered. Gives the caller's working directory back."""
+	ensure_tool_path(settings.installation_directory)
+	ctx = batch.SampleContext(os.path.basename(config.source_path or config.project_name))
+	here = os.getcwd()
+	try:
+		_run_sample(config, settings, log, ctx)
+		return batch.record_success(ctx)   # with its warnings, if any (#123)
+	except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+		result = batch.record_failure(ctx, exc, traceback.format_exc())
+		log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+		return result
+	finally:
+		ctx.close()
+		os.chdir(here)
+
+
 def assemble_batch(configs, settings, log=print, on_sample=None):
 	"""Assemble every sample in turn; return one batch.SampleResult each (ADR-0004 decision 2).
 
@@ -802,15 +821,7 @@ def assemble_batch(configs, settings, log=print, on_sample=None):
 		for config in configs:
 			if on_sample is not None:
 				on_sample(config)
-			ctx = batch.SampleContext(os.path.basename(config.source_path or config.project_name))
-			try:
-				_run_sample(config, settings, log, ctx)
-				results.append(batch.record_success(ctx))   # with its warnings, if any (#123)
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-			finally:
-				ctx.close()
+			results.append(assemble_one(config, settings, log))
 		batch.write_summary(settings.batch_dir, results)
 		log(batch.format_summary(results))
 	finally:

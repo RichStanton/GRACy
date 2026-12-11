@@ -72,6 +72,46 @@ class NoWindowNeeded(unittest.TestCase):
         self.assertEqual(out.stdout.strip(), "[]")
 
 
+
+class OneGenome(Batch):
+    """#234: annotate_one runs one genome as the batch does, returning its SampleResult, so the
+    one-command runner records each genome as the window does (marker, stage, warnings)."""
+
+    def test_a_failed_genome_gets_its_marker_and_stage(self):
+        result = ap.annotate_one(self.missing("g1.fasta"), self.settings(), log=self.lines.append)
+        self.assertEqual((result.name, result.ok, result.stage), ("g1.fasta", False, "gene models"))
+        self.assertEqual(result.marker, self.out("g1.fasta_FAILED"))
+        self.assertTrue(os.path.isfile(result.marker))
+        self.assertTrue(any("Genome g1.fasta FAILED in stage gene models" in l for l in self.lines))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_a_completed_genome_keeps_its_warnings(self):
+        def completed(genome, ctx, settings, log, outputFolder, on_sample=None):
+            ctx.name = "g.fasta"
+            ctx.sample_dir = outputFolder
+            ctx.logFile = open(os.path.join(outputFolder, "g.fasta_logFile.txt"), "w")
+            ctx.files.append(ctx.logFile)
+            ctx.warnings.append("a warning")
+        real = ap._annotate_genome
+        ap._annotate_genome = completed
+        self.addCleanup(setattr, ap, "_annotate_genome", real)
+        result = ap.annotate_one(self.missing("g.fasta"), self.settings())
+        self.assertEqual((result.name, result.ok, result.warnings), ("g.fasta", True, ["a warning"]))
+        self.assertEqual(os.getcwd(), self.caller)
+
+    def test_the_batch_runs_each_genome_through_it(self):
+        seen = []
+        real = ap.annotate_one
+
+        def spy(genome, settings, log=print, on_sample=None):
+            seen.append(genome)
+            return real(genome, settings, log, on_sample)
+        ap.annotate_one = spy
+        self.addCleanup(setattr, ap, "annotate_one", real)
+        a, b = self.missing("a.fasta"), self.missing("b.fasta")
+        self.run_batch([a, b])
+        self.assertEqual(seen, [a, b])
+
 class ABatch(Batch):
 
     def test_a_failed_genome_and_the_batch_carries_on(self):

@@ -131,6 +131,7 @@ GRACy/
 │       │   ├── toolrunner.py       # command runner (ADR-0004); batch.py: per-sample failover
 │       │   ├── assemblyconf.py     # assembly .conf loader (#15); confs from reads (#191)
 │       │   ├── assemblypipeline.py # the assembly pipeline, headless (#14, ADR-0007)
+│       │   ├── fullpipeline.py     # every stage in one run, sample by sample (#234; CLI: scripts/run_pipeline.py)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
@@ -572,6 +573,18 @@ settings, shows the first input problem, and shows what the pipeline logs and re
 assembly's since #126, the others since #138–#142. They repaint and answer while it runs, genotyping's
 since #175 too (it stalled during its k-mer loading). Closing is refused mid-batch (`guard_close`,
 whose message a window can extend, as ENA submission's does), and Ctrl-C in the terminal ends it. The launcher (`src/.GRACy_main.py`) is Tkinter (`Toplevel1`).
+
+**One sample, the same code path (#234).** Each pipeline's batch loop body is its `<x>_one` (`filter_one`,
+`assemble_one`, `genotype_one`, `annotate_one`, `call_snps_one`). It runs one sample and returns its
+`batch.SampleResult`: a failure gets its `FAILED` marker and a log line, and doesn't raise. Each
+`*_batch` calls it, and so does `utils/fullpipeline.py`'s `run_all`. That runs a reads folder through
+all five stages, sample by sample, each stage in its own folder in the output folder. Every input is
+checked first (`check_inputs`). A failure skips only the stages that need it (`NEEDS`), and
+`run_summary.tsv` gains a row as each stage finishes. Each stage takes the previous one's outputs from
+the `Sample` it is handed (`STAGE_FUNCTIONS`). SNP calling has a batch folder per sample, because each
+sample is its own reference. `src/scripts/run_pipeline.py` is the command line over it; there's no
+window (README: "Run everything in one command"). Reads filtering's `summaryTable.txt` is written by
+`write_summary_table`, from each sample's statistics.
 
 ### External Tool Invocation
 

@@ -72,6 +72,8 @@ jobs:
             run: bash tests/harness/smoke_genotyping.sh --mixed-sample
           - name: dbsubmission
             run: bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest
+          - name: pipeline
+            run: bash tests/harness/smoke_pipeline.sh --threads 4 --memory-gb 12
     name: smoke (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4

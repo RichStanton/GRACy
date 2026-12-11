@@ -227,6 +227,28 @@ def call_snps_sample(pair, settings, log=print):
 		os.chdir(here)
 
 
+def call_snps_one(pair, settings, log=print, on_sample=None):
+	"""Call SNPs for one read pair as the batch does, and return its batch.SampleResult (#234): a
+	failed sample gets its <sample>_FAILED marker and a log line, and doesn't raise; a completed one
+	keeps its warnings. `on_sample(pair)` is called once its name is known. The inputs aren't checked
+	here (check_inputs). Works in settings.scratch_dir and gives the caller's working directory back."""
+	outputFolder = os.path.abspath(settings.batch_dir)
+	os.makedirs(outputFolder, exist_ok=True)
+	ctx = batch.SampleContext((pair[0].split("/"))[-1])
+	here = os.getcwd()
+	try:
+		os.chdir(settings.scratch_dir)
+		_call_snps_sample(pair, ctx, settings, log, outputFolder, on_sample)
+		return batch.record_success(ctx)
+	except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
+		result = batch.record_failure(ctx, exc, traceback.format_exc())
+		log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
+		return result
+	finally:
+		ctx.close()
+		os.chdir(here)
+
+
 def call_snps_batch(pairs, settings, log=print, on_sample=None):
 	"""Call SNPs for every read pair in turn, in the order given; return one batch.SampleResult each
 	(ADR-0004 decision 2).
@@ -253,15 +275,7 @@ def call_snps_batch(pairs, settings, log=print, on_sample=None):
 		for dataset in pairs:
 			# Every sample starts from the batch's folder, and one failed sample never stops the batch.
 			os.chdir(workingDirectory)
-			ctx = batch.SampleContext((dataset[0].split("/"))[-1])
-			try:
-				_call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample)
-				results.append(batch.record_success(ctx))
-			except Exception as exc:   # not KeyboardInterrupt / SystemExit: those still stop the run
-				results.append(batch.record_failure(ctx, exc, traceback.format_exc()))
-				log("\n\nSample "+ctx.name+" FAILED in stage "+ctx.stage+": "+batch.short_reason(exc)+"\n")
-			finally:
-				ctx.close()
+			results.append(call_snps_one(dataset, settings, log, on_sample))
 		os.chdir(workingDirectory)
 		summary = batch.format_summary(results)
 		batch.write_summary(outputFolder, results)

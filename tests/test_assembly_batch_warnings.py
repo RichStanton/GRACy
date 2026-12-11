@@ -18,11 +18,12 @@ class BatchLoop(unittest.TestCase):
     def setUp(self):
         with open(PIPELINE) as fh:
             src = fh.read()
-        start = src.index("def assemble_batch(")
-        self.loop = src[start:src.index("return results", start)]
+        # The batch's per-sample body is assemble_one since #234 (the batch and the runner share it).
+        start = src.index("def assemble_one(")
+        self.loop = src[start:src.index("def assemble_batch(", start)]
 
     def test_a_completed_sample_is_recorded_with_its_warnings(self):
-        self.assertIn("results.append(batch.record_success(ctx))", self.loop)
+        self.assertIn("return batch.record_success(ctx)", self.loop)
         self.assertNotIn("batch.SampleResult(ctx.name, ok=True)", self.loop)
 
 

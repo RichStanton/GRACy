@@ -131,6 +131,46 @@ class OneSample(BatchFolder):
         self.assertEqual(os.getcwd(), self.dir)
 
 
+
+class AssembleOne(BatchFolder):
+    """#234: assemble_one runs one sample as the batch does, returning its SampleResult, so the
+    one-command runner records each sample as the window does (marker, stage, warnings, genome)."""
+
+    def test_a_failed_sample_gets_its_marker_and_stage(self):
+        config = assemblyconf.load(self.conf("cut", CUT_RECORD))
+        os.chdir(self.dir)
+        result = assemblypipeline.assemble_one(config, self.settings(), log=self.lines.append)
+        self.assertEqual((result.name, result.ok, result.stage), ("cut", False, "input check"))
+        self.assertEqual(result.marker, os.path.join(self.batch_dir, "cut", batch.MARKER_NAME))
+        self.assertTrue(os.path.isfile(result.marker))
+        self.assertTrue(any("cut FAILED in stage input check" in l for l in self.lines), self.lines)
+        self.assertEqual(os.getcwd(), self.dir)
+
+    def test_a_completed_sample_keeps_its_warnings_and_genome(self):
+        def completed(config, settings, log, ctx):
+            ctx.name = config.project_name
+            ctx.sample_dir = settings.batch_dir
+            ctx.warnings.append("1 gap left open")
+            ctx.genome = os.path.join(settings.batch_dir, "g_genome.fasta")
+        real = assemblypipeline._run_sample
+        assemblypipeline._run_sample = completed
+        self.addCleanup(setattr, assemblypipeline, "_run_sample", real)
+        result = assemblypipeline.assemble_one(assemblyconf.load(self.conf("g")), self.settings())
+        self.assertEqual((result.name, result.ok, result.warnings, result.genome),
+                         ("g", True, ["1 gap left open"], os.path.join(self.batch_dir, "g_genome.fasta")))
+
+    def test_the_batch_runs_each_sample_through_it(self):
+        seen = []
+        real = assemblypipeline.assemble_one
+
+        def spy(config, settings, log=print):
+            seen.append(config.project_name)
+            return real(config, settings, log)
+        assemblypipeline.assemble_one = spy
+        self.addCleanup(setattr, assemblypipeline, "assemble_one", real)
+        self.run_batch(self.conf("first", CUT_RECORD), self.conf("second", CUT_RECORD))
+        self.assertEqual(seen, ["first", "second"])
+
 class RunSettingsReachTheTools(BatchFolder):
     """With a fake installation whose tools record their arguments and then fail."""
 

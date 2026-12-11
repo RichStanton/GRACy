@@ -48,7 +48,9 @@ class AssemblyConfWiring(unittest.TestCase):
         src = source(PIPELINE)
         batch_loop = src[src.index("def assemble_batch("):]
         self.assertIn("for config in configs:", batch_loop)
-        self.assertIn("_run_sample(config, settings, log, ctx)", batch_loop)
+        self.assertIn("assemble_one(config, settings, log)", batch_loop)
+        one = src[src.index("def assemble_one("):src.index("def assemble_batch(")]   # since #234
+        self.assertIn("_run_sample(config, settings, log, ctx)", one)
         self.assertNotIn("config.project_name =", src)   # nothing rewrites the loaded config
 
 

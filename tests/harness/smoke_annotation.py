@@ -10,7 +10,9 @@ _annotationWarnings.txt) for plausibility and against a golden manifest.
 
 The module writes features in os.listdir() order of its protein models, which depends on the
 filesystem, so outputs are compared in canonical form (GFF lines and FASTA records sorted, warning
-paragraphs sorted): the content must match exactly, the order may not.
+lines sorted): the content must match exactly, the order may not. Warnings are sorted by line, not
+paragraph (#238): some end with a blank line and some don't, so which share a paragraph depends on
+the order the loci ran in.
 
 Usage (bundled interpreter; ~11 minutes per genome, so ~22 per run):
   bash tests/harness/smoke_annotation.sh                       # run, check plausibility, print manifest
@@ -58,7 +60,7 @@ GENOMES = ("merlin_reference.fasta", "merlinVar_genome.fasta")
 REFERENCE = REPO / "data" / "merlinReference" / "hcmv_genome.fasta"
 VAR_FIXTURE = REPO / "tests" / "fixtures" / "annotation" / "merlinVar_genome.fasta.gz"
 OUTPUT_SUFFIXES = ("_annotation.gff", "_cds.fasta", "_proteins.fasta", "_annotationWarnings.txt")
-CANONICAL = {".gff": ms.canonical_lines, ".fasta": ms.canonical_fasta, "_annotationWarnings.txt": ms.canonical_paragraphs}
+CANONICAL = {".gff": ms.canonical_lines, ".fasta": ms.canonical_fasta, "_annotationWarnings.txt": ms.canonical_lines}
 DEFAULT_RESULTS = REPO / "tests" / "_results"
 
 # Sanity: well-known HCMV genes that must be annotated in any complete genome, and a plausible

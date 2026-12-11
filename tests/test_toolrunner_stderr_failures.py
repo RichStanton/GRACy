@@ -83,7 +83,7 @@ class StderrFailures(RunnerTestCase):
 PRINSEQ = os.path.join(REPO, "src", toolrunner.TOOLS["prinseq-lite.pl"][0], "bin", "prinseq-lite.pl")
 
 
-@unittest.skipUnless(os.path.isfile(PRINSEQ), "bundled prinseq not installed")
+@unittest.skipUnless(os.path.isfile(PRINSEQ), "prinseq not installed (%s)" % PRINSEQ)
 class RealPrinseq(unittest.TestCase):
 
     def setUp(self):

@@ -1,0 +1,99 @@
+# The smoke harnesses against their goldens (#238): one job per golden, in parallel, each with every
+# env installed by install.sh (.github/actions/install-gracy), each run exactly as by hand
+# (tests/README.md). Wall time is the slowest job (assembly or annotation).
+#
+# Runs on demand (Actions > smoke > Run workflow), on a PR that changes envs/*.lock, and on a PR
+# labelled `smoke`. Not on a schedule. A PR changing a lock or a pipeline links a green run in its
+# description (operations/delivery/README.md). A golden a runner doesn't reproduce is investigated,
+# never re-recorded just to make this green.
+name: smoke
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [master]
+    types: [opened, synchronize, reopened, labeled]
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          ADDED: ${{ github.event.label.name }}
+          LABELLED: ${{ contains(github.event.pull_request.labels.*.name, 'smoke') }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          run=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            run=true
+          elif [ "$ACTION" = labeled ]; then
+            [ "$ADDED" = smoke ] && run=true   # another label added: nothing new to test
+          elif [ "$LABELLED" = true ]; then
+            run=true
+          elif gh pr diff "$PR" --repo "$REPO" --name-only | grep -qE '^envs/[^/]+\.lock$'; then
+            run=true
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "smoke: $run"
+
+  smoke:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: assembly
+            run: bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint
+          - name: assembly-var
+            run: bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smoke_assembly_var.fingerprint
+          - name: assembly-gap
+            run: bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint
+          - name: assembly-missing-end
+            run: bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint
+          - name: annotation
+            run: bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest
+          - name: snpcalling
+            run: bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest
+          - name: snpcalling-nodedup
+            run: bash tests/harness/smoke_snpcalling.sh --no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest
+          - name: readsfiltering
+            run: bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest
+          - name: genotyping
+            run: bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest
+          - name: dbsubmission
+            run: bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest
+    name: smoke (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/install-gracy
+      # The ENA submission harness runs offline under `unshare -rn`; Ubuntu 24.04's AppArmor blocks
+      # unprivileged user namespaces unless this is lifted.
+      - name: Allow unprivileged user namespaces
+        if: matrix.name == 'dbsubmission'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: ${{ matrix.name }} against its golden
+        run: ${{ matrix.run }}
+      # What a failed run produced, to diff against a local run (scratch folders and reads left out).
+      - name: Upload the outputs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-${{ matrix.name }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: |
+            tests/_results/**/*.txt
+            tests/_results/**/*.pdf
+            tests/_results/**/*.png
+            tests/_results/**/*.gff
+            tests/_results/**/*.fasta
+            tests/_results/**/*.log
+            !tests/_results/**/*tempFolder*/**

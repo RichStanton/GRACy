@@ -8,8 +8,8 @@ Two levels of coverage:
 - GuardSourceTest — source-level regression across all six live Qt modules. Protects
   against the bug reappearing in any of them. No PyQt5 required.
 - GuardBehaviourTest — proves the corrected idiom against a real QTextEdit widget.
-  Skipped if PyQt5 is unavailable; run with the bundled interpreter:
-      src/conda/bin/python -m unittest discover -s tests
+  Skipped if PyQt5 is unavailable; run with the app env's interpreter (src/condaApp):
+      src/condaApp/bin/python -m unittest discover -s tests
 """
 import os
 import unittest
@@ -49,7 +49,7 @@ except Exception:
     _HAVE_QT = False
 
 
-@unittest.skipUnless(_HAVE_QT, "PyQt5 not available (run with src/conda/bin/python)")
+@unittest.skipUnless(_HAVE_QT, "PyQt5 not available (run with src/condaApp/bin/python)")
 class GuardBehaviourTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

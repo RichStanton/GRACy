@@ -1,0 +1,51 @@
+# Install GRACy as a user does (#238): install.sh itself, then install.sh again, which must find
+# Miniforge and every env up to date (#231's env-vs-lock check). Conda's package downloads and the
+# Miniforge installer are cached on the hash of the locks and install.sh, so a run that changes
+# neither downloads nothing; one that does restores the last cache and downloads only what changed.
+# CONDA_PKGS_DIRS points conda (run by install.sh's conda_) at the cached folder; install.sh is unchanged.
+name: Install GRACy
+description: install.sh with cached conda packages, then a re-run that must report every env up to date
+runs:
+  using: composite
+  steps:
+    - name: Restore the conda package cache
+      id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/conda-pkgs
+          src/Miniforge3-*-Linux-x86_64.sh
+        key: gracy-conda-${{ hashFiles('envs/*.lock', 'install.sh') }}
+        restore-keys: gracy-conda-
+
+    - name: install.sh
+      shell: bash
+      run: CONDA_PKGS_DIRS="$HOME/conda-pkgs" bash install.sh
+
+    # Only the downloaded archives are kept: the extracted copies are as big again, and each env
+    # already has its own hard links to them.
+    - name: Trim the package cache to the downloads
+      shell: bash
+      run: find "$HOME/conda-pkgs" -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} +
+
+    - name: Save the conda package cache
+      if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      continue-on-error: true   # parallel smoke jobs race to save the same key; one wins
+      with:
+        path: |
+          ~/conda-pkgs
+          src/Miniforge3-*-Linux-x86_64.sh
+        key: gracy-conda-${{ hashFiles('envs/*.lock', 'install.sh') }}
+
+    - name: install.sh again finds everything up to date
+      shell: bash
+      run: |
+        CONDA_PKGS_DIRS="$HOME/conda-pkgs" bash install.sh | tee "$RUNNER_TEMP/rerun.log"
+        fail=0
+        for want in "Miniforge already installed" "condaApp env up to date" "condaCurrent env up to date" \
+            "condaTools env up to date" "condaSpades env up to date" "condaLegacy env up to date" \
+            "condaLofreq env up to date"; do
+          grep -qxF "$want" "$RUNNER_TEMP/rerun.log" || { echo "::error::install.sh re-run didn't say: $want"; fail=1; }
+        done
+        exit $fail

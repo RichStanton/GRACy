@@ -1,7 +1,7 @@
 """`utils/qtbatch.py`'s close guard (#126), and the optional message ENA submission needs (#142).
 
 The rest of qtbatch (the worker, the crash report) is tested through each module's window tests.
-Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
+Needs PyQt5 (the app env, src/condaApp); skipped where it isn't installed.
 """
 
 import os
@@ -16,7 +16,7 @@ try:
     import qtbatch
     from PyQt5 import QtWidgets
     _IMPORT_ERR = None
-except Exception as exc:  # PyQt5 absent outside the bundled env (CI)
+except Exception as exc:  # PyQt5 absent outside the app env (src/condaApp)
     qtbatch, _IMPORT_ERR = None, exc
 
 

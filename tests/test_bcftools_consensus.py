@@ -83,7 +83,7 @@ class ConsensusNamesItsReference(unittest.TestCase):
                 self.assertRegex(call, r'"-s",\s*"-"')
 
 
-@unittest.skipUnless(all(os.path.exists(b) for b in (BCFTOOLS, BGZIP, TABIX)), "bundled bcftools/htslib not installed")
+@unittest.skipUnless(all(os.path.exists(b) for b in (BCFTOOLS, BGZIP, TABIX)), "bcftools, bgzip or tabix not installed (%s)" % os.path.dirname(BCFTOOLS))
 class HeterozygousCallTakesItsAlt(unittest.TestCase):
     """A varscan-shaped VCF (one sample, GT 0/1 and 1/1) with `-s -` gets each ALT, never an IUPAC code."""
 
@@ -109,7 +109,7 @@ class HeterozygousCallTakesItsAlt(unittest.TestCase):
 
 
 
-@unittest.skipUnless(all(os.path.exists(b) for b in (BCFTOOLS, BGZIP, TABIX)), "bundled bcftools/htslib not installed")
+@unittest.skipUnless(all(os.path.exists(b) for b in (BCFTOOLS, BGZIP, TABIX)), "bcftools, bgzip or tabix not installed (%s)" % os.path.dirname(BCFTOOLS))
 class OverlapProbe(unittest.TestCase):
     """A deletion with a SNP inside it, a REF overlapping a deletion's end, a SNP right after an
     insertion, two SNPs at one position, a deletion starting or lying inside a deletion, and a SNP

@@ -12,9 +12,9 @@ Any module that *references* `QMessageBox` must also *import* it.
   loads the `QMessageBox` name, an `import` of it must exist. No deps; protects every
   module against reintroduction.
 - ImportBehaviourTest — each module, once loaded, exposes `QMessageBox` as a module
-  global (so guard bodies can construct it). Requires the bundled interpreter
+  global (so guard bodies can construct it). Requires the app env's interpreter (src/condaApp)
   (imports PyQt5); skipped otherwise. Run:
-      src/conda/bin/python -m unittest discover -s tests
+      src/condaApp/bin/python -m unittest discover -s tests
 """
 import ast
 import importlib.util

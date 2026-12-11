@@ -20,7 +20,7 @@ sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 try:
     import annotationpipeline as ap
     _IMPORT_ERR = None
-except Exception as exc:   # Biopython absent outside the bundled env
+except Exception as exc:   # Biopython absent outside the app env (src/condaApp)
     ap, _IMPORT_ERR = None, exc
 
 

@@ -1,6 +1,6 @@
 """The assembly window is a thin layer over the headless pipeline (#14, ADR-0007).
 
-Driven offscreen. Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI. The
+Driven offscreen. Needs PyQt5 (the app env, src/condaApp); skipped where it isn't installed. The
 delegation tests replace `assemble_batch` with a recorder; the last test runs the real pipeline on a
 sample that fails the input check, so the whole window path runs in about a second.
 """
@@ -37,7 +37,7 @@ def _load():
 try:
     assemblyQt = _load()
     _IMPORT_ERR = None
-except Exception as exc:  # PyQt5 absent outside the bundled env (CI)
+except Exception as exc:  # PyQt5 absent outside the app env (src/condaApp)
     assemblyQt, _IMPORT_ERR = None, exc
 
 

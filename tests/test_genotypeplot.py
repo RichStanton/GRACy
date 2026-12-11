@@ -27,7 +27,7 @@ def write_cards(folder, n):
     return cards
 
 
-@unittest.skipUnless(importlib.util.find_spec("matplotlib") is not None, "needs matplotlib (the bundled python)")
+@unittest.skipUnless(importlib.util.find_spec("matplotlib") is not None, "needs matplotlib (the app env, src/condaApp)")
 class APlot(unittest.TestCase):
 
     def test_two_id_cards_give_a_png_and_no_qt(self):
@@ -53,7 +53,7 @@ class APlot(unittest.TestCase):
             self.assertEqual(fh.read(8), b"\x89PNG\r\n\x1a\n")
 
 
-@unittest.skipUnless(importlib.util.find_spec("matplotlib") is not None, "needs matplotlib (the bundled python)")
+@unittest.skipUnless(importlib.util.find_spec("matplotlib") is not None, "needs matplotlib (the app env, src/condaApp)")
 class ManyCards(unittest.TestCase):
     """#168: each ring was 0.07 inside the last, so the 15th card's inner disc had a negative radius
     (ValueError, which aborts the window), and the names left the panel from the 19th card."""

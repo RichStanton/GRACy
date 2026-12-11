@@ -41,11 +41,18 @@ Tests live in `tests/` (stdlib `unittest`, no extra deps):
 src/condaApp/bin/python -m unittest discover -s tests -v
 ```
 
-**CI** (`.github/workflows/tests.yml`) runs this fast suite on every push to `master` and every PR.
+**CI** (`.github/workflows/tests.yml`, #238) runs this suite on every push to `master` and every PR,
+on GRACy's real envs: it runs `install.sh` (then again, which must find every env up to date) and the
+suite on `src/condaApp` with Qt offscreen, through `tests/ci_run.py`, which **fails on any skip not in
+its allow-list** (in CI every env is installed, so a skip is a test that didn't run). It is a required
+status check on `master`.
 
-The pipeline-level end-to-end **smoke test** (#11) is the safety net for the structural changes. It is
-run **manually**, not in CI (it needs the full toolchain and ~9 GB of RAM), and checked against the
-golden fingerprint:
+The pipeline-level end-to-end **smoke tests** (#11) are the safety net for the structural changes,
+checked against the goldens. CI runs them too (`.github/workflows/smoke.yml`, one parallel job per
+golden): on demand (Actions → smoke → Run workflow), on a PR that changes `envs/*.lock`, and on a PR
+labelled **`smoke`**. They aren't a required check, but **a PR that changes `envs/*.lock` or a
+pipeline links a green smoke run in its description** (label it `smoke` to get one). A golden a runner
+doesn't reproduce is investigated, never re-recorded just to make CI green. By hand:
 
 ```bash
 bash tests/harness/smoke_assembly.sh --golden tests/expected/smoke_assembly.fingerprint

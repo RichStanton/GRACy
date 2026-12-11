@@ -437,7 +437,7 @@ class ThroughTheWindow(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("7.5 s", problems[0])
 
-    @unittest.skipUnless(importlib.util.find_spec("PyQt5"), "needs PyQt5 (the bundled python)")
+    @unittest.skipUnless(importlib.util.find_spec("PyQt5"), "needs PyQt5 (the app env, src/condaApp)")
     def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
         import json, os, subprocess, sys, tempfile, shutil
         run_dir = tempfile.mkdtemp()

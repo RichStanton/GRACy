@@ -61,6 +61,45 @@ def good():
             47.5, 95000, "100.00", 235000, "99.73"]     # deduplicated (95,000)
 
 
+PLOT = """
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+fig = plt.figure()
+plt.plot([1, 2, 3])
+fig.savefig(%r, format="pdf")
+"""
+
+
+class PlotDates(unittest.TestCase):
+    """#238: matplotlib stamps a PDF with its creation time, and the time zone's suffix differs by
+    machine (`+01'00'` in a zone with daylight saving, even in winter; `Z` in UTC), which shifts every
+    byte offset after it, so a runner's PDFs never matched the golden. The harness fixes the date with
+    SOURCE_DATE_EPOCH, so the PDFs are byte-identical in any time zone."""
+
+    def test_the_wrapper_fixes_the_plot_date(self):
+        self.assertRegex((REPO / "tests" / "harness" / "smoke_readsfiltering.sh").read_text(),
+                         r"(?m)^export SOURCE_DATE_EPOCH=\d+$")
+
+    def test_a_fixed_date_gives_the_same_pdf_in_any_time_zone(self):
+        import os
+        import subprocess
+        import sys
+        d = Path(tempfile.mkdtemp(prefix="pdfdate_"))
+        self.addCleanup(shutil.rmtree, str(d))
+        try:
+            import matplotlib  # noqa: F401
+        except ImportError:
+            self.skipTest("needs matplotlib (the app env, src/condaApp)")
+        pdfs = []
+        for tz in ("UTC", "Europe/London"):
+            out = d / ("%s.pdf" % tz.replace("/", "_"))
+            env = dict(os.environ, TZ=tz, SOURCE_DATE_EPOCH="0", MPLBACKEND="Agg")
+            subprocess.run([sys.executable, "-c", PLOT % str(out)], env=env, check=True)
+            pdfs.append(out.read_bytes())
+        self.assertEqual(pdfs[0], pdfs[1])
+
+
 class SummaryTable(unittest.TestCase):
 
     def setUp(self):
@@ -354,7 +393,7 @@ class ThroughTheWindow(unittest.TestCase):
     def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
         import importlib.util, json, os, subprocess, sys
         if not importlib.util.find_spec("PyQt5"):
-            self.skipTest("needs PyQt5 (the bundled python)")
+            self.skipTest("needs PyQt5 (the app env, src/condaApp)")
         run_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, run_dir)
         code = (DRIVE_HEADLESS

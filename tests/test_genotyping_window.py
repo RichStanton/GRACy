@@ -2,7 +2,7 @@
 off the GUI thread (#139, as #126 does for assembly).
 
 Driven offscreen with `genotype_batch` and `plot_genotypes` replaced by recorders; the fake batch runs
-on the window's worker thread. Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
+on the window's worker thread. Needs PyQt5 (the app env, src/condaApp); skipped where it isn't installed.
 """
 
 import contextlib
@@ -39,7 +39,7 @@ def _load():
 try:
     window = _load()
     _IMPORT_ERR = None
-except Exception as exc:  # PyQt5 absent outside the bundled env (CI)
+except Exception as exc:  # PyQt5 absent outside the app env (src/condaApp)
     window, _IMPORT_ERR = None, exc
 
 

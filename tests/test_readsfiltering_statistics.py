@@ -4,7 +4,7 @@ The "original reads" rows used to align the reads left after host removal and tr
 original reads are aligned before any filtering, the filtered reads get their own rows, labelled
 with the steps that ran, and each mapping percentage divides by the aligned reads' own count.
 
-- FilteredReadsLabel: the label for each combination of steps. Needs the bundled interpreter
+- FilteredReadsLabel: the label for each combination of steps. Needs the app env's interpreter (src/condaApp)
   (the module imports PyQt5/matplotlib); skipped otherwise.
 - SourceGuard: one Merlin-alignment helper, called for the original reads before host removal,
   then for the filtered and the deduplicated reads, each with its own read count. No deps.
@@ -32,7 +32,7 @@ def _load():
 try:
     module = _load()
     _IMPORT_ERR = None
-except Exception as exc:  # heavy deps absent outside the bundled env (CI)
+except Exception as exc:  # heavy deps absent outside the app env (src/condaApp)
     module, _IMPORT_ERR = None, exc
 
 

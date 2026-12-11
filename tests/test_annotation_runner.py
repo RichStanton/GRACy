@@ -4,7 +4,7 @@
   pipeline it calls (utils/annotationpipeline.py, since #136) or its live helper lncRNA_annotation.py.
   No deps.
 - HelperFailsLoudly: a tool failure inside lncRNA_annotation.py exits the helper non-zero, so the
-  module's runner.run("python3", helper, ...) raises (ADR-0004 decision 7). Needs the bundled env.
+  module's runner.run("python3", helper, ...) raises (ADR-0004 decision 7). Needs the app and current envs.
 """
 
 import os
@@ -34,7 +34,7 @@ class SourceGuard(unittest.TestCase):
             self.assertEqual(bad, [], os.path.basename(path))
 
 
-@unittest.skipUnless(os.path.isfile(PYTHON) and os.path.isfile(MAKEBLASTDB), "bundled conda env not installed")
+@unittest.skipUnless(os.path.isfile(PYTHON) and os.path.isfile(MAKEBLASTDB), "src/condaApp's python or src/condaCurrent's makeblastdb not installed")
 class HelperFailsLoudly(unittest.TestCase):
 
     def test_makeblastdb_failure_exits_the_helper_non_zero(self):

@@ -45,7 +45,7 @@ def open_window(script, **env):
     return json.loads(lines[-1])
 
 
-@unittest.skipUnless(HAVE_QT, "needs PyQt5 (the bundled python)")
+@unittest.skipUnless(HAVE_QT, "needs PyQt5 (the app env, src/condaApp)")
 class ModuleWindowsScale(unittest.TestCase):
 
     def test_each_window_scales_by_gracy_scale_and_its_text_fits(self):

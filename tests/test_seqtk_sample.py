@@ -41,7 +41,7 @@ def reads():
                    for i in range(1000))
 
 
-@unittest.skipUnless(os.path.exists(SEQTK), "bundled seqtk not installed")
+@unittest.skipUnless(os.path.exists(SEQTK), "seqtk not installed (%s)" % SEQTK)
 class SameSeedSameSubsample(unittest.TestCase):
 
     def test_getBestAssemblys_subsamples(self):

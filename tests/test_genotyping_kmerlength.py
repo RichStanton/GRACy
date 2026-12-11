@@ -8,9 +8,9 @@ hardcoded 17-mers (`range(0, len-16)` + `[a:a+17]`), so the two blocks agreed on
 Both blocks now share `collectKmers(sequence, kmerLength)`, so enumeration tracks
 `kmerLength` everywhere.
 
-- CollectKmersTest  — behaviour of the shared helper. Requires the bundled interpreter
+- CollectKmersTest  — behaviour of the shared helper. Requires the app env's interpreter (src/condaApp)
   (imports PyQt5/matplotlib/Bio); skipped otherwise. Run:
-      src/conda/bin/python -m unittest discover -s tests
+      src/condaApp/bin/python -m unittest discover -s tests
 - SourceGuardTest   — the hardcoded 17-mer literals are gone from the loader. No deps.
 """
 import importlib.util

@@ -46,7 +46,7 @@ def fastq(*reads):
     return "".join("@%s\n%s\n+\n%s\n" % read for read in reads)
 
 
-@unittest.skipUnless(os.path.exists(SAMTOOLS), "bundled samtools not installed")
+@unittest.skipUnless(os.path.exists(SAMTOOLS), "samtools not installed (%s)" % SAMTOOLS)
 class BamToFastq(unittest.TestCase):
 
     def setUp(self):

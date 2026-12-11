@@ -2,7 +2,7 @@
 off the GUI thread (#140, as #126 does for assembly).
 
 Driven offscreen with `call_snps_batch` replaced by fakes, which run on the window's worker thread.
-Needs PyQt5 (the bundled env); skipped where it isn't installed, as in CI.
+Needs PyQt5 (the app env, src/condaApp); skipped where it isn't installed.
 """
 
 import importlib.util
@@ -36,7 +36,7 @@ def _load():
 try:
     window = _load()
     _IMPORT_ERR = None
-except Exception as exc:  # PyQt5 absent outside the bundled env (CI)
+except Exception as exc:  # PyQt5 absent outside the app env (src/condaApp)
     window, _IMPORT_ERR = None, exc
 
 

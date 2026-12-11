@@ -321,7 +321,7 @@ class ThroughTheWindow(unittest.TestCase):
     def test_the_window_gets_the_smoke_settings_and_reports_its_dialog(self):
         import importlib.util, json, os, subprocess, sys
         if not importlib.util.find_spec("PyQt5"):
-            self.skipTest("needs PyQt5 (the bundled python)")
+            self.skipTest("needs PyQt5 (the app env, src/condaApp)")
         run_dir = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, run_dir)
         code = (DRIVE_HEADLESS

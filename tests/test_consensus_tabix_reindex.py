@@ -62,7 +62,7 @@ class TabixCallsReindex(unittest.TestCase):
 
 
 @unittest.skipUnless(all(os.path.exists(p) for p in (TABIX, BGZIP, BCFTOOLS)),
-                     "bundled tabix/bgzip (src/conda) and bcftools (src/condaLegacy) not installed")
+                     "tabix, bgzip or bcftools not installed (%s)" % os.path.dirname(BCFTOOLS))
 class StaleIndexSkipsVariants(unittest.TestCase):
 
     def setUp(self):

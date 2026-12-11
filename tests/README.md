@@ -179,6 +179,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   coverage plots changed, which look the same; the coverage data they draw is unchanged.
 
 - **Genotyping** (#66): `bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest`
+  A likely mixed infection (#237): `bash tests/harness/smoke_genotyping.sh --mixed-sample` (~1 min, no
+  golden) genotypes merlin's first 70,000 pairs plus 30,000 wgsim pairs (seed 237) from PAV11, a clinical
+  strain differing from Merlin in 10 of 13 genes; those 10 must show both genotypes, Merlin's on top
+  and PAV11's second at 0.10-0.45 (actual: 0.13-0.38), the other 3 one, and the sample must carry the
+  warning.
   (~1 min 15 s). Each `jellyfish count -m 17 -s 100M` peaks at ~367 MB resident (#149; with the old
   `-s 6G` it was ~9.3 GB and was OOM-killed on the 9.7 GB dev box). `-s` is only jellyfish's initial
   hash size, doubled as needed, so it never changes the counts. Module

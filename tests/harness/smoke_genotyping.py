@@ -21,6 +21,13 @@ offscreen, on its worker thread (#139): the same settings typed into its fields,
 Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning, while a timer on
 the GUI thread kept ticking. The harness then plots, as without the window.
 
+--mixed-sample (#237) genotypes one sample instead, `mixed`: merlin's first 70,000 read pairs and 30,000
+pairs simulated by wgsim (seed 237, 150 bp, 0.1% errors, no indels) from PAV11 (KJ361965.1 in
+data/merlinReference/hcmv_genomes.fasta), a clinical strain whose genotypes differ from Merlin's in 10 of
+13 genes. The reads are made at run time, not committed. Where the strains differ the gene must have
+both genotypes, Merlin's on top and PAV11's second at 0.10-0.45; where they agree, one; and the sample
+must complete with the "likely mixed infection" warning. No golden: the checks are the rule.
+
 Sanity (thresholds fixed before the first real run was examined), against Merlin's genotypes in
 src/scripts/genotyping/fastaFiles/geneClassification.fasta: merlin must have Merlin's genotype as
 the top call in all 13 genes; merlinVar in at least 11 of 13 (its SNPs can break some 17-mers).
@@ -37,6 +44,7 @@ Usage (bundled interpreter):
   bash tests/harness/smoke_genotyping.sh --record tests/expected/smoke_genotyping.manifest
   bash tests/harness/smoke_genotyping.sh --with-failing-sample --golden tests/expected/smoke_genotyping.manifest
   bash tests/harness/smoke_genotyping.sh --with-failing-sample --via-window --golden tests/expected/smoke_genotyping.manifest
+  bash tests/harness/smoke_genotyping.sh --mixed-sample
 """
 
 import sys
@@ -53,6 +61,16 @@ MERLIN_GENOTYPES = {
     "ul20": "G6", "ul73": "G4D", "ul74": "G5", "ul120": "G4B", "ul139": "G1A", "ul146": "G2",
 }
 MIN_VARIANT_AGREEMENT = 11
+
+# PAV11's genotype per gene (#237), as genotyping calls it on 30,000 wgsim pairs of KJ361965.1 alone.
+PAV11 = "KJ361965.1"
+PAV11_GENOTYPES = {
+    "rl5a": "G1", "rl6": "G1", "rl12": "G1A", "rl13": "G1", "ul1": "G1", "ul9": "G4", "ul11": "G1",
+    "ul20": "G2", "ul73": "G2", "ul74": "G2B", "ul120": "G2B", "ul139": "G6", "ul146": "G11",
+}
+MIXED = "mixed"
+MIXED_MERLIN_PAIRS, MIXED_PAV11_PAIRS = 70000, 30000
+MINOR_SHARE = (0.10, 0.45)   # PAV11's share where it differs: 0.3 by reads, k-mer counts vary
 
 
 # --- Pure parts ---------------------------------------------------------------------------------
@@ -75,6 +93,75 @@ def top_call(calls):
 def _disagreements(calls):
     return ["%s: top call %s, Merlin is %s" % (gene, top_call(calls.get(gene, [])) or "none", want)
             for gene, want in sorted(MERLIN_GENOTYPES.items()) if top_call(calls.get(gene, [])) != want]
+
+
+def check_mixed_sample(calls, warnings):
+    """Problems with the mixed sample's ID card (`calls`, as read_idcard gives) and its warnings."""
+    problems = []
+    if not any(w.startswith("likely mixed infection: ") for w in warnings):
+        problems.append("mixed: no likely-mixed-infection warning (warnings: %s)" % (warnings or "none"))
+    for gene, merlin in MERLIN_GENOTYPES.items():
+        got = sorted(calls.get(gene, []), key=lambda c: -c[1])
+        other = PAV11_GENOTYPES[gene]
+        if other == merlin:
+            if [c[0] for c in got] != [merlin]:
+                problems.append("mixed: %s: both strains are %s, got %s" % (gene, merlin, [c[:2] for c in got]))
+        elif [c[0] for c in got] != [merlin, other]:
+            problems.append("mixed: %s: expected %s then %s, got %s" % (gene, merlin, other, [c[:2] for c in got]))
+        elif not MINOR_SHARE[0] <= got[1][1] <= MINOR_SHARE[1]:
+            problems.append("mixed: %s: %s's share %.2f outside %.2f-%.2f" % ((gene, other, got[1][1]) + MINOR_SHARE))
+    return problems
+
+
+def write_mixed_sample(folder):
+    """mixed_{1,2}.fastq: merlin's first pairs and wgsim pairs from PAV11 (seed 237). Returns the pair."""
+    import subprocess
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import toolrunner
+    from Bio import SeqIO
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    genome = folder / "pav11.fasta"
+    SeqIO.write([r for r in SeqIO.parse(str(REPO / "data" / "merlinReference" / "hcmv_genomes.fasta"), "fasta")
+                 if r.id == PAV11], str(genome), "fasta")
+    wgsim = REPO / "src" / toolrunner.TOOLS["samtools"][0] / "bin" / "wgsim"   # ships with samtools
+    sim = [folder / "pav11_1.fastq", folder / "pav11_2.fastq"]
+    subprocess.run([str(wgsim), "-S", "237", "-N", str(MIXED_PAV11_PAIRS), "-1", "150", "-2", "150",
+                    "-e", "0.001", "-r", "0", "-R", "0", str(genome), str(sim[0]), str(sim[1])],
+                   check=True, stdout=subprocess.DEVNULL)
+    pair = []
+    for mate in (1, 2):
+        path = folder / ("%s_%d.fastq" % (MIXED, mate))
+        with open(str(path), "w") as out, open(str(READS / ("merlin_%d.fastq" % mate))) as merlin:
+            for i, line in enumerate(merlin):
+                if i >= 4 * MIXED_MERLIN_PAIRS:
+                    break
+                out.write(line)
+            out.write(sim[mate - 1].read_text())
+        pair.append(str(path))
+    return tuple(pair)
+
+
+def run_mixed(run_dir):
+    """Genotype the mixed sample alone; returns its problems."""
+    sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+    import genotypingpipeline
+    run_dir = Path(run_dir).resolve()
+    work, out = run_dir / "work", run_dir / "output"
+    work.mkdir(parents=True, exist_ok=True)
+    pair = write_mixed_sample(run_dir / "inputs")
+    settings = genotypingpipeline.RunSettings(
+        batch_dir=str(out), db_file=str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
+        min_reads=10, detection_threshold=0.02, threads=8, installation_directory=str(REPO) + "/",
+        scratch_dir=str(work))
+    [result] = genotypingpipeline.genotype_batch([pair], settings)
+    if not result.ok:
+        return ["mixed: FAILED in stage %s: %s" % (result.stage, result.reason)]
+    print("warnings  : %s" % ("; ".join(result.warnings) or "none"))
+    calls = read_idcard(out / (MIXED + "_1_IDCard.txt"))
+    print("mixed     : %s" % ", ".join("%s=%s" % (g, "/".join("%s %.2f" % c[:2] for c in sorted(calls.get(g, []), key=lambda c: -c[1])) or "-")
+                                       for g in MERLIN_GENOTYPES))
+    return check_mixed_sample(calls, result.warnings)
 
 
 def check_merlin_sample(calls):
@@ -344,7 +431,22 @@ def main(argv=None):
     p.add_argument("--via-window", action="store_true",
                    help="with --with-failing-sample: run the batch through the real genotyping window, "
                         "offscreen, and check its dialog and that it stayed responsive (#139)")
+    p.add_argument("--mixed-sample", action="store_true",
+                   help="genotype merlin mixed 70:30 with simulated PAV11 reads instead: it must be flagged (#237)")
     args = p.parse_args(argv)
+    if args.mixed_sample:
+        if args.twice or args.golden or args.record or args.outputs or args.with_failing_sample or args.via_window:
+            p.error("--mixed-sample runs alone: it has no golden")
+        (REPO / "tests" / "_results").mkdir(parents=True, exist_ok=True)
+        base = (args.run_dir.resolve() if args.run_dir else
+                Path(tempfile.mkdtemp(prefix="smoke_genotyping_mixed_%s_" % time.strftime("%Y%m%d_%H%M%S"),
+                                      dir=str(REPO / "tests" / "_results"))))
+        print("run dir   : %s" % base, flush=True)
+        problems = run_mixed(base)
+        print("mixed     : %s" % ("flagged as expected" if not problems else "FAILED"))
+        for line in problems:
+            print("  - " + line)
+        return int(bool(problems))
     if args.via_window and not args.with_failing_sample:
         p.error("--via-window checks the --with-failing-sample batch's dialog; give both")
     if args.via_window and args.outputs:

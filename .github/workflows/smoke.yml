@@ -68,6 +68,8 @@ jobs:
             run: bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest
           - name: genotyping
             run: bash tests/harness/smoke_genotyping.sh --golden tests/expected/smoke_genotyping.manifest
+          - name: genotyping-mixed
+            run: bash tests/harness/smoke_genotyping.sh --mixed-sample
           - name: dbsubmission
             run: bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest
     name: smoke (${{ matrix.name }})

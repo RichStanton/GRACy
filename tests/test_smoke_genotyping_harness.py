@@ -36,6 +36,51 @@ def idcard(calls):
     return out
 
 
+class MixedSample(unittest.TestCase):
+    """#237: --mixed-sample genotypes merlin's reads mixed 70:30 with reads simulated (wgsim, fixed seed)
+    from a clinical strain, PAV11, whose genotypes differ from Merlin's in 10 genes. Where they differ
+    the gene must have both, Merlin's on top and PAV11's second at 0.10-0.45; where they agree, one;
+    and the sample must carry the likely-mixed warning."""
+
+    def setUp(self):
+        self.h = load()
+
+    def calls(self, minor=0.3, genes=None):
+        calls = {}
+        for gene, merlin in self.h.MERLIN_GENOTYPES.items():
+            other = self.h.PAV11_GENOTYPES[gene]
+            if other == merlin or (genes is not None and gene not in genes):
+                calls[gene] = [(merlin, 1.0, 100, 5)]
+            else:
+                calls[gene] = [(other, minor, 100, 5), (merlin, 1 - minor, 100, 5)]
+        return calls
+
+    WARNING = ["likely mixed infection: 10 genes with 2+ genotypes (…)"]
+
+    def test_pav11_differs_from_merlin_in_ten_genes(self):
+        differ = [g for g, m in self.h.MERLIN_GENOTYPES.items() if self.h.PAV11_GENOTYPES[g] != m]
+        self.assertEqual(len(differ), 10)
+
+    def test_the_expected_mix_passes(self):
+        self.assertEqual(self.h.check_mixed_sample(self.calls(), self.WARNING), [])
+
+    def test_no_warning_fails(self):
+        self.assertTrue(self.h.check_mixed_sample(self.calls(), []))
+
+    def test_a_missing_second_genotype_fails(self):
+        self.assertTrue(any("ul146" in p for p in self.h.check_mixed_sample(
+            self.calls(genes=set(self.h.MERLIN_GENOTYPES) - {"ul146"}), self.WARNING)))
+
+    def test_a_share_out_of_range_fails(self):
+        self.assertTrue(self.h.check_mixed_sample(self.calls(minor=0.05), self.WARNING))
+        self.assertTrue(self.h.check_mixed_sample(self.calls(minor=0.5), self.WARNING))
+
+    def test_a_second_genotype_where_they_agree_fails(self):
+        calls = self.calls()
+        calls["rl5a"] = [("G1", 0.8, 100, 5), ("G2", 0.2, 100, 5)]
+        self.assertTrue(any("rl5a" in p for p in self.h.check_mixed_sample(calls, self.WARNING)))
+
+
 class ExpectedGenotypes(unittest.TestCase):
 
     def test_table_matches_the_modules_classification_file(self):
@@ -225,7 +270,7 @@ class DrivesThePipelineHeadless(unittest.TestCase):
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
             "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/",
-            "scratch_dir": run_dir + "/work"})
+            "scratch_dir": run_dir + "/work", "mixed_min_genes": 2, "mixed_min_share": 0.10})   # #237's defaults
         self.assertEqual(seen["plot"], [["merlinVar_1_IDCard.txt", "merlin_1_IDCard.txt"],
                                         run_dir + "/output/genotypes.png"])
         self.assertEqual(seen["qt"], [])
@@ -299,7 +344,8 @@ class ThroughTheWindow(unittest.TestCase):
         self.assertEqual(seen["settings"], {
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-            "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/"})
+            "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/",
+            "mixed_min_genes": 2, "mixed_min_share": 0.10})   # #237's defaults: not in the window
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
         self.assertEqual(len(seen["pairs"]), 3)
         self.assertEqual(seen["plot"][1], run_dir + "/output/genotypes.png")   # the harness still plots

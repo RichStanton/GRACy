@@ -165,7 +165,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | # | Title | Blocked by | State |
 |---|---|---|---|
 | [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc and typst (tracking; decisions in ADR-0009; 12 chapters; split 2026-12-11 into #266–#276) — `ready-for-human` | — (chapter 11 only: #234, #236) | open |
-| [#266](https://github.com/RichStanton/GRACy/issues/266) | Manual: skeleton, PDF build (pandoc + typst), CI, screenshot script, 2020 PDF archived, same-PR rule (A) — `ready-for-agent` | — | open |
+| [#266](https://github.com/RichStanton/GRACy/issues/266) | Manual: skeleton, PDF build (pandoc + typst), CI, screenshot script, 2020 PDF archived, same-PR rule (A) — `ready-for-agent` | — | ✅ closed (PR #279) |
 | [#267](https://github.com/RichStanton/GRACy/issues/267) | Manual: chapters 1–3 (what GRACy is, installing, the GUI) and the README quick start (B) — `ready-for-agent` | #266 | open |
 | [#268](https://github.com/RichStanton/GRACy/issues/268) | Manual: chapter 4, reads filtering (C) — `ready-for-agent` | #266 | open |
 | [#269](https://github.com/RichStanton/GRACy/issues/269) | Manual: chapter 5, genotyping (D) — `ready-for-agent` | #266 | open |

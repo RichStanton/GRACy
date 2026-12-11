@@ -387,7 +387,8 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
 
 **What it does,** per genome, in stages (`ctx.stage`):
 - **gene models** (`_gene_models`): for each of the 170 loci in `proteinDB/` (`<locus>_models.fasta`,
-  in directory order), `_annotate_locus` runs `makeblastdb` + `tblastn` to choose the best model,
+  in sorted file-name order, #246: `listdir()`'s order differed between filesystems, so the same genome
+  gave its records in a different order on each machine), `_annotate_locus` runs `makeblastdb` + `tblastn` to choose the best model,
   `exonerate` for its structure, then rebuilds the exons and CDS and searches for start and stop
   codons, with a second, refining pass (~990 lines in one function; splitting it is #158). The BLAST
   database is built once per genome, before the loop, beside the genome's copy (#160; it was rebuilt for
@@ -406,6 +407,11 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   the warnings file, one line per exon (`Frameshift in exon <start>-<end> (<n> frameshift(s), from
   exonerate)`), and the genome gets one batch-summary warning (`2 loci with frameshifts: …`); the GFF
   and CDS are unchanged (#190: they were collected and never written).
+  Each locus's warnings are one paragraph, with one blank line after it and none before (#246:
+  `_gene_models` collects them per locus and writes them as one). Before, the refinement's lines and
+  the missing-gene message ended with no blank line, so the next locus's messages joined their
+  paragraph, and a refined locus whose CDS failed its check had its block written twice, the second
+  copy with another wording of the outcome ("An imcoplete ORF has been found …"); it is written once.
   A locus whose best tblastn hit has an e-value above `MAX_EVALUE` (1e-10) is a missing gene too
   (#212): absent genes were annotated wherever a noise hit landed (real genes measure 1.7e-16 or lower
   on 9 strains; absent ones 8.8e-05 or higher). Every start and stop codon search is bounded at the

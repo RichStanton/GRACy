@@ -1,0 +1,78 @@
+"""The one-command pipeline's command line (src/scripts/run_pipeline.py), #234: its arguments become
+fullpipeline.RunSettings; the inputs' problems are printed and nothing runs; the exit code is the
+run's."""
+
+import contextlib
+import io
+import os
+import sys
+import unittest
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(REPO, "src", "scripts"))
+sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+
+import fullpipeline as fp  # noqa: E402
+import run_pipeline  # noqa: E402
+
+
+class Main(unittest.TestCase):
+
+    def main(self, *argv, result=None):
+        self.runs = []
+
+        def run_all(settings, log):
+            self.runs.append(settings)
+            return result or fp.RunResult([], [], 0)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                code = run_pipeline.main(list(argv), run_all=run_all)
+            except SystemExit as exc:
+                code = exc.code
+        self.out, self.err = out.getvalue(), err.getvalue()
+        return code
+
+    def test_the_arguments_become_the_runs_settings(self):
+        code = self.main("--reads", "raw", "--out", "results", "--host-index", "/ref/GRCh38", "--threads", "16",
+                         "--memory-gb", "32", "--adapter1", "ACGT", "--adapter2", "TTGA",
+                         "--assembly-template", "lab.conf", "--genotyping-db", "db.txt")
+        self.assertEqual(code, 0)
+        self.assertEqual(self.runs, [fp.RunSettings(
+            reads_dir="raw", out_dir="results", host_index="/ref/GRCh38", installation_directory=REPO + "/",
+            threads=16, memory_gb=32, adapter1="ACGT", adapter2="TTGA", assembly_template="lab.conf",
+            genotyping_db="db.txt")])
+
+    def test_the_defaults(self):
+        self.main("--reads", "raw", "--out", "results", "--no-host-removal")
+        self.assertEqual(self.runs, [fp.RunSettings(reads_dir="raw", out_dir="results", host_index=None,
+                                                    installation_directory=REPO + "/")])
+
+    def test_host_removal_must_be_chosen(self):
+        self.assertEqual(self.main("--reads", "raw", "--out", "results"), 2)
+        self.assertIn("one of the arguments --host-index --no-host-removal is required", self.err)
+        self.assertEqual(self.runs, [])
+
+    def test_not_both(self):
+        self.assertEqual(self.main("--reads", "raw", "--out", "results", "--host-index", "x", "--no-host-removal"), 2)
+        self.assertEqual(self.runs, [])
+
+    def test_the_inputs_problems_are_printed_and_the_exit_code_is_1(self):
+        code = self.main("--reads", "raw", "--out", "results", "--no-host-removal",
+                         result=fp.RunResult(["raw: no such folder", "db: no such genotyping database"], [], 1))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.err, "Nothing was run:\n  raw: no such folder\n  db: no such genotyping database\n")
+
+    def test_a_run_with_a_failure_exits_1(self):
+        code = self.main("--reads", "raw", "--out", "results", "--no-host-removal",
+                         result=fp.RunResult([], [("a", fp.FILTERING, "FAILED (x)")], 1))
+        self.assertEqual(code, 1)
+
+    def test_threads_and_memory_must_be_whole_numbers_of_at_least_1(self):
+        for flag in ("--threads", "--memory-gb"):
+            self.assertEqual(self.main("--reads", "r", "--out", "o", "--no-host-removal", flag, "0"), 2, flag)
+            self.assertIn("must be at least 1", self.err)
+
+
+if __name__ == "__main__":
+    unittest.main()

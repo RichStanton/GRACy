@@ -264,6 +264,21 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   terminal output or dialog text. Still no network. Run it whenever the window or `utils/qtbatch.py`
   changes.
 
+- **The whole pipeline in one command** (#234): `bash tests/harness/smoke_pipeline.sh` (no golden;
+  memory-heavy, as assembly is: run it alone, or as CI's `smoke (pipeline)` job). Runs the real
+  `src/scripts/run_pipeline.py` on merlin and merlinVar (symlinked into a reads folder) with host removal
+  against a seeded random 10 kb stand-in host index. Not reads filtering's Merlin window: in a full run
+  that would remove 10 kb of the reads assembly and genotyping need, so here host removal runs and
+  removes next to nothing. Requires exit code 0, every sample × stage `ok` or `warnings (...)` in
+  `run_summary.tsv`, and no scratch folder left. Each stage folder must then pass that stage's own smoke
+  checks, reused from its harness: reads filtering's read counts and Merlin breadth and mapping; a
+  plausible genome per sample (assembly); the ID cards against Merlin's genotypes (genotyping); the
+  canonical genes and gene count (annotation). SNP calling, in `5_snpCalling/<sample>/`, must have used
+  the sample's own genome (the VCF's contig is its record; its `tools.log` names the genome, GFF and
+  CDS), with at most 5 passing SNVs, since the reads are called against their own consensus, and a SNP
+  table matching its `_snpEffect.txt`. Not byte-compared with the stage goldens: the settings differ (no
+  recoding, host removal on, a per-sample SNP reference). `--outputs <results>` re-checks an earlier run.
+
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs
 (`tests/fixtures/scaffold_builder/`), and requires byte-identical output. It needs the old Python 2 env

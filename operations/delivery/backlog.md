@@ -166,7 +166,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 |---|---|---|---|
 | [#118](https://github.com/RichStanton/GRACy/issues/118) | User manual for the fork: replace the 2020 PDF with a Markdown manual in `docs/manual/`, PDF built with pandoc and typst (tracking; decisions in ADR-0009; 12 chapters; split 2026-12-11 into #266–#276) — `ready-for-human` | — (chapter 11 only: #234, #236) | open |
 | [#266](https://github.com/RichStanton/GRACy/issues/266) | Manual: skeleton, PDF build (pandoc + typst), CI, screenshot script, 2020 PDF archived, same-PR rule (A) — `ready-for-agent` | — | ✅ closed (PR #279) |
-| [#267](https://github.com/RichStanton/GRACy/issues/267) | Manual: chapters 1–3 (what GRACy is, installing, the GUI) and the README quick start (B) — `ready-for-agent` | #266 | open |
+| [#267](https://github.com/RichStanton/GRACy/issues/267) | Manual: chapters 1–3 (what GRACy is, installing, the GUI) and the README quick start (B) — `ready-for-agent` | #266 | ✅ closed (PR #285) |
 | [#268](https://github.com/RichStanton/GRACy/issues/268) | Manual: chapter 4, reads filtering (C) — `ready-for-agent` | #266 | open |
 | [#269](https://github.com/RichStanton/GRACy/issues/269) | Manual: chapter 5, genotyping (D) — `ready-for-agent` | #266 | open |
 | [#270](https://github.com/RichStanton/GRACy/issues/270) | Manual: chapter 6, de novo assembly, `make_confs.py` and the conf reference (E) — `ready-for-agent` | #266, #267 | open |
@@ -177,6 +177,8 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#275](https://github.com/RichStanton/GRACy/issues/275) | Manual: chapter 11, running the whole pipeline (J) — `ready-for-agent` | #266, #234, #236 | open |
 | [#276](https://github.com/RichStanton/GRACy/issues/276) | Manual: chapter 12, differences from upstream GRACy (K) — `ready-for-agent` | #266 | open |
 | [#282](https://github.com/RichStanton/GRACy/issues/282) | Assembly: a mixed infection's genome can hold both strains' versions of a region in a row (p17-279: Merlin ~13.2–19.5 kb twice, RL12/RL13/UL1 G8 then G6, UL9 G5 then G1; genome ~9 kb too long); found on #278, seen in a May 2026 assembly, to re-check on current code — `needs-triage` | — | open |
+| [#283](https://github.com/RichStanton/GRACy/issues/283) | `install.sh` exits 0 and ends without a warning when an environment failed to install (a dropped download, found while installing for #267) — `needs-triage` | — | open |
+| [#284](https://github.com/RichStanton/GRACy/issues/284) | Assembly (reads) and annotation (output folder) fail mid-run, with a confusing tool error, when the path has a space; the other modules work (found for #267) — `needs-triage` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status

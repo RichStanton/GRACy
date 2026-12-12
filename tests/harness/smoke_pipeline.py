@@ -174,8 +174,8 @@ def _first_record(fasta):
 def in_repeat(genome, pos):
     """Whether the 1-based position lies in a repeat: its left or right REPEAT_FLANK bp occur again
     in the genome, on either strand: HCMV's terminal and internal repeats. On #234's first CI run all
-    10 of merlinVar's calls against its own genome (71-97%) were in them, where its consensus
-    disagrees with most of its own reads (#278); merlin had none."""
+    10 of merlinVar's calls against its own genome (71-97%) were in them; merlin had none. They are
+    expected: merlinVar's repeat copies differ, and the consensus doesn't keep them apart (#278)."""
     genome = genome.upper()
     reverse = genome.translate(_COMPLEMENT)[::-1]
     i = pos - 1

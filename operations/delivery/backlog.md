@@ -168,9 +168,9 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#266](https://github.com/RichStanton/GRACy/issues/266) | Manual: skeleton, PDF build (pandoc + typst), CI, screenshot script, 2020 PDF archived, same-PR rule (A) — `ready-for-agent` | — | ✅ closed (PR #279) |
 | [#267](https://github.com/RichStanton/GRACy/issues/267) | Manual: chapters 1–3 (what GRACy is, installing, the GUI) and the README quick start (B) — `ready-for-agent` | #266 | ✅ closed (PR #285) |
 | [#268](https://github.com/RichStanton/GRACy/issues/268) | Manual: chapter 4, reads filtering (C) — `ready-for-agent` | #266 | ✅ closed (PR #290) |
-| [#269](https://github.com/RichStanton/GRACy/issues/269) | Manual: chapter 5, genotyping (D) — `ready-for-agent` | #266 | open |
-| [#270](https://github.com/RichStanton/GRACy/issues/270) | Manual: chapter 6, de novo assembly, `make_confs.py` and the conf reference (E) — `ready-for-agent` | #266, #267 | open |
-| [#271](https://github.com/RichStanton/GRACy/issues/271) | Manual: chapter 7, annotation (F) — `ready-for-agent` | #266 | open |
+| [#269](https://github.com/RichStanton/GRACy/issues/269) | Manual: chapter 5, genotyping (D) — `ready-for-agent` | #266 | ✅ closed (PR #295) |
+| [#270](https://github.com/RichStanton/GRACy/issues/270) | Manual: chapter 6, de novo assembly, `make_confs.py` and the conf reference (E) — `ready-for-agent` | #266, #267 | ✅ closed (PR #299) |
+| [#271](https://github.com/RichStanton/GRACy/issues/271) | Manual: chapter 7, annotation (F) — `ready-for-agent` | #266 | ✅ closed (PR #305) |
 | [#272](https://github.com/RichStanton/GRACy/issues/272) | Manual: chapter 8, SNP calling (G) — `ready-for-agent` | #266 | open |
 | [#273](https://github.com/RichStanton/GRACy/issues/273) | Manual: chapter 9, ENA submission, never contacting ENA (H) — `ready-for-agent` | #266 | open |
 | [#274](https://github.com/RichStanton/GRACy/issues/274) | Manual: chapter 10, troubleshooting and known limitations (I) — `ready-for-agent` | #268–#273 | open |
@@ -183,6 +183,16 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#288](https://github.com/RichStanton/GRACy/issues/288) | Reads filtering: a single or short adapter is silently ignored, and the missing host index message names the wrong file (found for #268) — grilled 2026-12-12: one adapter alone, or one under 6 bases, is refused, and only when trimming is ticked; the message names `.rev.1.bt2` — `ready-for-agent` | — | open |
 | [#289](https://github.com/RichStanton/GRACy/issues/289) | Reads filtering: a sample with no HCMV reads fails with an unclear message; decide failure or warning (found for #268) — grilled 2026-12-12: no HCMV reads, or none left after filtering, completes with a warning (genotyping too), and `run_pipeline.py` skips that sample's later stages with exit code 0; an empty input file fails in every module — `ready-for-agent` | — | open |
 | [#292](https://github.com/RichStanton/GRACy/issues/292) | Genotyping: "Minimum genotype frequency" (0.02) isn't a minimum share: it is a fraction of the coverage, so small second genotypes depend on sequencing depth (found for #269) — grilled 2026-12-12: a real minimum share, default 0.01, renamed "Minimum genotype share"; dropped genotypes named — `ready-for-agent` | — | open |
+| [#293](https://github.com/RichStanton/GRACy/issues/293) | Genotyping: a sample with too little coverage completes with few or no genotypes and no warning; thresholds to decide (found for #269) — `needs-triage` | — | open |
+| [#294](https://github.com/RichStanton/GRACy/issues/294) | Genotyping: sample names ending `_R1_001` are cut short in the summary, and the window's picture is missing (found for #269) — `needs-triage` | — | open |
+| [#296](https://github.com/RichStanton/GRACy/issues/296) | Assembly: the positions of gaps left open are stage 5's, so they don't match the delivered genome (found for #270) — `needs-triage` | — | open |
+| [#297](https://github.com/RichStanton/GRACy/issues/297) | Assembly: poorly covered bases aren't marked in the genome, so it can look complete when it isn't; decide mask, list or warn (found for #270) — `needs-triage` | — | open |
+| [#298](https://github.com/RichStanton/GRACy/issues/298) | Assembly: the threads and memory settings don't limit SPAdes or the last stage (found for #270) — `needs-triage` | — | open |
+| [#300](https://github.com/RichStanton/GRACy/issues/300) | Annotation: a minus-strand gene with an early stop is cut down to 4 bases and called valid; in 3 of 8 published strains (found for #271) — `needs-triage` | — | open |
+| [#301](https://github.com/RichStanton/GRACy/issues/301) | Annotation: a gene cut to half its length can be called a valid ORF; decide what a shortened protein is compared with (found for #271) — `needs-triage` | — | open |
+| [#302](https://github.com/RichStanton/GRACy/issues/302) | Annotation: the batch summary doesn't report pseudogenes or incomplete genes (found for #271) — `needs-triage` | — | open |
+| [#303](https://github.com/RichStanton/GRACy/issues/303) | Annotation: start and stop codons in lowercase sequence are missed on the plus strand, and assembled genomes have a little (found for #271) — `needs-triage` | — | open |
+| [#304](https://github.com/RichStanton/GRACy/issues/304) | Annotation: minus-strand lncRNA sequences are written in the wrong direction in `_cds.fasta` (found for #271) — `needs-triage` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status

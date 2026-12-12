@@ -278,9 +278,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   CDS), and a SNP table matching its `_snpEffect.txt`. Its reads are called against their own
   consensus, so at most 5 passing SNVs may lie outside the genome's repeats. A call whose 30 bp flank
   occurs again in the genome, on either strand, is in a repeat: it is listed, not counted. On #234's
-  first CI run, merlinVar had 10 calls at 71-97%, all in HCMV's terminal and internal repeats, where its
-  consensus disagrees with most of its own reads (#278, open); merlin had none. Not byte-compared with the stage goldens: the settings differ (no
-  recoding, host removal on, a per-sample SNP reference). `--outputs <results>` re-checks an earlier run.
+  first CI run, merlinVar had 10 calls at 71-97%, all in HCMV's terminal and internal repeats; merlin had
+  none. merlinVar's SNPs were simulated independently in each repeat copy, and the consensus doesn't keep
+  differing copies apart (#278; ARCHITECTURE, Module 2), so these calls are expected. Not byte-compared
+  with the stage goldens: the settings differ (no recoding, host removal on, a per-sample SNP reference). `--outputs <results>` re-checks an earlier run.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs

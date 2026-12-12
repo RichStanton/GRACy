@@ -44,8 +44,8 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   internal repeats and the *a* sequence). Positions there can't be placed uniquely by alignment, so
   variant comparisons exclude them. Each copy is a **repeat copy** (its counterpart: the partner
   copy). A genome's repeat copies are usually identical; where they differ, assembly's consensus
-  gives both copies one copy's sequence, so own-genome variant calls in a repeat region aren't
-  trusted (#278). (Not "duplicate" or "mirror".)
+  may give both copies one copy's sequence or a mix of the two, so own-genome variant calls in a
+  repeat region aren't trusted (#278). (Not "duplicate" or "mirror".)
 - **Assembly reads**: a sample's reads that are cleaned, assembled and used for every consensus
   (`Read*_toAssemble` in its conf).
 - **Fill reads**: a sample's reads used only to close gaps (`Read*_toFill` in its conf), which may
@@ -277,6 +277,19 @@ smoke harness and scripts call `assemble_batch()` directly.
    the rest), each through one `consensusPortion()` (VarScan; #60)
 10. Refines, then calls the second consensus (stage 6) the same way, plus a whole-genome pass
 11. Writes final assembly FASTA + BAM + VCF
+
+**Repeat copies that differ are not kept apart** (#278). The consensus decides each position alone:
+`varscanFilter.py` keeps an SNV only when more reads carry the alternate base than the reference one
+(`AD > RD`). In stage 4 the scaffold usually holds one copy of a repeat, so both copies' reads pile onto
+it, and where the copies differ each position is close to a coin flip. The result can mix the copies:
+in the merlinVar golden (195,862 and 195,870) an 84:84 tie and an 87:80 majority gave C…C, a
+combination in no read (they carry C…G or G…C). Stage 6 then builds the genome's end from that copy.
+Only a sample whose copies really differ is affected. merlinVar's do, because its SNPs were simulated
+independently in each copy. To test a sample, hide one copy, map the reads, and look for variants at
+20–80% in the copy left: merlinVar has 79, merlin none, and a single-strain clinical sample none in its
+2.5 kb repeat, so the method was left as it is. A mixed infection can't be tested this way (its strains
+differ there too). Variants called against a sample's own genome don't show it reliably either: where
+the consensus made the copies identical, reads can't be placed.
 
 **Config file (`assembly.conf`) key parameters** (read by key, any order; see Configuration Parsing):
 ```

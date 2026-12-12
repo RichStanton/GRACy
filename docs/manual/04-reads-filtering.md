@@ -39,7 +39,7 @@ This uses the two samples in GRACy's `testDataset/reads` folder, `merlin` and `m
 100,000 read pairs. It takes about a minute.
 
 1. Make a new, empty folder for the results, such as `/home/ana/hcmv/filtered`.
-2. In the launcher, click **Reads filtering**.
+2. In the launcher, click **Read filtering**.
 3. Press **Select files**, go to `testDataset/reads` in your GRACy folder and select all four files. The
    two samples appear in the list.
 4. Under **Output folder**, press **Open folder** and choose the folder you made.

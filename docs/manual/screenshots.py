@@ -99,6 +99,15 @@ def assembly_walkthrough(install):
     return window
 
 
+def annotation_walkthrough(install):
+    """The annotation window filled in as chapter 7's walkthrough does, with the genomes chapter 6's
+    walkthrough makes."""
+    window = module_window("annotation", "annotationQt")(install)
+    choose_files(window._ui, ["/home/ana/hcmv/assembly/%s_genome.fasta" % s for s in ("merlin", "merlinVar")])
+    window._ui.outputFolderEntry.setText("/home/ana/hcmv/annotation")
+    return window
+
+
 def create_samples_walkthrough(install):
     """The "Create samples from reads" dialog as chapter 6's walkthrough fills it in, with the files
     chapter 4's walkthrough makes (empty ones here: the dialog goes by their names)."""
@@ -123,6 +132,7 @@ CAPTURES = {
     "genotyping-window.png": genotyping_walkthrough,
     "assembly-create-samples.png": create_samples_walkthrough,
     "assembly-window.png": assembly_walkthrough,
+    "annotation-window.png": annotation_walkthrough,
 }
 LAUNCHER_IMAGE = "launcher.png"
 BATCH_IMAGES = ("batch-running.png", "batch-summary.png",   # chapter 3: during a batch, and its summary

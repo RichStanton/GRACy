@@ -1,3 +1,295 @@
 # 7. Annotation
 
-*Still to be written ([#271](https://github.com/RichStanton/GRACy/issues/271)).* This chapter will cover what annotation does, how it works, a walkthrough on the test dataset, its inputs and settings, and its outputs and warnings and how to read them.
+## What it does
+
+Annotation finds the genes in an HCMV genome. For each genome, you get the position of every gene, its
+coding sequence, its protein, and notes on genes that are missing, broken or unusual.
+
+## How it works
+
+GRACy has a list of 170 HCMV protein-coding genes. For each gene, or **locus**, it has a set of known
+versions of the protein, from many strains. It takes the loci one at a time:
+
+1. **Find the gene.** The known proteins are compared with the genome, translated in all six reading
+   frames. The version that matches best is used from here on. If nothing matches well enough, the gene
+   is reported as **missing**.
+2. **Find its exons.** That protein is aligned to the genome again, this time allowing for introns.
+3. **Check the start and the stop.** The gene should begin with a start codon and end with a stop codon.
+   If it doesn't, GRACy looks for one nearby.
+4. **Check the length.** The protein should be within 10 amino acids of a known version. If it isn't, if
+   a codon is missing, or if the start had to be moved far, GRACy aligns the protein again with a
+   slower, more exact method and repeats the checks. This is the **refinement**.
+5. **Look for early stops.** A stop codon in the middle makes the gene a **pseudogene**, unless the
+   protein up to that stop is still like one of the known versions.
+
+Last, GRACy looks for four long non-coding RNAs: RNA1.2, RNA2.7, RNA4.9 and RNA5.0. These are matched by
+their DNA sequence, and at least 80% of the RNA must be there.
+
+Annotation only finds genes that are on its list. It doesn't predict new ones.
+
+For code-level detail, see [ARCHITECTURE.md](../../operations/architecture/ARCHITECTURE.md).
+
+## Walkthrough
+
+This annotates the two genomes you made in [chapter 6's
+walkthrough](06-de-novo-assembly.md#walkthrough). It takes about 10 minutes.
+
+1. In the launcher, click **Annotation**.
+2. Press **Select files** and select `merlin_genome.fasta` and `merlinVar_genome.fasta`, in
+   `/home/ana/hcmv/assembly`.
+3. Press **Open folder** and choose an output folder, such as `/home/ana/hcmv/annotation`.
+
+![The annotation window, ready to run the walkthrough](img/annotation-window.png)
+
+4. Press **Run**, and wait for the message **2 of 2 samples completed**.
+
+The output folder now has six files for each genome, and the batch summary. Both genomes have all 170
+protein-coding genes and all 4 RNAs.
+
+Open `merlin_genome.fasta_annotationWarnings.txt`. Nearly every line says that a valid ORF (open reading
+frame) has been found, which is what you want. `UL128` is the exception:
+
+```
+A valid ORF has been found for gene UL128!
+- The coding sequence is interrupted by a stop codon
+```
+
+This is correct. The Merlin reference genome has a known mutation that breaks `UL128`, so `UL128` is a
+pseudogene here.
+
+Now open the same file for `merlinVar`. It has 67 pseudogenes. This is because `merlinVar` isn't a real
+virus: it was made by changing about 4,000 bases of Merlin at random, and many of the changes broke a
+gene. **A real strain never looks like this.** In the eight published strains we tried, there were never
+more than two pseudogenes.
+
+The batch summary mentions none of these pseudogenes. It only reports [missing genes and
+frameshifts](#what-the-batch-summary-leaves-out), so always look at the warnings file as well.
+
+## Inputs and settings
+
+| Setting | What to choose |
+|:---|:---|
+| **Genomes to annotate** | One or more genomes, as `.fasta`, `.fa` or `.fas` files. Selecting again replaces the list. |
+| **Output folder** | Where the results go. The folder is made if it doesn't exist. |
+
+There are no other settings.
+
+Each genome file must have:
+
+- **One sequence only.** A file with several is refused, so an assembly in pieces has to be joined
+  first, or split into one file for each piece.
+- **A name line**, starting with `>`, before the sequence. The first word after the `>` is used as the
+  sequence's name in the results.
+- **Its sequence in capital letters.** With small letters, GRACy can't recognise the start and stop
+  codons of genes on the plus strand, and reports those genes as incomplete. A genome that GRACy
+  assembled can have a few short stretches of small letters. These only matter if one falls on a start
+  or stop codon.
+
+A genome that is empty, has no name line or has several sequences fails, and the others carry on. The
+summary says why. For example:
+
+```
+annotation takes one genome sequence per file; pieces.fasta has 2 records
+```
+
+The folders and files must have [no spaces in their
+names](03-launching-and-the-gui.md#avoid-spaces-in-folder-and-file-names).
+
+The genome can be in either direction. It doesn't have to be complete, but genes in the parts that
+aren't there are reported as missing.
+
+## Outputs
+
+Each result's name starts with the full name of the genome file, such as
+`merlin_genome.fasta_annotation.gff`. In this table, `…` stands for `merlin_genome.fasta`:
+
+| File | What it is |
+|:---|:---|
+| `…_annotation.gff` | **The annotation:** the position of every gene. |
+| `…_cds.fasta` | The coding sequence of each gene, with its introns removed, and the sequences of the four RNAs. |
+| `…_proteins.fasta` | The protein of each gene. |
+| `…_annotationWarnings.txt` | **The warnings file:** how the search for each gene went. |
+| `…_logFile.txt` | The log: when each step ran, and any missing genes. |
+| `…_tools.log` | Every command run, with what it printed. |
+| `batch_summary.txt` | How each genome ended, with any missing genes and frameshifts. |
+
+[SNP calling](08-snp-calling.md) uses the annotation and the coding sequences. GRACy doesn't make a
+GenBank file.
+
+A genome that fails leaves `merlin_genome.fasta_FAILED` ([chapter
+3](03-launching-and-the-gui.md#finding-out-why-a-sample-failed)). Running a genome again into the same
+folder replaces its results, but only if it completes. So if you see a `_FAILED` file *and* an
+annotation, the annotation is from an earlier run.
+
+### The annotation file
+
+This is a table in the **GFF** format, which genome viewers such as IGV can show on top of the genome.
+Each gene has several lines:
+
+| Type (third column) | What it marks |
+|:---|:---|
+| `gene` | The whole gene, from its start codon to its stop codon, including any introns. |
+| `mRNA` | The same stretch. Only complete genes have this line. |
+| `CDS` | One exon's coding sequence. A gene with three exons has three of these lines. |
+| `misc_feature` | Used in place of `CDS` when the gene is a pseudogene or is incomplete. |
+| `lncRNA` | A long non-coding RNA. |
+
+Columns 4 and 5 are the first and last position, and column 7 is the strand. The last column has the
+gene's name. For a pseudogene, it also has the word `Pseudo`, and the reason.
+
+**SNP calling ignores genes marked `misc_feature`.** If you use this annotation there, variants in those
+genes are found, but their effect on the protein isn't.
+
+### The coding sequences and proteins
+
+In both files, each name line has the gene and its strand, such as `>UL55 -`. The sequence of a gene on
+the minus strand is already reversed, so it can be read from start to stop.
+
+- **`*` in a protein is a stop codon.** One at the end is normal. One in the middle means that the gene
+  is a pseudogene.
+- **`X` in a protein is an unknown amino acid,** from an `N` in the genome. GRACy gives no warning for
+  these.
+- **No `*` at the end** usually means nothing. When GRACy had to search for the stop codon, it leaves
+  the codon out of these two files. `UL30A` is always like this.
+- `UL30A` starts with `ACG` instead of `ATG`. This is its known start.
+- **RNA sequences are not reversed.** RNA1.2, RNA2.7 and RNA5.0 are on the minus strand, and are written
+  as they read along the genome. Reverse-complement them to get the RNA's own sequence.
+
+Pseudogenes are in both files, with `Pseudo` in their name line. Leave them out if you compare proteins
+between strains.
+
+## Reading the results
+
+### The warnings file
+
+Despite its name, this file has a paragraph for *every* gene, in the order of the gene's names. Look for
+the paragraphs that say something more than "A valid ORF has been found".
+
+**The outcome.** Each paragraph has one of these:
+
+| Outcome | What it means |
+|:---|:---|
+| `A valid ORF has been found for gene …` | The gene has a start, a stop and a normal length. Check that no line about the coding sequence follows. |
+| `A valid ORF for gene … after prediction refinement!` | The same, but it took the second, slower try. This is as good as the first. |
+| `An incomplete ORF for gene … after prediction refinement!` | The start or the stop wasn't found, or the length is unusual. The position is the best that GRACy could find. Look at this gene yourself. |
+| `Missing gene: …` | The gene wasn't found. See [below](#missing-genes). |
+
+**Problems with the gene.** These follow the outcome:
+
+| Line | What it means |
+|:---|:---|
+| `The coding sequence is interrupted by a stop codon` | **The gene is a pseudogene,** even though the line above says that its ORF is valid. |
+| `The coding sequence length is not multiple of 3` | Bases have been gained or lost, so the reading frame shifts. The gene is also marked as a pseudogene. |
+| `Frameshift in exon 10139-11333 (1 frameshift, from exonerate)` | The reading frame changes inside this exon. See [below](#frameshifts). |
+
+**How the search went.** These come before the outcome, and only for genes whose start or stop wasn't
+where it was expected:
+
+| Line | What it means |
+|:---|:---|
+| `Either the start or the stop codon was not found. Searching nearby....` | The search begins. |
+| `Looking for start codon upstream....` | GRACy first looks before the gene, then inside it (*downstream*). Stop codons are only looked for downstream. |
+| `Valid start codon found downstream!` | It was found. |
+| `Start codon refined 7 codons downstream` | How far it moved. 0 means that it was the very next codon, which is normal. |
+| `Found a stop codon while searching for start codon upstream!` | That search ended, as a gene can't go past a stop codon. The other direction is tried next. |
+| `No start codon within 30 codons upstream!` | That search found nothing nearby. |
+| `Reached the genome's edge while searching…` | That search ended because the genome does. |
+| `The prediction was not successful! Now attempting a refinement....` | The second, slower try begins. The same lines can then appear again. |
+
+These lines can look alarming, but **only the outcome matters.** In Merlin, the genes `RL5A`, `RL6`,
+`UL30A` and `UL73` all have them, and all four are found correctly.
+
+### What the batch summary leaves out
+
+The batch summary only reports missing genes and frameshifts:
+
+```
+sampleA_genome.fasta: 2 loci missing: UL15A, UL55; 1 locus with frameshifts: UL54
+```
+
+**It doesn't report pseudogenes or incomplete genes, so "completed" doesn't mean that every gene is
+intact.** To list those, run this in the output folder:
+
+```bash
+grep -E ">.*Pseudo" *_proteins.fasta
+grep "incomplete" *_annotationWarnings.txt
+```
+
+### Missing genes
+
+A gene is missing if none of its known versions matches the genome well enough. The line says which of
+two things happened:
+
+- `did not provide any alignment`: nothing matched at all.
+- `best tblastn hit is too weak (e-value 0.19, above 1e-10)`: the best match was no better than chance.
+
+There are three possible reasons:
+
+- **The strain really lacks the gene.** Deletions are common in strains that have been grown in the lab
+  for a long time.
+- **The genome has a gap there.** Look for a block of `N`, or for a [gap left
+  open](06-de-novo-assembly.md#gaps-left-open) in the assembly log.
+- **The genome is incomplete,** and the gene is in the part that isn't there.
+
+To tell them apart, look at the genes on either side in the annotation file. If they are closer together
+than in Merlin, and there are no `N` between them, the gene has probably been deleted.
+
+A gene that is only partly deleted is usually reported as incomplete instead.
+
+**A damaged gene can be joined to its relative.** Some HCMV genes resemble each other, such as the
+neighbours `US27` and `US28`. When we deleted part of `US28`, GRACy reported a valid `US28` that began
+in `US27` and ended in `US28`, with an intron between them that doesn't exist. Suspect this if two genes
+overlap in an unusual way, or if a gene has an intron that it doesn't have in Merlin.
+
+### Frameshifts
+
+A frameshift is a place where one or two bases have been gained or lost, so everything after it is read
+in the wrong frame. It is either a real mutation or a mistake in the genome, often in a long run of the
+same base. To find out, look at the reads there ([chapter 6](06-de-novo-assembly.md#the-sample-folder)
+says which files to open).
+
+**A gene with a frameshift can still be listed as valid.** The wrong frame soon runs into a stop codon.
+If the protein up to there is like one of the known versions, GRACy accepts it, as with any [shortened
+gene](#shortened-genes). So check the protein of every gene that the summary lists with a frameshift.
+
+### Shortened genes
+
+When a gene has an early stop, GRACy compares the protein up to that stop with the known versions. If it
+matches at least 80% of any of them, the gene is kept, ends at the new stop, and is called valid. This
+is useful for genes whose length differs between strains. But it has two pitfalls:
+
+**A badly shortened gene can be called valid.** For 29 of the 170 genes, some of the known versions are
+themselves only parts of the protein. We put a stop codon halfway along `UL97`, and it was reported as a
+valid ORF with half its length, with no warning. If a gene matters to you, compare the length of its
+protein with Merlin's.
+
+**On the minus strand, the gene is cut down to 4 bases.** This is a fault in GRACy. The shortened gene
+is reported as valid, but its position is wrong, its coding sequence is just `ATG`, and its protein is
+just `M`. It happens in real strains: it affected one gene in three of the eight that we tried (`RL5A`
+twice and `US9` once), and it affects seven genes of `merlinVar`. This command lists the genes, with
+their positions:
+
+```bash
+awk -F'\t' '$3 == "gene" && $5 - $4 < 60' *_annotation.gff
+```
+
+**Run it on every annotation.** No real gene is that short, so each gene it lists has an early stop, and
+its true end isn't known. To find it, look at the same place in the genome yourself.
+
+### What to expect
+
+We annotated eight published strains from GRACy's reference set. Each took about 5 minutes; a genome
+with many damaged genes takes longer, as each refinement can take a minute. Of the 170 genes, each
+strain had:
+
+| | Genes |
+|:---|:---|
+| Missing | 0 |
+| Pseudogenes | 0 to 2 |
+| Incomplete | 0 to 3, most often `RL5A` or `RL6` |
+| With a frameshift | 0 to 2 |
+| Cut down to 4 bases | 0 or 1 |
+
+`RL5A` and `RL6` differ greatly between strains, so they are often hard to find exactly. If your genome
+has many more problems than this, suspect the assembly: check its coverage and its
+[warnings](06-de-novo-assembly.md#warnings) before you draw conclusions about its genes.

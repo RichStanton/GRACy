@@ -88,8 +88,8 @@ class TheChapters(unittest.TestCase):
                     self.assertTrue(os.path.isfile(os.path.join(MANUAL, image)))
 
 
-    def test_chapters_1_to_3_are_written(self):   # #267
-        for name in chapter_files()[:3]:
+    def test_chapters_1_to_4_are_written(self):   # #267, #268
+        for name in chapter_files()[:4]:
             with self.subTest(name):
                 self.assertNotIn("Still to be written", read("docs", "manual", name))
 

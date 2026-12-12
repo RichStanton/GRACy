@@ -8,13 +8,14 @@ taking screenshots by hand. The images use Qt's default style and fonts, not a d
 
 The launcher is Tkinter, which needs an X display: the real launcher runs on a private Xvfb and is
 grabbed from it (#267). Without Xvfb (`sudo apt install xvfb`) that image is left as it is, with a
-message. The images in BATCH_IMAGES need a real batch (about half a minute); --quick leaves them out.
+message. The images in BATCH_IMAGES need real batches (a minute or two); --quick leaves them out.
 
 A chapter adds its windows to CAPTURES: a file name and a function that builds the window from the
 install folder and fills it in. --list names every image.
 """
 
 import argparse
+import contextlib
 import importlib
 import os
 import shutil
@@ -45,17 +46,47 @@ def module_window(folder, module):
     return build
 
 
+def choose_files(ui, files):
+    """Select `files` in the window, as a user does in its file dialog."""
+    choose = QtWidgets.QFileDialog.getOpenFileNames
+    QtWidgets.QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (files, ""))
+    try:
+        ui.selectFiles()
+    finally:
+        QtWidgets.QFileDialog.getOpenFileNames = choose
+
+
+def test_dataset():
+    reads = os.path.join(REPO, "testDataset", "reads")
+    return sorted(os.path.join(reads, name) for name in os.listdir(reads))
+
+
+def readsfiltering_walkthrough(install, results="/home/ana/hcmv/filtered"):
+    """The reads filtering window filled in as chapter 4's walkthrough does."""
+    window = module_window("readsFiltering", "readsFilteringQt")(install)
+    ui = window._ui
+    choose_files(ui, test_dataset())
+    ui.outputFolderEntry.setText(results)
+    ui.numThreadsCombo.setCurrentText("4")
+    for box in (ui.adaptersTrimmingCheckbox, ui.readsDeduplicationCheckbox, ui.merlinReferenceAlignmentCheckbox):
+        box.setChecked(True)
+    return window
+
+
 # File name -> how to build and fill in the window it shows.
 CAPTURES = {
-    "readsfiltering-window.png": module_window("readsFiltering", "readsFilteringQt"),
+    "readsfiltering-window.png": readsfiltering_walkthrough,
 }
 LAUNCHER_IMAGE = "launcher.png"
-BATCH_IMAGES = ("batch-running.png", "batch-summary.png")   # chapter 3: during a batch, and its summary
+BATCH_IMAGES = ("batch-running.png", "batch-summary.png",   # chapter 3: during a batch, and its summary
+                "readsfiltering-coverage.png")              # chapter 4: a plot its walkthrough makes
 BATCH_FOLDER = "/tmp/gracy-manual"   # shown in the images, so a fixed path: they change only if GRACy does
 
 
-def save(widget, out, name):
-    if not widget.grab().save(os.path.join(out, name)):
+def save(shown, out, name):
+    """Save a window, or a picture already taken of one, as out/name."""
+    image = shown.grab() if isinstance(shown, QtWidgets.QWidget) else shown
+    if not image.save(os.path.join(out, name)):
         raise SystemExit("Could not save " + name)
     print(os.path.join(out, name))
 
@@ -140,26 +171,52 @@ def batch_samples(folder):
     return sorted(paths)
 
 
-def capture_batch(app, out):
-    """Genotype three samples through the window, as a user would: the window while the second sample
-    runs, and the summary when the batch ends."""
+@contextlib.contextmanager
+def batch_folder():
+    """BATCH_FOLDER/reads and BATCH_FOLDER/results for one batch, removed afterwards."""
     try:
         os.mkdir(BATCH_FOLDER)
     except FileExistsError:
         raise SystemExit("%s already exists: remove it first (the batch's files go there)" % BATCH_FOLDER)
     try:
-        reads, results = os.path.join(BATCH_FOLDER, "reads"), os.path.join(BATCH_FOLDER, "results")
-        os.mkdir(reads)
-        os.mkdir(results)
+        folders = os.path.join(BATCH_FOLDER, "reads"), os.path.join(BATCH_FOLDER, "results")
+        for folder in folders:
+            os.mkdir(folder)
+        yield folders
+    finally:
+        shutil.rmtree(BATCH_FOLDER, ignore_errors=True)
+
+
+def run_batch(app, ui, button, on_sample=lambda pair: None):
+    """Press `button` and wait for the batch to end. Returns its summary dialog's text and image."""
+    dialogs = []
+
+    def look_for_the_summary():
+        dialog = app.activeModalWidget()
+        if dialog is not None:
+            poll.stop()
+            dialogs.append((dialog.text(), dialog.grab()))
+            dialog.done(0)
+            app.quit()
+
+    poll = QtCore.QTimer()
+    poll.timeout.connect(look_for_the_summary)
+    poll.start(500)
+    button.click()
+    if ui.batch is not None:
+        ui.batch.sample.connect(on_sample)
+    app.exec_()
+    return dialogs[0]
+
+
+def capture_genotyping_batch(app, out):
+    """Genotype three samples through the window, as a user would: the window while the second sample
+    runs, and the summary when the batch ends."""
+    with batch_folder() as (reads, results):
         files = batch_samples(reads)
         window = module_window("genotyping", "genotypingQt")(INSTALL)
         ui = window._ui
-        choose = QtWidgets.QFileDialog.getOpenFileNames
-        QtWidgets.QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (files, ""))
-        try:
-            ui.selectFiles()
-        finally:
-            QtWidgets.QFileDialog.getOpenFileNames = choose
+        choose_files(ui, files)
         ui.outputFolderEntry.setText(results)
         window.show()
         started = []
@@ -169,25 +226,23 @@ def capture_batch(app, out):
             if len(started) == 2:   # the next turn of the event loop: the window has caught up
                 QtCore.QTimer.singleShot(1000, lambda: save(window, out, BATCH_IMAGES[0]))
 
-        def look_for_the_summary():
-            dialog = app.activeModalWidget()
-            if dialog is None:
-                return
-            poll.stop()
-            save(dialog, out, BATCH_IMAGES[1])
-            dialog.done(0)
-            app.quit()
-
-        poll = QtCore.QTimer()
-        poll.timeout.connect(look_for_the_summary)
-        poll.start(500)
-        ui.genotypeButton.click()
-        if ui.batch is not None:
-            ui.batch.sample.connect(sample_started)
-        app.exec_()
+        _, image = run_batch(app, ui, ui.genotypeButton, sample_started)
+        save(image, out, BATCH_IMAGES[1])
         window.close()
-    finally:
-        shutil.rmtree(BATCH_FOLDER, ignore_errors=True)
+
+
+def capture_readsfiltering_batch(app, out):
+    """Chapter 4's walkthrough, run through the window: one of the coverage plots it makes."""
+    with batch_folder() as (_, results):
+        window = readsfiltering_walkthrough(INSTALL, results)
+        window.show()
+        text, _ = run_batch(app, window._ui, window._ui.runButton)
+        window.close()
+        plot = os.path.join(results, "merlin_tr_dd_covPlot.png")
+        if not os.path.isfile(plot):
+            raise SystemExit("The reads filtering walkthrough made no %s:\n%s" % (plot, text))
+        shutil.copyfile(plot, os.path.join(out, BATCH_IMAGES[2]))
+        print(os.path.join(out, BATCH_IMAGES[2]))
 
 
 def main(argv=None):
@@ -204,7 +259,8 @@ def main(argv=None):
     capture_windows(app, args.out)
     capture_launcher(args.out)
     if not args.quick:
-        capture_batch(app, args.out)
+        capture_genotyping_batch(app, args.out)
+        capture_readsfiltering_batch(app, args.out)
 
 
 if __name__ == "__main__":

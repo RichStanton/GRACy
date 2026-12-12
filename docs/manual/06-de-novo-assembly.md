@@ -1,101 +1,367 @@
 # 6. De novo assembly
 
-*Still to be written ([#270](https://github.com/RichStanton/GRACy/issues/270)).* This chapter will cover what assembly does, its six stages, a walkthrough on the test dataset, the conf reference and creating a batch's confs with `make_confs.py`, and its outputs, gaps, missing ends and warnings and how to read them.
+## What it does
 
-Until then, this is what the README said about it.
+Assembly builds a sample's complete HCMV genome from its reads. The result is one sequence, the
+**genome**, with a list of any places you should check.
 
-## Assembly config file
+*De novo* means that the reads are first joined to each other, without a reference. A known strain,
+Merlin, is used only afterwards, to put the pieces in order. This way, the genome keeps the sample's own
+version of the genes that differ between strains.
 
-Assembly reads one `.conf` file per sample. Use `data/assembly.conf` as a template. Each line is a
-key and its value, separated by a tab or spaces; lines can be in any order, and `#` lines are comments.
+## How it works
+
+Each sample goes through six stages:
+
+1. **Clean reads.** Low-quality ends are trimmed, and poor or short reads are dropped.
+2. **De novo assembly.** SPAdes joins the reads into long pieces, called **scaffolds**. GRACy does this
+   ten times, with 10% to 90% of the reads, because more reads don't always assemble better. It keeps
+   the best.
+3. **Scaffolding.** The pieces are put in order along the Merlin reference. Where two pieces don't meet,
+   GRACy looks for a published HCMV genome that your reads match there, and uses its sequence *only at
+   positions your own reads cover*. All other unknown bases are written as `N`.
+4. **First consensus.** The reads are aligned to the draft, and each position gets the base that most of
+   the reads carry. This replaces anything borrowed in stage 3 that differs from your sample.
+5. **Refine assembly.** GRACy looks for **gaps**, which are stretches that fewer than 3 reads cover. It
+   tries to close each one by building across it with the **fill reads** (below).
+6. **Final consensus.** The two ends of the genome are rebuilt, and the consensus is made again. The
+   genome is delivered, and its ends are compared with Merlin's.
+
+Each sample has two sets of reads:
+
+- The **assembly reads** are used in every stage. Deduplicated reads are best.
+- The **fill reads** are used only to close gaps and, if needed, to rebuild the ends. Use the reads
+  *before* deduplication. They can be the same files as the assembly reads.
+
+For code-level detail, see [ARCHITECTURE.md](../../operations/architecture/ARCHITECTURE.md).
+
+## Before you start
+
+- **Memory:** assembly needs about 10 GB, counting RAM and swap together. With less, it fails in the
+  last stage ([chapter 2](02-installing.md)).
+- **Time:** the two test samples take 11 minutes together with 8 threads. Real samples can take much
+  longer, and each gap adds a few minutes.
+- **No spaces:** the folders and files of your reads must have [no spaces in their
+  names](03-launching-and-the-gui.md#avoid-spaces-in-folder-and-file-names).
+- **Coverage:** aim for at least 40-fold. [Below](#how-much-coverage-is-enough) is what happens with
+  less.
+
+## Walkthrough
+
+This assembles the reads you filtered in [chapter 4's walkthrough](04-reads-filtering.md#walkthrough),
+in `/home/ana/hcmv/filtered`.
+
+1. In the launcher, click **Assembly**.
+2. Press **Create samples from reads…**. A new window opens.
+3. Press **Select assembly reads…** and select the four files whose names contain `_tr_dd_`.
+4. Next to **Output folder**, press **Choose…** and pick a new, empty folder, such as
+   `/home/ana/hcmv/assembly`.
+
+The window now looks like this:
+
+![The window that creates the samples, filled in for the walkthrough](img/assembly-create-samples.png)
+
+You haven't chosen any fill reads. GRACy found the files without `_dd` in the same folder, and uses
+those.
+
+5. Press **Create**. GRACy writes a settings file, or **conf**, for each sample, and lists them in the
+   assembly window.
+6. Set **Number of threads** to 8 (or the number of cores your computer has, if fewer) and **Available
+   memory (Gb)** to 8.
+
+![The assembly window, ready to run the walkthrough](img/assembly-window.png)
+
+7. Press **Run**, and wait for the message **2 of 2 samples completed**.
+
+The output folder now has the two genomes, `merlin_genome.fasta` and `merlinVar_genome.fasta`. Both are
+235,645 bases long with no `N`, and neither sample has a warning.
+
+As the reads of `merlin` come from the Merlin reference, its genome should be the same as the reference.
+It is: every one of its bases matches, and only the very first base of the reference is missing. The
+genome of `merlinVar` differs from Merlin at about 4,000 positions, as it should.
+
+## Inputs
+
+Assembly reads one **conf** for each sample: a small text file, ending in `.conf`, with the sample's
+name, its reads and its settings. The easiest way to make them is from your read files. You can also
+[write them yourself](#the-conf-file).
+
+The reads must be uncompressed `.fastq` or `.fq` files.
+
+### Creating the samples from read files
+
+**Create samples from reads…** makes a conf for each pair of reads:
+
+| Field | What to choose |
+|:---|:---|
+| **Assembly reads** | Both files of every sample. After a full reads filtering run, select the files ending in `_nh_tr_dd_1.fastq` and `_nh_tr_dd_2.fastq`. |
+| **Fill reads (optional)** | Leave this empty if you used GRACy's reads filtering: the same reads without `_dd` are found for you. If there are none, the assembly reads are used. |
+| **No fill reads** | Tick this to skip closing gaps. It turns stage 5 off, so gaps are neither closed *nor reported*. |
+| **Template conf** | The conf whose settings every sample gets. The one filled in suits most samples. |
+| **Output folder** | Where the confs go. It becomes the **batch folder**, and the results go there too. |
+
+Each sample is named after its files, without the endings that reads filtering adds:
+`S12_nh_tr_dd_1.fastq` becomes `S12`.
+
+If you select fill reads yourself, they are matched by name. `S12` matches `S12_nh_tr`, and `sample134`
+matches `sample134_original`. If several match, the one sharing the longest name is used.
+
+The table shows what will be made. Check the **Fill reads** column before you go on. Anything wrong is
+listed under **Problems**, and **Create** is greyed out until there are none. Two notes:
+
+- GRACy never replaces a conf that is already in the output folder. To start afresh, choose another
+  folder, or delete the old conf.
+- **already has output** means that the sample was run there before. Its results will be replaced.
+
+#### From the command line
+
+`make_confs.py` does the same without a window, for use on a cluster or in scripts. Run it from the
+GRACy folder:
+
+```bash
+src/condaApp/bin/python \
+    src/scripts/assembly/make_confs.py --reads filtered/*_tr_dd_[12].fastq \
+    --out assembly/
+```
+
+It lists the samples and the confs it wrote. If there is any problem, it writes nothing and ends with
+exit code 1, for scripts to check. The options are `--fill` (fill reads), `--no-fill`, and `--template`
+(a conf to copy the settings from).
+
+To run the assembly itself without a window, see [chapter 11](11-running-the-whole-pipeline.md).
+
+### The conf file
+
+This is the conf that the walkthrough makes for `merlin`:
 
 ```
-Project_name            sample1
-Read1_toAssemble        /data/sample1_1.fastq
-Read2_toAssemble        /data/sample1_2.fastq
-Read1_toFill            /data/sample1_1.fastq
-Read2_toFill            /data/sample1_2.fastq
-Reads_quality_filter    yes
-minQualMean             28
-trimLeft                7
-trimQualRight           28
-trimQualWindow          30
-trimQualStep            5
-minLen                  50
-Denovo_assembly         yes
-Scaffolding             yes
-First_Consensus_call    yes
-Refine_assembly         yes
-Second_consensus_call   yes
+Project_name	merlin
+Read1_toAssemble	/home/ana/hcmv/filtered/merlin_tr_dd_1.fastq
+Read2_toAssemble	/home/ana/hcmv/filtered/merlin_tr_dd_2.fastq
+Read1_toFill	/home/ana/hcmv/filtered/merlin_tr_1.fastq
+Read2_toFill	/home/ana/hcmv/filtered/merlin_tr_2.fastq
+#Perform reads quality filtering
+Reads_quality_filter	yes
+minQualMean	28
+trimLeft	7
+trimQualRight	28
+trimQualWindow	30
+trimQualStep	5
+minLen	50
+#Perform denovo assembly
+Denovo_assembly	yes
+#Perform Scaffolding
+Scaffolding	yes
+#Perform first consensus call
+First_Consensus_call	yes
+#Refine assembly
+Refine_assembly	yes
+#Create second consensus
+Second_consensus_call	yes
 ```
 
-- `Project_name` names the sample folder: no spaces or `/`.
-- Switches take `yes` or `no`, in any capitals.
-- `minQualMean` is a whole number; `trimLeft` to `minLen` are whole numbers, or `no` to skip that trim.
-  All six may be left out when `Reads_quality_filter` is `no`.
-- `Read1_toFill`/`Read2_toFill` (the reads stage 5 fills gaps with; often the same files) come as a
-  pair, and may be left out when `Refine_assembly` is `no`.
-- A relative read path is taken from the conf file's own folder.
-- Every selected conf is checked before anything runs. If any has a problem (a missing or misspelt
-  key, a bad value, a read file that doesn't exist), GRACy lists every problem and runs nothing.
+Each line is a name and a value, separated by a tab or spaces. The order doesn't matter, and lines
+starting with `#` are comments. If you write your own, start from a copy of `data/assembly.conf` in the
+GRACy folder.
 
-## Creating the confs from read files
+**The sample**
 
-Instead of writing each conf by hand, press **Create samples from reads…** in the assembly window.
-It makes one conf per read pair:
+| Setting | What it is |
+|:---|:---|
+| `Project_name` | The sample's name, with no spaces or `/`. It names the results, so each sample in a batch needs its own. |
+| `Read1_toAssemble`, `Read2_toAssemble` | The assembly reads. |
+| `Read1_toFill`, `Read2_toFill` | The fill reads. You can leave both out if `Refine_assembly` is `no`. |
 
-- **Assembly reads:** select both mates of every sample. Each pair becomes a sample named after its
-  prefix, with reads filtering's codes (`_nh`, `_tr`, `_dd`) removed: `S12_nh_tr_dd_1.fastq` gives
-  `S12`. A lab's own suffix stays (`S1_rep2_nh_tr` gives `S1_rep2`). Gzipped reads aren't taken:
-  decompress them first.
-- **Fill reads (optional):** matched to the assembly reads by name. A fill pair matches when the
-  names are equal or one is the other plus `_something` (`S12` with `S12_nh_tr`, `sample134` with
-  `sample134_original`); the longest shared name wins. With none selected, a `_dd` pair's fill reads
-  are its sibling without `_dd` in the same folder (`S12_nh_tr` for `S12_nh_tr_dd`), and otherwise
-  the assembly reads themselves. For a full reads filtering run, select the `_nh_tr_dd` files as the
-  assembly reads. **No fill reads** turns Refine assembly off.
-- **Template conf:** the conf whose settings (filtering and stage switches, with their comments) are
-  copied into every conf; its name and read paths are replaced. It starts as the bundled
-  `src/scripts/assembly/assembly.conf`; pick your lab's own conf to use its settings.
-- **Output folder:** where the confs are written, as `<name>.conf`. It becomes the batch folder.
-  An existing conf there is never overwritten. A sample that already has an output folder there is
-  marked: its stages that are switched on will run again.
+A path that doesn't start with `/` is taken from the folder the conf is in.
 
-The preview lists each sample and where its fill reads came from. **Create** is available only when
-there are no problems; the confs then become the window's selection, ready to Run, and can still be
-edited by hand first. The same is available without the window, for HPC and scripts:
+**Stage 1: cleaning the reads**
+
+| Setting | Template | What it does |
+|:---|:---|:---|
+| `Reads_quality_filter` | yes | Turns the stage on or off. With `no`, the six settings below can be left out. |
+| `minQualMean` | 28 | Drops reads whose average quality is below this. |
+| `trimLeft` | 7 | Cuts this many bases off the start of every read. |
+| `trimQualRight` | 28 | Trims the end of a read for as long as the average quality there is below this. |
+| `trimQualWindow` | 30 | How many bases that average is taken over. |
+| `trimQualStep` | 5 | How many bases it moves at a time. |
+| `minLen` | 50 | Drops reads that are shorter than this after trimming. |
+
+These are whole numbers. All except `minQualMean` can also be `no`, to skip that step.
+
+**Stages 2 to 6**
+
+| Setting | Stage |
+|:---|:---|
+| `Denovo_assembly` | 2, de novo assembly |
+| `Scaffolding` | 3, scaffolding |
+| `First_Consensus_call` | 4, first consensus |
+| `Refine_assembly` | 5, refine assembly |
+| `Second_consensus_call` | 6, final consensus, which delivers the genome |
+
+Each is `yes` or `no`. **For a new sample, leave them all at `yes`.** A stage set to `no` uses the
+result of an earlier run of the same sample, and the sample fails if there is none. This lets you repeat
+only the last stages, for example with other fill reads. If you run a stage again, also run all the
+stages after it.
+
+GRACy checks every conf before it runs anything. If something is wrong, it lists every problem and runs
+nothing. For example:
 
 ```
-src/condaApp/bin/python src/scripts/assembly/make_confs.py --reads clean/*_nh_tr_dd_[12].fastq --out batch/
-src/condaApp/bin/python src/scripts/assembly/make_confs.py --reads clean/*.fastq --fill raw/*.fastq \
-    --template lab.conf --out batch/
+merlin.conf line 13: minLen must be a whole number >= 0 or no, not 'fifty'
+merlin.conf line 15: unknown key Denovo_asembly (did you mean Denovo_assembly?)
 ```
 
-It prints the preview, and exits 1 without writing anything if there is any problem (`--no-fill`
-turns Refine assembly off).
+## Settings in the window
 
-## Assembly output and intermediate files
+These apply to the whole batch:
 
-Each sample's genome is written to the batch folder (the folder of the first `.conf` selected) as
-`<Project_name>_genome.fasta`. Each sample also gets its own folder, `<Project_name>/`, holding
-`logFile.log`, `tools.log`, a copy of its conf and one folder per stage.
+| Setting | Starts as | What it does |
+|:---|:---|:---|
+| **Configuration files** | (empty) | The samples to run. Fill it with **Create samples from reads…**, or with **Select files** if you have confs already. |
+| **Number of threads** | 1 | How many processor cores most steps use. Set it higher, or the run will be slow. SPAdes, in stages 2 and 3, uses up to 16 whatever you choose. |
+| **Available memory (Gb)** | 2 | The memory for *one* step, which evens out very deep coverage before stage 2. It doesn't limit the others: assembly needs about 10 GB even if you choose 2. |
+| **Leave intermediate files** | No | Whether to keep the files that the stages make for their own use. See [below](#the-sample-folder). |
 
-The window's **Leave intermediate files** setting is `No` by default. With `No`, when a sample
-completes, GRACy removes its **intermediate files**: the files the stages write for their own work. It
-keeps:
+The results go into the folder of the *first* conf in the list.
 
-- the sample's logs and conf;
-- each stage's result, which a later run with that stage switched off reads (e.g. the clean reads in
-  `1_cleanReads/`, `2_spadesAssembly/scaffolds.fasta`, each stage's genome or scaffold);
-- `2_spadesAssembly/assemblyStatistics.txt`, `3_scaffoldsOrientation/insert_size_histogram.pdf` and
-  `5_refineAssembly/notRefined.txt` (the gaps left open);
-- in `6_createConsensus/`: `dedupped.bam` (+ `dedupped.bai`) and `output_filtered.vcf.gz`
-  (+ `.tbi`). These are the reads and the variants against `6_createConsensus/<Project_name>_genome.fasta`,
-  the genome *before* the last consensus was applied, not against the delivered genome.
+## Outputs
 
-`logFile.log` ends with a line saying how many files were removed and how much space they took. A
-sample that fails keeps everything, for diagnosis. If a file can't be removed (for example, no
-permission), the sample still completes, with a warning in its log and in the batch summary. Choose `Yes` to keep every file. On the bundled
-test data, `No` leaves about 140 MB in a sample folder; `Yes` leaves about 1 GB.
+The batch folder gets:
 
-A script to auto-generate config files for batch runs is available at: https://github.com/Kosennai/GRACy-Auto-Config-Maker
+| File | What it is |
+|:---|:---|
+| `merlin_genome.fasta` | **The genome.** This is the file to use for [annotation](07-annotation.md) and [SNP calling](08-snp-calling.md). |
+| `merlin/` | The sample's own folder. |
+| `batch_summary.txt` | How each sample ended, with its warnings. |
+
+Running a sample again replaces its genome and the logs in its folder.
+
+### The sample folder
+
+| File | What it is |
+|:---|:---|
+| `logFile.log` | The log: when each stage ran, and every warning in full. |
+| `tools.log` | Every command run, with what it printed. |
+| `merlin.conf` | A copy of the conf. |
+| `FAILED` | Only if the sample failed: why ([chapter 3](03-launching-and-the-gui.md#finding-out-why-a-sample-failed)). |
+| `1_cleanReads/` | The cleaned reads (`qualityFiltered_1.fq` and `_2.fq`), and the ones used for stage 2 (`merlin_hq_1.fastq` and `_2.fastq`). |
+| `2_spadesAssembly/` | The scaffolds (`scaffolds.fasta`), and a comparison of the ten assemblies (`assemblyStatistics.txt`). |
+| `3_scaffoldsOrientation/` | The draft genome, and a plot of the distance between read pairs (`insert_size_histogram.pdf`). |
+| `4_createConsensus/` | The genome after the first consensus. |
+| `5_refineAssembly/` | The genome after closing gaps, and the gaps left open (`notRefined.txt`, empty if there are none). |
+| `6_createConsensus/` | The reads aligned to the genome (`dedupped.bam`), and the last corrections made to it (`output_filtered.vcf.gz`). |
+
+Everything else is an **intermediate file**, and is removed when the sample completes. A test sample's
+folder takes about 140 MB without them and 1 GB with them. A sample that fails keeps everything, to help
+you find out why.
+
+To look at the reads in a genome viewer such as IGV, open `merlin_genome.fasta` and `dedupped.bam`,
+**both from `6_createConsensus/`**. The genome in the batch folder has the last corrections added, so
+its positions can differ slightly.
+
+In `assemblyStatistics.txt`, each line is one of the ten assemblies. The important columns are the
+number of read pairs used (`SubSampledReads`) and the `N50`. Half of the assembly is in pieces at least
+as long as the N50, so higher is better. The assembly with the highest N50 is used. For the test samples
+it is about 200,000, which is most of the genome in one piece. The last column has no heading: it is the
+number of `N` in the assembly.
+
+## Reading the results
+
+### Is the genome good?
+
+Check these, in order:
+
+1. **The batch summary.** Does the sample have warnings? [Below](#warnings) is what each one means.
+2. **The length.** Merlin has 235,646 bases. Most strains are within a few thousand of that. A genome
+   that is many thousands longer may be [a mixed infection](#mixed-infections).
+3. **The number of `N`.** Each `N` is an unknown base. A block of them is a gap that couldn't be filled.
+
+No warnings and no `N` don't prove that every base is right. The coverage matters too.
+
+### How much coverage is enough?
+
+We assembled `merlin` again with fewer and fewer reads, and compared the genomes with the reference. All
+four were 235,645 bases long, and none had an `N`:
+
+| Average coverage | Gaps left open | Wrong bases |
+|:---|:---|:---|
+| 121 | 0 | 0 |
+| 39 | 0 | 0 |
+| 19 | 0 | 2 |
+| 10 | 8 | 46 |
+
+So a complete-looking genome at low coverage can still have mistakes, and at 19-fold nothing warns you
+of them. These are also ideal reads, spread evenly. In real samples some regions get far fewer reads
+than the average, so look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads
+filtering as well.
+
+### Warnings
+
+A sample with warnings is complete and has a genome, but you should check it. The batch summary has a
+short form of each warning, and the sample's `logFile.log` has the details.
+
+| In the summary | What it means |
+|:---|:---|
+| **1 gap left open** | A stretch that too few reads cover couldn't be closed. See below. |
+| **5' missing end, about 2,500 bp** | The genome starts later than Merlin does (or, for **3'**, ends earlier) by more than 1,000 bases, because no reads reached that far. |
+| **5' end not checked** | GRACy couldn't compare that end with Merlin, because it found nothing similar near it. Align the genome to Merlin and look at the end yourself. |
+| **intermediate files not all removed** | The genome is fine. Some files couldn't be deleted. |
+
+A line such as `5' end rebuilt from the fill reads` in the log isn't a warning. It tells you which reads
+that end came from, in case it looks unusual.
+
+### Gaps left open
+
+We removed all the reads from a stretch of 1,000 bases in the middle of `merlin`. Its log then has:
+
+```
+WARNING! The following ranges were not closed during the assembly refining step:
+117477-118511 (joinScaffolds_careful.py and joinScaffolds.py both failed)
+```
+
+Each line has the position of the gap, and why it is still open:
+
+| Reason | What it means |
+|:---|:---|
+| `… both failed` | Neither method could build across the gap. Usually there are no reads there. The log also shows error messages from the methods, which are normal in this case. |
+| `within 3 kb of a genome end, not tried` | The methods need sequence on both sides, so gaps this close to an end are only reported. |
+| `joined piece …` | A sequence was built, but it was too short or didn't fit on both sides, so it wasn't used. |
+
+**The positions are not those of the delivered genome.** They are from stage 5, before the ends are
+rebuilt in stage 6. In this example the gap is listed at 117,477, but is at 119,993 in the delivered
+genome. To find a gap there, look for the block of `N`, or look in a genome viewer for a place with
+hardly any reads, a few thousand bases after the position listed.
+
+**A gap isn't always a block of `N`.** Where one or two reads cover a base, the genome has the base they
+show. In the 10-fold sample above, all 8 gaps have bases and not `N`, so nothing in the genome itself
+marks them.
+
+To close a gap, you need reads that cover it. Try fill reads that were filtered less strictly, or
+sequence the sample more deeply. If the gap falls in a gene you are interested in, don't rely on that
+gene.
+
+### Mixed infections
+
+If a sample holds two strains, assembly still makes one genome. It can switch between the strains from
+one place to the next, or hold both strains' versions of a region one after the other, which makes it
+too long. Run [genotyping](05-genotyping.md#is-it-a-mixed-infection) first, and be careful with the
+genome of any sample it flags.
+
+### The repeats
+
+Parts of the HCMV genome occur twice: the sequences at its two ends are repeated, reversed, in the
+middle. The two copies are normally identical. If they differ in your sample, short reads can't show
+which copy they come from, so the genome may mix the two. Don't draw conclusions from small differences
+between the copies. In Merlin, the copies are at about positions 1–1,324 and 194,344–195,667, and at
+195,089–197,626 and 233,109–235,646.
+
+## If a sample fails
+
+The summary names the stage and the tool. The rest of the batch carries on. Common causes:
+
+- **Stage 6, and the `FAILED` file mentions jellyfish:** the computer probably ran out of memory.
+- **Input check:** a read file is damaged, cut short or compressed.
+- **Stage 2 or 3:** often there are too few HCMV reads. Check the summary table from [reads
+  filtering](04-reads-filtering.md#the-summary-table).
+
+[Chapter 10](10-troubleshooting.md) has more.

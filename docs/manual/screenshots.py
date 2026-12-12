@@ -81,10 +81,48 @@ def genotyping_walkthrough(install, results="/home/ana/hcmv/genotypes"):
     return window
 
 
+ASSEMBLY_FOLDER = "/home/ana/hcmv/assembly"   # chapter 6's batch folder, as its images show it
+
+
+def assembly_walkthrough(install):
+    """The assembly window as chapter 6's walkthrough has it before Run: the confs its dialog made, and
+    the run settings."""
+    window = module_window("assembly", "assemblyQt")(install)
+    ui = window._ui
+    confs = [os.path.join(ASSEMBLY_FOLDER, sample + ".conf") for sample in ("merlinVar", "merlin")]   # its order
+    for conf in confs:
+        ui.selectedFilesArea.append(os.path.basename(conf))
+    ui.showLine("\nCreated 2 configuration files in %s:\n%s" % (ASSEMBLY_FOLDER, "\n".join(confs)))
+    ui.showLine("All 2 configuration files pass the check.")
+    ui.numThreadsCombo.setCurrentText("8")
+    ui.memoryCombo.setCurrentText("8")
+    return window
+
+
+def create_samples_walkthrough(install):
+    """The "Create samples from reads" dialog as chapter 6's walkthrough fills it in, with the files
+    chapter 4's walkthrough makes (empty ones here: the dialog goes by their names)."""
+    module_window("assembly", "assemblyQt")(install)   # puts assemblyQt on the path
+    import assemblyQt
+    dialog = assemblyQt.CreateSamplesDialog()
+    with tempfile.TemporaryDirectory() as folder:
+        for sample in ("merlin", "merlinVar"):
+            for end in ("_tr_1", "_tr_2", "_tr_dd_1", "_tr_dd_2"):
+                open(os.path.join(folder, sample + end + ".fastq"), "w").close()
+        dialog.setAssemblyReads(sorted(os.path.join(folder, f) for f in os.listdir(folder) if "_dd_" in f))
+        dialog.outputEntry.setText(ASSEMBLY_FOLDER)
+    dialog.templateEntry.blockSignals(True)   # show the manual's install folder, not this one
+    dialog.templateEntry.setText("/home/ana/GRACy/src/scripts/assembly/assembly.conf")
+    dialog.resize(960, 560)
+    return dialog
+
+
 # File name -> how to build and fill in the window it shows.
 CAPTURES = {
     "readsfiltering-window.png": readsfiltering_walkthrough,
     "genotyping-window.png": genotyping_walkthrough,
+    "assembly-create-samples.png": create_samples_walkthrough,
+    "assembly-window.png": assembly_walkthrough,
 }
 LAUNCHER_IMAGE = "launcher.png"
 BATCH_IMAGES = ("batch-running.png", "batch-summary.png",   # chapter 3: during a batch, and its summary

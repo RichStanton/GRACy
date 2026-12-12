@@ -8,7 +8,7 @@ taking screenshots by hand. The images use Qt's default style and fonts, not a d
 
 The launcher is Tkinter, which needs an X display: the real launcher runs on a private Xvfb and is
 grabbed from it (#267). Without Xvfb (`sudo apt install xvfb`) that image is left as it is, with a
-message. The images in BATCH_IMAGES need real batches (a minute or two); --quick leaves them out.
+message. The images in BATCH_IMAGES need real batches (about two minutes); --quick leaves them out.
 
 A chapter adds its windows to CAPTURES: a file name and a function that builds the window from the
 install folder and fills it in. --list names every image.
@@ -73,13 +73,24 @@ def readsfiltering_walkthrough(install, results="/home/ana/hcmv/filtered"):
     return window
 
 
+def genotyping_walkthrough(install, results="/home/ana/hcmv/genotypes"):
+    """The genotyping window filled in as chapter 5's walkthrough does: every setting left as it is."""
+    window = module_window("genotyping", "genotypingQt")(install)
+    choose_files(window._ui, test_dataset())
+    window._ui.outputFolderEntry.setText(results)
+    return window
+
+
 # File name -> how to build and fill in the window it shows.
 CAPTURES = {
     "readsfiltering-window.png": readsfiltering_walkthrough,
+    "genotyping-window.png": genotyping_walkthrough,
 }
 LAUNCHER_IMAGE = "launcher.png"
 BATCH_IMAGES = ("batch-running.png", "batch-summary.png",   # chapter 3: during a batch, and its summary
-                "readsfiltering-coverage.png")              # chapter 4: a plot its walkthrough makes
+                "readsfiltering-coverage.png",              # chapter 4: a plot its walkthrough makes
+                "genotyping-plot.png",                      # chapter 5: the plot its walkthrough makes
+                "genotyping-plot-mixed.png")                # chapter 5: chapter 3's samples 1 and 2 (mixed)
 BATCH_FOLDER = "/tmp/gracy-manual"   # shown in the images, so a fixed path: they change only if GRACy does
 
 
@@ -209,6 +220,23 @@ def run_batch(app, ui, button, on_sample=lambda pair: None):
     return dialogs[0]
 
 
+def plot_genotypes(ui, results, samples, out, name):
+    """Press Plot for the samples' ID cards, as a user does, and save the plot at a page's width (GRACy
+    draws it 6000 pixels wide)."""
+    from PIL import Image
+    cards = [os.path.join(results, sample + "_1_IDCard.txt") for sample in samples]
+    choose, ask = QtWidgets.QFileDialog.getOpenFileNames, QtWidgets.QInputDialog.getText
+    QtWidgets.QFileDialog.getOpenFileNames = staticmethod(lambda *a, **k: (cards, ""))
+    QtWidgets.QInputDialog.getText = staticmethod(lambda *a, **k: ("strains", True))
+    try:
+        ui.plotButton.click()
+    finally:
+        QtWidgets.QFileDialog.getOpenFileNames, QtWidgets.QInputDialog.getText = choose, ask
+    with Image.open(os.path.join(results, "strains.png")) as image:
+        image.resize((1800, 900), Image.LANCZOS).save(os.path.join(out, name))
+    print(os.path.join(out, name))
+
+
 def capture_genotyping_batch(app, out):
     """Genotype three samples through the window, as a user would: the window while the second sample
     runs, and the summary when the batch ends."""
@@ -228,6 +256,17 @@ def capture_genotyping_batch(app, out):
 
         _, image = run_batch(app, ui, ui.genotypeButton, sample_started)
         save(image, out, BATCH_IMAGES[1])
+        plot_genotypes(ui, results, ("sample1", "sample2"), out, BATCH_IMAGES[4])
+        window.close()
+
+
+def capture_genotyping_walkthrough(app, out):
+    """Chapter 5's walkthrough, run through the window: the plot of its two ID cards."""
+    with batch_folder() as (_, results):
+        window = genotyping_walkthrough(INSTALL, results)
+        window.show()
+        run_batch(app, window._ui, window._ui.genotypeButton)
+        plot_genotypes(window._ui, results, ("merlin", "merlinVar"), out, BATCH_IMAGES[3])
         window.close()
 
 
@@ -261,6 +300,7 @@ def main(argv=None):
     if not args.quick:
         capture_genotyping_batch(app, args.out)
         capture_readsfiltering_batch(app, args.out)
+        capture_genotyping_walkthrough(app, args.out)
 
 
 if __name__ == "__main__":

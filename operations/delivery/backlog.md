@@ -181,7 +181,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#284](https://github.com/RichStanton/GRACy/issues/284) | Assembly (reads) and annotation (output folder) fail mid-run, with a confusing tool error, when the path has a space; the other modules work (found for #267) — grilled 2026-12-12: awkwardly named reads and genomes are made to work (links, a plainly named copy); an output folder or `Project_name` the tools can't handle is refused before anything runs, by a per-module list of characters (not only spaces) — `ready-for-agent` | — | open |
 | [#287](https://github.com/RichStanton/GRACy/issues/287) | Reads filtering overwrites the original reads when the output folder is theirs and neither host removal nor trimming is ticked (found for #268) — grilled 2026-12-12: refuse to run if a reads file the batch would write already exists, or if two selected samples would write the same one — `ready-for-agent` | — | open |
 | [#288](https://github.com/RichStanton/GRACy/issues/288) | Reads filtering: a single or short adapter is silently ignored, and the missing host index message names the wrong file (found for #268) — grilled 2026-12-12: one adapter alone, or one under 6 bases, is refused, and only when trimming is ticked; the message names `.rev.1.bt2` — `ready-for-agent` | — | open |
-| [#289](https://github.com/RichStanton/GRACy/issues/289) | Reads filtering: a sample with no HCMV reads fails with an unclear message; decide failure or warning (found for #268) — `needs-triage` | — | open |
+| [#289](https://github.com/RichStanton/GRACy/issues/289) | Reads filtering: a sample with no HCMV reads fails with an unclear message; decide failure or warning (found for #268) — grilled 2026-12-12: no HCMV reads, or none left after filtering, completes with a warning (genotyping too), and `run_pipeline.py` skips that sample's later stages with exit code 0; an empty input file fails in every module — `ready-for-agent` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status
@@ -459,6 +459,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   - **#234** grilled (2026-12-10): `ready-for-agent`, decisions on the issue; filed #236 (`--resume`, `needs-triage`). No glossary change, no ADR (ADR-0007's shape).
   - **#237** grilled (2026-12-10): `ready-for-agent`, decisions on the issue. Glossary: *Mixed infection*. Needs the maintainer's known single-strain and mixed samples for calibration at build time.
   - **#238** grilled (2026-12-10): `ready-for-agent`, decisions on the issue. No glossary change, no ADR. Branch protection (the suite as a required check) is the maintainer's to set.
+  - **#289** grilled (2026-12-12): `ready-for-agent`, decisions on the issue. The glossary's *Warning* changes in its PR; no ADR.
   - **#288** grilled (2026-12-12): `ready-for-agent`, decisions on the issue. No glossary change, no ADR.
   - **#287** grilled (2026-12-12): `ready-for-agent`, decisions on the issue. No glossary change, no ADR.
   - **#284** grilled (2026-12-12): `ready-for-agent`, decisions on the issue. No glossary change, no ADR.

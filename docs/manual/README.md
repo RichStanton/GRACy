@@ -29,8 +29,8 @@ every pull request that changes the manual and keeps it as an artifact.
 The images in `img/` come from `screenshots.py`, which opens GRACy's windows without a display:
 `src/condaApp/bin/python docs/manual/screenshots.py`. Re-run it when a window changes, rather than
 taking screenshots by hand. The launcher's image needs Xvfb (`sudo apt install xvfb`) and is left as it
-is without it. Chapter 3's batch images and chapter 4's coverage plot come from real runs of a minute or
-two in all; `--quick` leaves them out.
+is without it. Chapter 3's batch images and the plots in chapters 4 and 5 come from real runs of about two
+minutes in all; `--quick` leaves them out.
 
 ## Keeping it current
 

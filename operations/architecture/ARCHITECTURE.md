@@ -711,9 +711,17 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
    config. An existing env whose packages differ from its lock (`conda list --explicit --md5`) is
    rebuilt from it: moved aside to `<env>.old`, created at its real path, and put back if that fails;
    a leftover `<env>.old` from an interrupted run is restored first (#231, replacing #195's `conda
-   install --file`, which never removed what a lock dropped). Re-running adds any missing env.
+   install --file`, which never removed what a lock dropped). Re-running adds any missing env. A new
+   env is checked as strictly as a rebuilt one: it must match its lock, not only have its main program.
+   An env that fails is deleted and tried once more, then the run carries on with the others (#283).
 4. Applies the one-line lofreq patch to `src/condaLofreq` (ADR-0005, #198)
-5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused
+5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused, and a `~/.condarc` that
+   lists `defaults` (#226)
+6. Ends with `GRACy is installed: every environment is up to date.` and exit 0, only if every env matches
+   its lock and lofreq is patched. Otherwise the last lines say the installation is INCOMPLETE and name each part
+   that failed, and it exits 1 (#283). A failed Miniforge stops the run there, the same way; its
+   installer is downloaded under a temporary name (`.part`), and a failed install deletes it, so the
+   next run never reuses a broken one.
 
 **Conda environments** (each tool's env is one entry in `src/scripts/utils/toolrunner.py`'s table):
 - `src/condaApp` (Python 3.12, PyQt5 5.15, Biopython 1.88 since #225; ADR-0008): GRACy's own Python, the `python3`

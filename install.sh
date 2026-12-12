@@ -22,6 +22,23 @@ MINIFORGE_VERSION="26.9.4-2"
 MINIFORGE_INSTALLER="Miniforge3-$MINIFORGE_VERSION-Linux-x86_64.sh"
 ENVS="app:condaApp:python current:condaCurrent:samtools tools:condaTools:bedtools spades:condaSpades:spades.py legacy:condaLegacy:ragout lofreq:condaLofreq:lofreq"
 
+# What couldn't be installed, as "<part>: <what happened>": named in the last lines, whatever else is printed (#283).
+incomplete=()
+# The run's last lines, and its exit code: 0 only if everything is installed.
+finish () {
+	local part
+	if test ${#incomplete[@]} = 0; then
+		echo "GRACy is installed: every environment is up to date."
+		exit 0
+	fi
+	echo
+	echo "GRACy's installation is INCOMPLETE:"
+	for part in "${incomplete[@]}"; do echo "  $part"; done
+	echo "Run \`bash install.sh\` again: it keeps what is already installed and retries the rest."
+	echo "If the same part fails again, the reason is in src/installation.log."
+	exit 1
+}
+
 touch src/installation.log
 if test -x "./src/miniforge/bin/conda"; then
 	echo "Miniforge already installed"
@@ -29,15 +46,24 @@ else
 	echo "Installing Miniforge $MINIFORGE_VERSION. Please wait...."
 	if ! test -f "src/$MINIFORGE_INSTALLER"; then
 		echo "Downloading the Miniforge installer...."
-		wget -q -O "src/$MINIFORGE_INSTALLER" \
-			"https://github.com/conda-forge/miniforge/releases/download/$MINIFORGE_VERSION/$MINIFORGE_INSTALLER"
+		# Under a temporary name until it is complete: wget leaves what it got when a download breaks
+		# off, and the next run would take that for the installer (#283).
+		wget -nv -O "src/$MINIFORGE_INSTALLER.part" \
+			"https://github.com/conda-forge/miniforge/releases/download/$MINIFORGE_VERSION/$MINIFORGE_INSTALLER" \
+			>> src/installation.log 2>&1 \
+			&& mv "src/$MINIFORGE_INSTALLER.part" "src/$MINIFORGE_INSTALLER"
+		rm -f "src/$MINIFORGE_INSTALLER.part"
 	fi
-	bash "src/$MINIFORGE_INSTALLER" -b -p ./src/miniforge >> src/installation.log 2>&1
+	rm -rf ./src/miniforge   # half-made, as it has no conda: the installer refuses a folder that exists
+	test -f "src/$MINIFORGE_INSTALLER" \
+		&& bash "src/$MINIFORGE_INSTALLER" -b -p ./src/miniforge >> src/installation.log 2>&1
 	if test -x "./src/miniforge/bin/conda"; then
 		echo "Miniforge successfully installed"
 	else
 		echo "Miniforge was not installed. Please check file src/installation.log for details"
-		exit 1
+		rm -f "src/$MINIFORGE_INSTALLER"   # it may be what is broken: the next run downloads it again
+		incomplete+=("Miniforge: not installed")
+		finish
 	fi
 fi
 
@@ -49,6 +75,23 @@ conda_ () { HOME="$condaHome" XDG_CONFIG_HOME="$condaHome" ./src/miniforge/bin/c
 # against the lock's package lines, both sorted (the lock's comment and @EXPLICIT lines ignored).
 matches_lock () {  # matches_lock <folder> <lock>
 	diff -q <(grep '^http' "$2" | sort) <(conda_ list -p "./src/$1" --explicit --md5 2>/dev/null | grep '^http' | sort) >/dev/null
+}
+# Creates ./src/$folder from $lock, for the env the loop below is at, and checks it as strictly as an
+# existing one: its main program is there and its packages are its lock's. A failure is usually a dropped
+# download, so it gets one more try (#283). What a failed try leaves is deleted.
+create_env () {
+	local try
+	for try in 1 2; do
+		if conda_ create -q -y -p "./src/$folder" --file "$lock" >> src/installation.log 2>&1; then
+			if test -x "./src/$folder/bin/$check" && matches_lock "$folder" "$lock"; then
+				return 0
+			fi
+			echo "$folder: its packages differ from envs/$env.lock, or $check is missing" >> src/installation.log
+		fi
+		rm -rf "./src/$folder"
+		test $try = 1 && echo "$folder env failed to install; trying once more...."
+	done
+	return 1
 }
 # An env that differs is rebuilt from its lock, not updated in place: `conda install --file` adds and
 # replaces but never removes (#195's way, which left what a lock dropped). A conda env can't be moved
@@ -73,30 +116,35 @@ for spec in $ENVS; do
 		fi
 		echo "Rebuilding the $env env ($folder): its packages differ from envs/$env.lock. Please wait...."
 		mv "./src/$folder" "$old"
-		if conda_ create -q -y -p "./src/$folder" --file "$lock" >> src/installation.log 2>&1 \
-			&& test -x "./src/$folder/bin/$check" && matches_lock "$folder" "$lock"; then
+		if create_env; then
 			rm -rf "$old"
 			echo "$folder env rebuilt"
 		else
-			rm -rf "./src/$folder"; mv "$old" "./src/$folder"
+			mv "$old" "./src/$folder"
 			echo "$folder env could not be rebuilt; the old one is kept. Please check file src/installation.log for details"
+			incomplete+=("$folder: not rebuilt; the old version is kept")
 		fi
 		continue
 	fi
 	echo "Installing the $env env ($folder). Please wait...."
-	conda_ create -q -y -p "./src/$folder" --file "$lock" >> src/installation.log 2>&1
-	if test -x "./src/$folder/bin/$check"; then
+	if create_env; then
 		echo "$folder env successfully installed"
 	else
 		echo "$folder env was not installed. Please check file src/installation.log for details"
+		incomplete+=("$folder: not installed")
 	fi
 done
 rm -rf "$condaHome"
 
 # lofreq's call-parallel wrapper needs one Python 2 division restored under Python 3 (ADR-0005).
-# Applied on fresh and existing installs alike; harmless to repeat.
-if test -f "./src/condaLofreq/bin/lofreq2_call_pparallel.py"; then
-	bash ./src/scripts/utils/patch_lofreq.sh "$(pwd)" || echo "lofreq call-parallel could not be patched. Please check the message above"
+# Applied on fresh and existing installs alike; harmless to repeat. Unpatched, GRACy runs but lofreq's
+# quality threshold can shift, so the install is incomplete (#283).
+if test -x "./src/condaLofreq/bin/lofreq"; then
+	bash ./src/scripts/utils/patch_lofreq.sh "$(pwd)" 2>&1 | tee -a src/installation.log
+	if test ${PIPESTATUS[0]} != 0; then
+		echo "lofreq call-parallel could not be patched. Please check the message above"
+		incomplete+=("LoFreq: call-parallel not patched")
+	fi
 fi
 
 # The old envs are no longer used: src/conda (Miniconda, GRACy's Python and every tool before #193)
@@ -110,3 +158,5 @@ done
 # A user's conda configuration listing Anaconda's `defaults` (the old installer wrote one to ~/.condarc): pointed
 # out, never edited (#226). Run with the user's real HOME; it never fails the install.
 bash ./src/scripts/utils/check_condarc.sh
+
+finish

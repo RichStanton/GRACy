@@ -105,3 +105,10 @@ that way.
 - **The launcher can't be captured offscreen** (decision 4): it is Tkinter, and Qt's offscreen platform
   only captures Qt windows. The screenshot script's first capture is the reads filtering window
   instead; how the launcher's image is made is settled in #267.
+
+## Addendum 2026-12-12 (#267)
+
+- **The launcher's image** is a grab of the real launcher: `screenshots.py` runs it on a private Xvfb the
+  size of its window and grabs that with Pillow. Without Xvfb (`apt install xvfb`) the image is left as it
+  is, with a message. Drawing it from `launcher.layout()` was rejected: it could drift from the real
+  window. CI installs Xvfb for the test of this capture.

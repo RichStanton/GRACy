@@ -21,6 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/install-gracy
+      - name: Xvfb, for the test that captures the launcher (#267)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb >/dev/null
       - name: The test suite, failing on unexpected skips
         env:
           QT_QPA_PLATFORM: offscreen

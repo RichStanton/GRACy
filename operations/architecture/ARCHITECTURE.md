@@ -113,7 +113,7 @@ GRACy/
 ├── install.sh                      # Bash installer (Miniforge, then each env from envs/<env>.lock)
 ├── envs/                           # one .yml + explicit .lock per conda env; lock.sh regenerates (ADR-0008)
 ├── LICENSE.txt                     # GPL3
-├── README.md                       # Minimal (2 sentences)
+├── README.md                       # Quick start; everything else is in docs/manual/ (#267)
 ├── docs/manual/                    # User manual: Markdown chapters, build.sh (PDF), screenshots.py (ADR-0009)
 ├── data/
 │   ├── assembly.conf               # Example assembly config (`Key<TAB>value` lines)
@@ -586,7 +586,7 @@ checked first (`check_inputs`). A failure skips only the stages that need it (`N
 `run_summary.tsv` gains a row as each stage finishes. Each stage takes the previous one's outputs from
 the `Sample` it is handed (`STAGE_FUNCTIONS`). SNP calling has a batch folder per sample, because each
 sample is its own reference. `src/scripts/run_pipeline.py` is the command line over it; there's no
-window (README: "Run everything in one command"). Reads filtering's `summaryTable.txt` is written by
+window (manual chapter 11). Reads filtering's `summaryTable.txt` is written by
 `write_summary_table`, from each sample's statistics.
 
 ### External Tool Invocation

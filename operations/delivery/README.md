@@ -85,7 +85,7 @@ The user manual (`docs/manual/`, [ADR-0009](../decisions/ADR-0009-markdown-user-
 GRACy as it is. **A PR that changes something a user would notice updates the chapter that describes
 it, in the same PR**, as part of "done": a window, a setting, an output file or what's in it, a
 warning's or error's wording, an install step. If a window changed, re-run
-`QT_QPA_PLATFORM=offscreen src/condaApp/bin/python docs/manual/screenshots.py` and commit the images.
+`src/condaApp/bin/python docs/manual/screenshots.py` (the launcher's image needs Xvfb) and commit the images.
 Until a module's chapter is written (it says "Still to be written" and links its issue), note the
 change on that chapter's issue instead. No test can tell whether a change is user-visible, so review
 checks this; the manual's CI job (`.github/workflows/manual.yml`) checks that the PDF still builds.

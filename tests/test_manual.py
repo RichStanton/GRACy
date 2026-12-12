@@ -9,6 +9,7 @@ tests need neither pandoc nor a display.
 
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -44,6 +45,18 @@ def chapter_files():
     return sorted(f for f in os.listdir(MANUAL) if re.match(r"\d\d-.*\.md$", f))
 
 
+def links(text):
+    """The link and image targets in Markdown text, outside its code blocks."""
+    text = re.sub(r"(?ms)^```.*?^```", "", text)
+    return re.findall(r"\]\(([^)\s]+)\)", text)
+
+
+def anchors(text):
+    """The anchors GitHub gives a Markdown file's headings."""
+    headings = re.findall(r"(?m)^#+ (.*)$", re.sub(r"(?ms)^```.*?^```", "", text))
+    return {re.sub(r"[^\w\- ]", "", h.replace("`", "").lower()).replace(" ", "-") for h in headings}
+
+
 def png_size(path):
     with open(path, "rb") as fh:
         head = fh.read(24)
@@ -73,6 +86,52 @@ class TheChapters(unittest.TestCase):
             for image in re.findall(r"!\[[^\]]*\]\(([^)\s]+)\)", read("docs", "manual", name)):
                 with self.subTest(chapter=name, image=image):
                     self.assertTrue(os.path.isfile(os.path.join(MANUAL, image)))
+
+
+    def test_chapters_1_to_3_are_written(self):   # #267
+        for name in chapter_files()[:3]:
+            with self.subTest(name):
+                self.assertNotIn("Still to be written", read("docs", "manual", name))
+
+    def test_every_relative_link_leads_somewhere(self):
+        pages = [("README.md",)] + [("docs", "manual", f) for f in chapter_files() + ["README.md"]]
+        for page in pages:
+            for target in links(read(*page)):
+                if re.match(r"https?:", target):
+                    continue
+                with self.subTest(page=page[-1], target=target):
+                    path, _, anchor = target.partition("#")
+                    full = os.path.normpath(os.path.join(REPO, *page[:-1], path)) if path else os.path.join(REPO, *page)
+                    self.assertTrue(os.path.exists(full), full)
+                    if anchor:
+                        with open(full) as fh:
+                            self.assertIn(anchor, anchors(fh.read()))
+
+
+class TheReadme(unittest.TestCase):
+    """A quick start (#267): what GRACy is, installing, launching, and where the manual is."""
+
+    # A phrase from each section the README used to hold -> the chapter that is now its one home.
+    MOVED = {
+        "must not contain whitespace": "02-installing.md",
+        "GRACY_SCALE": "03-launching-and-the-gui.md",
+        "Read1_toAssemble": "06-de-novo-assembly.md",
+        "make_confs.py --reads": "06-de-novo-assembly.md",
+        "Leave intermediate files": "06-de-novo-assembly.md",
+        "run_pipeline.py --reads": "11-running-the-whole-pipeline.md",
+    }
+
+    def test_it_installs_launches_and_links_the_manual(self):
+        readme = read("README.md")
+        for text in ("bash install.sh", "./GRACy.py", "(docs/manual/README.md)"):
+            with self.subTest(text):
+                self.assertIn(text, readme)
+
+    def test_what_it_held_beyond_that_is_in_the_manual_only(self):
+        for text, chapter in self.MOVED.items():
+            with self.subTest(text):
+                self.assertNotIn(text, read("README.md"))
+                self.assertIn(text, read("docs", "manual", chapter))
 
 
 class TheDocsEnv(unittest.TestCase):
@@ -118,28 +177,57 @@ class TheBuild(unittest.TestCase):
 
 
 class TheScreenshots(unittest.TestCase):
-    def run_script(self, out):
+    """`--quick` leaves out the captures that need a real batch run; `--list` names every image."""
+
+    def run_script(self, *args, path=None):
         env = dict(os.environ, QT_QPA_PLATFORM="offscreen")
         env.pop("DISPLAY", None)
         env.pop("WAYLAND_DISPLAY", None)
-        result = subprocess.run([sys.executable, os.path.join(MANUAL, "screenshots.py"), "--out", out],
+        if path is not None:
+            env["PATH"] = path
+        result = subprocess.run([sys.executable, os.path.join(MANUAL, "screenshots.py")] + list(args),
                                 env=env, capture_output=True, text=True, timeout=300)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return sorted(os.listdir(out))
+        return result
 
     def test_captures_the_reads_filtering_window_with_no_display_and_the_same_files_twice(self):
         with tempfile.TemporaryDirectory() as tmp:
-            first = self.run_script(tmp)
+            self.run_script("--quick", "--out", tmp)
+            first = sorted(os.listdir(tmp))
             self.assertIn("readsfiltering-window.png", first)
             width, height = png_size(os.path.join(tmp, "readsfiltering-window.png"))
             self.assertGreater(width, 400)
             self.assertGreater(height, 300)
-            self.assertEqual(self.run_script(tmp), first)
+            self.run_script("--quick", "--out", tmp)
+            self.assertEqual(sorted(os.listdir(tmp)), first)
 
     def test_the_committed_images_are_the_ones_it_makes(self):
+        listed = self.run_script("--list").stdout.split()
+        self.assertEqual(sorted(f for f in os.listdir(os.path.join(MANUAL, "img")) if f.endswith(".png")),
+                         sorted(listed))
+
+    @unittest.skipUnless(shutil.which("Xvfb"), "Xvfb not installed (apt install xvfb)")
+    def test_captures_the_real_launcher_with_every_module_button_drawn(self):   # #267
+        from PIL import Image
+        sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
+        import launcher
         with tempfile.TemporaryDirectory() as tmp:
-            made = self.run_script(tmp)
-        self.assertEqual(sorted(f for f in os.listdir(os.path.join(MANUAL, "img")) if f.endswith(".png")), made)
+            self.run_script("--quick", "--out", tmp)
+            with Image.open(os.path.join(tmp, "launcher.png")) as image:
+                image = image.convert("RGB")
+        self.assertEqual(image.size, launcher.WINDOW)
+        for name, _icon, x, y, size in launcher.TILES + [("logo",) + launcher.LOGO]:
+            with self.subTest(name):
+                tile = image.crop((x, y, x + size, y + size))
+                self.assertGreater(len(tile.getcolors(size * size)), 50)   # an icon, not a blank button
+
+    def test_without_xvfb_the_launcher_is_skipped_and_it_says_so(self):
+        with tempfile.TemporaryDirectory() as tmp, tempfile.TemporaryDirectory() as empty:
+            result = self.run_script("--quick", "--out", tmp, path=empty)
+            self.assertNotIn("launcher.png", os.listdir(tmp))
+            self.assertIn("readsfiltering-window.png", os.listdir(tmp))
+        self.assertIn("launcher.png", result.stderr)
+        self.assertIn("xvfb", result.stderr)
 
 
 class The2020Pdf(unittest.TestCase):

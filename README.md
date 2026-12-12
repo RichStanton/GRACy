@@ -21,8 +21,9 @@ bash install.sh
 ./GRACy.py
 ```
 
-The installer downloads about 2 GB. When it ends, check that no line says `was not installed`; if one
-does, run `bash install.sh` again. `./GRACy.py` opens the launcher, with a button for each module.
+The installer downloads about 2 GB. Its last line should be `GRACy is installed: every environment is up
+to date.` If it says that the installation is INCOMPLETE instead, run `bash install.sh` again.
+`./GRACy.py` opens the launcher, with a button for each module.
 
 [Installing](docs/manual/02-installing.md) covers the requirements and updating in full, and
 [Launching and the GUI](docs/manual/03-launching-and-the-gui.md) covers running your first batch. To try

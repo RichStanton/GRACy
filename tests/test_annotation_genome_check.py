@@ -39,14 +39,14 @@ class CheckGenome(unittest.TestCase):
 
     def refused(self, text):
         with self.assertRaises(ap.GenomeFileError) as caught:
-            ap.check_genome(self.genome(text))
+            ap.check_genome(self.genome(text), "x.fasta")
         return str(caught.exception)
 
     def test_one_record_with_sequence_passes(self):
-        ap.check_genome(self.genome(">merlin\nACGT\nACGT\n"))
+        ap.check_genome(self.genome(">merlin\nACGT\nACGT\n"), "x.fasta")
 
     def test_blank_lines_before_the_header_are_allowed(self):
-        ap.check_genome(self.genome("\n\n>merlin\nACGT\n"))
+        ap.check_genome(self.genome("\n\n>merlin\nACGT\n"), "x.fasta")
 
     def test_a_leading_comment_is_refused(self):
         self.assertEqual(self.refused("# assembled 2026\n>merlin\nACGT\n"),
@@ -75,8 +75,8 @@ class CheckGenome(unittest.TestCase):
     def test_gene_models_checks_before_anything_runs(self):
         source = open(os.path.join(REPO, "src", "scripts", "utils", "annotationpipeline.py")).read()
         body = source[source.index("def _gene_models("):]
-        self.assertLess(body.index("check_genome(genomeName)"), body.index("SeqIO.parse(genomeName"))
-        self.assertLess(body.index('ctx.stage = "gene models"'), body.index("check_genome(genomeName)"))
+        self.assertLess(body.index("check_genome(genomeName, "), body.index("SeqIO.parse(genomeName"))
+        self.assertLess(body.index('ctx.stage = "gene models"'), body.index("check_genome(genomeName, "))
 
 
 if __name__ == "__main__":

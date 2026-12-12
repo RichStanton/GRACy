@@ -41,8 +41,9 @@ For code-level detail, see [ARCHITECTURE.md](../../operations/architecture/ARCHI
   last stage ([chapter 2](02-installing.md)).
 - **Time:** the two test samples take 11 minutes together with 8 threads. Real samples can take much
   longer, and each gap adds a few minutes.
-- **No spaces:** the folders and files of your reads must have [no spaces in their
-  names](03-launching-and-the-gui.md#avoid-spaces-in-folder-and-file-names).
+- **Names:** your reads can be in any folder. The output folder and the samples need [plain
+  names](03-launching-and-the-gui.md#naming-output-folders-and-samples), without spaces. GRACy names each
+  sample after its read files, so you may have to rename those.
 - **Coverage:** aim for at least 40-fold. [Below](#how-much-coverage-is-enough) is what happens with
   less.
 
@@ -168,7 +169,7 @@ GRACy folder.
 
 | Setting | What it is |
 |:---|:---|
-| `Project_name` | The sample's name, with no spaces or `/`. It names the results, so each sample in a batch needs its own. |
+| `Project_name` | The sample's name: letters without accents, digits, `.`, `_` and `-`. It names the sample's folder and results, so each sample in a batch needs its own. A name with a space or a character such as `&` or `(` in it is refused. |
 | `Read1_toAssemble`, `Read2_toAssemble` | The assembly reads. |
 | `Read1_toFill`, `Read2_toFill` | The fill reads. You can leave both out if `Refine_assembly` is `no`. |
 

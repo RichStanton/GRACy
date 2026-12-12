@@ -307,6 +307,8 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
 - The pairs to remove are listed in `tests/fixtures/coverage_gap/` (written once by
   `tests/harness/make_coverage_gap_fixture.py`, from a bowtie2 alignment to Merlin). The harness
   filters testDataset's FASTQs by name at run time.
+- The filtered reads go to a folder called `gap reads (Smith & Jones's; 2026)`, which the tools can't
+  handle themselves: the run shows that reads can be anywhere (#284). `--missing-end` uses it too.
 - **Six checks:**
   1. the sample completes and its genome is plausible;
   2. `joinScaffolds_careful.py` ran for a gap at each window, within ±2 kb once placed in the

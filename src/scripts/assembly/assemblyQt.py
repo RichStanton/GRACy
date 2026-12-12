@@ -22,6 +22,7 @@ import uiscale
 # Each conf is read by key and checked before any sample runs (#15).
 import assemblyconf
 import batch
+import pathcheck
 # The pipeline itself, run without a window (#14, ADR-0007).
 import assemblypipeline
 # It runs off the GUI thread, so the window repaints and answers while it does (#126).
@@ -318,6 +319,19 @@ class Ui_Form(object):
 		# The pipeline runs headless (#14, ADR-0007); this window passes it the run settings from
 		# its dropdowns and shows what it reports. The batch folder is the first conf's folder.
 		batchDir = os.path.dirname(configs[0].source_path)
+		problem = pathcheck.folder_problem(
+			batchDir, pathcheck.ASSEMBLY,
+			what="The path of the configuration files' folder, where the results go,",
+			advice="Move them to a folder")
+		if problem:   # the tools would fail partway through the first sample (#284)
+			self.showLine("\nNothing was run. " + problem + "\n")
+			msg = QMessageBox()
+			msg.setIcon(QMessageBox.Warning)
+			msg.setWindowTitle("Warning")
+			msg.setText("Nothing was run. " + problem)
+			msg.setStandardButtons(QMessageBox.Ok)
+			msg.exec_()
+			return
 		settings = assemblypipeline.RunSettings(
 			threads=int(self.numThreadsCombo.currentText()),
 			memory_gb=int(self.memoryCombo.currentText()),

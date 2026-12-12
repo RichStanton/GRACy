@@ -25,6 +25,7 @@ import assemblyconf
 import assemblypipeline
 import batch
 import genotypingpipeline
+import pathcheck
 import readpairs
 import readsfilteringpipeline
 import scratchfolder
@@ -177,9 +178,19 @@ def check_inputs(settings):
     if samples:
         filtered = [os.path.join(stage_dir(settings, FILTERING), name + settings.filtered_suffix() + "_dd" + mate)
                     for name, _, _ in samples for mate in ("_1.fastq", "_2.fastq")]
-        problems += assemblyconf.plan_confs(filtered, template=settings.assembly_template,
-                                            out=stage_dir(settings, ASSEMBLY)).problems
+        planned = assemblyconf.plan_confs(filtered, template=settings.assembly_template,
+                                          out=stage_dir(settings, ASSEMBLY)).problems
+        planned = [p for p in planned if p != pathcheck.folder_problem(stage_dir(settings, ASSEMBLY),
+                                                                       pathcheck.ASSEMBLY)]   # reported below
+        for problem in planned:   # about a file reads filtering hasn't written: name the user's own (#284)
+            for path, own in zip(filtered, [read for _, one, two in samples for read in (one, two)]):
+                problem = problem.replace(path, own)
+            problems.append(problem)
     out = settings.out_dir
+    # Assembly's list is the longest, and has everything annotation's does (#284).
+    bad_folder = pathcheck.folder_problem(out, pathcheck.ASSEMBLY)
+    if bad_folder:
+        problems.append(bad_folder)
     if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
         problems.append("%s: not empty (a run never overwrites; choose a new folder)" % out)
     return problems

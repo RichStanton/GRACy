@@ -92,8 +92,8 @@ summary says why. For example:
 annotation takes one genome sequence per file; pieces.fasta has 2 records
 ```
 
-The folders and files must have [no spaces in their
-names](03-launching-and-the-gui.md#avoid-spaces-in-folder-and-file-names).
+The genome files can be in any folder and have any name. The output folder needs a [plain
+path](03-launching-and-the-gui.md#naming-output-folders-and-samples), without spaces.
 
 The genome can be in either direction. It doesn't have to be complete, but genes in the parts that
 aren't there are reported as missing.

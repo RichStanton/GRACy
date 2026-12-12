@@ -137,6 +137,7 @@ GRACy/
 │       │   ├── fullpipeline.py     # every stage in one run, sample by sample (#234; CLI: scripts/run_pipeline.py)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
+│       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
 │       │   ├── endrebuild.py       # stage 6: an end's rebuild, retried with the fill reads (#122)
 │       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
@@ -419,7 +420,8 @@ each window batch works in its own **scratch folder**, a fresh hidden `.scratch_
 the output folder (`utils/scratchfolder.py`, as #144 and #152), removed on a finish or a crash; before,
 it worked in the folder GRACy was started from, where `_deliver`'s `<genome file name>*` could move the
 input genome itself (and any file named after it) into the output folder. Every tool gets a copy of the
-genome, `<scratch>/input/<file name>` (`_input_copy`), so the BLAST databases (the pipeline's and the
+genome, `<scratch>/input/genome.fasta` (`_input_copy`; a plain name, as `makeblastdb` can't read a file
+with a space in its name, #284), so the BLAST databases (the pipeline's and the
 lncRNA script's) are written beside the copy, never beside the user's genome; the output names still
 come from the user's file name. The smoke
 harness calls `annotate_batch()` directly, or through the window with `--via-window`. *(Corrected 2026-12-06: there is no `annotation.py`.)*
@@ -697,6 +699,18 @@ stage 3's own pattern clean-up was removed. A failed sample keeps everything. It
 the genome is already delivered: a file that can't be removed stops the clean-up and gives a
 **warning** (`logFile.log` and the batch summary), never a failure.
 
+**Awkward paths** (#284): input files can be anywhere and called anything; the output folder needs a path
+the tools can handle. Assembly links the conf's reads into the sample folder's `readLinks/` under plain
+names (`_link_reads`) and every stage uses the links, since prinseq passes its input's path to `sh`;
+`logFile.log` shows the reads' own paths, and the links go with the intermediate files. With filtering
+off, `1_cleanReads/` links to the reads themselves, as it outlives `readLinks/`. The tools work from the
+output folder's *real* path, which nothing can hide from them, so `pathcheck.folder_problem()` refuses an
+awkward one before anything runs: in `assemble_batch`, `plan_confs` (the dialog and `make_confs.py`),
+annotation's `check_inputs`, `fullpipeline.check_inputs` and the assembly window. Each module has its own
+list (`ASSEMBLY`, `ANNOTATION`), so nothing that works is refused; `tests/test_path_characters.py` checks
+both lists against the real tools. A `Project_name` names a folder, so assembly's list applies to it
+too (`assemblyconf.name_problem`).
+
 All other utilities in module-level `utils/` subdirectories are standalone scripts called with `sys.argv` arguments: run through the command runner (`runner.run("python3", script, …)`), not imported as Python modules. Exception: `dbsubmission/utils/enasubmit.py`, imported by the ENA submission module (#50).
 
 ---
@@ -814,6 +828,7 @@ python <installDir>/src/scripts/<module>/<module>Qt.py <installDir>
 | prinseq exits 0 on bad input (truncated FASTQ silently loses reads) | stage 1, SNP calling | Medium | **Fixed** (#52: the runner treats prinseq's `ERROR:` stderr line as a failure, ADR-0004 addendum). A file cut at a line break is caught by the input FASTQ check (#86, ADR-0006) |
 | ~~A genome missing sequence at an end is shorter, with no report~~ | assembly stages 2–3, 6 | — | **Fixed** (#116): stage 6 reports a **missing end** over 1,000 bp in `logFile.log` (`utils/genomeends.py`). Rebuilt from the fill reads when the assembly reads fail (#122); showing it in the batch summary → #123 |
 | ~~Annotation writes BLAST databases beside the user's genome; every genome fails if that folder is read-only~~ | `utils/annotationpipeline.py` | — | **Fixed** (#160): every tool gets a copy in the scratch folder's `input/`; the smoke harness runs with the genomes' folder read-only |
+| ~~Assembly fails on reads, and assembly and annotation in an output folder, with a space in the path~~ | `utils/assemblypipeline.py`, `utils/annotationpipeline.py` | — | **Fixed** (#284): reads are linked and genomes copied under plain names; an output folder the tools can't handle is refused before anything runs (`utils/pathcheck.py`) |
 | ~~SNP calling writes `<reference>.fai` beside the user's reference; every sample fails if that folder is read-only~~ | `utils/snpcallingpipeline.py` | — | **Fixed** (#155): a copy in the sample's temp folder is indexed; the smoke harness runs with its inputs read-only |
 | ~~SNP calling: lofreq `call-parallel` threshold depends on thread count~~ | `snpCallingQt.py` | — | Closed, not reproducible (#63; ADR-0005 addendum) |
 | ~~GUI doesn't scale on high-DPI displays (tiny, or text cut off)~~ | all windows | — | **Fixed** (#108): one scale factor for every window (`uiscale.py`; override `GRACY_SCALE`) |

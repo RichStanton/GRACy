@@ -16,6 +16,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 
 import assemblyconf  # noqa: E402
+import pathcheck  # noqa: E402
 
 BUNDLED = os.path.join(REPO, "src", "scripts", "assembly", "assembly.conf")
 SMOKE = os.path.join(REPO, "tests", "fixtures", "smoke_assembly.conf.template")
@@ -172,6 +173,16 @@ class TheNames(ConfsTestCase):
         self.assertTrue(plan.problems[0].startswith(reads[0] + ": "), plan.problems)
         self.assertIn("'S 12'", plan.problems[0])
 
+    def test_a_name_the_tools_cant_handle_names_the_read_file(self):
+        # #284: refused, never changed: two names could become one.
+        for name, why in (("S1&S2", '"&"'), ("Zoë", '"ë"'), ("S1 (b)", 'a space, "(" or ")"')):
+            with self.subTest(name=name):
+                reads = self.reads(name)
+                plan = self.plan(reads, no_fill=True)
+                self.assertEqual(plan.problems, [
+                    "%s: the name %r can't be a Project_name (it must not contain %s): rename the read files"
+                    % (reads[0], name, why)])
+
     def test_unpaired_and_gzipped_reads(self):
         reads = self.reads("S12")
         gz = os.path.join(self.dir, "reads", "S13_1.fastq.gz")
@@ -242,6 +253,15 @@ class TheOutputFolder(ConfsTestCase):
 
     def test_a_blank_folder_is_refused(self):
         self.assertEqual(self.plan(self.reads("S12"), out="  ").problems, ["No output folder selected"])
+
+    def test_a_folder_the_tools_cant_handle_is_refused_and_nothing_written(self):
+        # #284: the reads' folder may have such a path; the output folder may not.
+        out = os.path.join(self.dir, "Smith & Jones")
+        plan, written = assemblyconf.confs_from_reads(self.reads("S12", folder="my (reads)"), out=out)
+        self.assertEqual(plan.problems, [pathcheck.folder_problem(out, pathcheck.ASSEMBLY)])
+        self.assertIn('contains a space and "&"', plan.problems[0])
+        self.assertEqual(written, [])
+        self.assertFalse(os.path.exists(out))
 
     def test_an_existing_conf_is_refused_and_nothing_written(self):
         existing = os.path.join(self.out, "S12.conf")

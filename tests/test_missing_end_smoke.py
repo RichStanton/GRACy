@@ -71,7 +71,7 @@ class Conf(unittest.TestCase):
         (lists / "merlin_missing_end_remove.txt").write_text("endC\n")
         h.render_gap_conf(self.dir, reads_dir=reads, lists_dir=lists, report=lambda line: None,
                           missing_end=True)
-        gap_reads = self.dir / "gap_reads"
+        gap_reads = self.dir / h.GAP_READS_FOLDER
         self.assertEqual((gap_reads / "merlin_1.fastq").read_text(), "@keep/1\nACGT\n+\nIIII\n")
         self.assertEqual((gap_reads / "merlinVar_1.fastq").read_text(),
                          "@keep/1\nACGT\n+\nIIII\n@endC/1\nACGT\n+\nIIII\n")

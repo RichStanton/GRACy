@@ -58,11 +58,22 @@ whole selection, so that reads are never matched to the wrong partner.
 The reads must be uncompressed for every module except ENA submission, which needs them gzipped
 (`.fastq.gz`).
 
-### Avoid spaces in folder and file names
+### Naming output folders and samples
 
-Keep your reads and results in folders whose full path has no spaces, such as `/home/ana/hcmv_run1`.
-Assembly and annotation fail if there is a space anywhere in the path, because some of the tools they
-use can't read such a path.
+Your input files can be in any folder and have any name. For output folders and sample names, use only:
+
+- letters without accents
+- digits
+- `.`, `_` and `-`
+
+This applies to every folder in the output folder's path, such as `/home/ana/hcmv_run1`. The tools that
+assembly and annotation use can't work in a folder whose path has a space in it, for example. GRACy
+checks the path before anything runs, and names the characters it can't accept:
+
+```
+The output folder's path contains a space and "&", which the assembly tools can't handle. Choose a
+folder whose path has neither: /home/ana/Smith & Jones
+```
 
 ### While it runs
 

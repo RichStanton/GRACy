@@ -162,13 +162,20 @@ class ValueRules(ConfTestCase):
         problems = self.problems(self.template().replace("minLen\t50", "minLen\t5²"))
         self.assertEqual(problems, ["sample.conf line 13: minLen must be a whole number >= 0 or no, not '5²'"])
 
-    def test_project_name_becomes_a_folder_so_no_slash_or_whitespace(self):
-        # It names the sample folder and prefixes every output file.
-        for bad in ("a/b", "my sample"):
+    def test_project_name_becomes_a_folder_the_tools_can_handle(self):
+        # It names the sample folder, where the tools run, and prefixes every output file (#284).
+        for bad, why in (("a/b", '"/"'), ("my sample", "a space"), ("S1&S2", '"&"'), ("S1(b)", '"(" or ")"'),
+                         ("Zoë", '"ë"'), ("a/b c:d", '"/", a space or ":"')):
             with self.subTest(bad=bad):
                 problems = self.problems(self.template().replace("Project_name\tmerlin", "Project_name\t" + bad))
                 self.assertEqual(problems, [
-                    "sample.conf line 1: Project_name must not contain '/' or spaces, not %r" % bad])
+                    "sample.conf line 1: Project_name must not contain %s: %r" % (why, bad)])
+
+    def test_project_names_the_tools_can_handle(self):
+        for good in ("S1", "S_1.2-b", "S1+S2", "S1,2", "S=1", "S#1", "S@1", "S[1]"):
+            with self.subTest(good=good):
+                path = self.write(self.template().replace("Project_name\tmerlin", "Project_name\t" + good))
+                self.assertEqual(assemblyconf.load(path).project_name, good)
 
 
 class ReadPaths(ConfTestCase):

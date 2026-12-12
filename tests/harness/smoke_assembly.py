@@ -259,12 +259,16 @@ def filter_fastq(src, dst, remove):
     return kept, dropped
 
 
+# #284: reads can be in a folder called anything, so this one has what prinseq and SPAdes can't handle.
+GAP_READS_FOLDER = "gap reads (Smith & Jones's; 2026)"
+
+
 def render_gap_conf(run_dir, reads_dir=READS_DIR, lists_dir=GAP_LISTS, report=print, missing_end=False):
-    """Filter testDataset's reads by the committed name lists into <run_dir>/gap_reads and write a
+    """Filter testDataset's reads by the committed name lists into <run_dir>/GAP_READS_FOLDER and write a
     conf using them: merlin_* as the assembly reads, merlinVar_* as the fill reads (as usual).
     With `missing_end` (#116), the assembly reads also lose window C's pairs."""
     run_dir = Path(run_dir)
-    gap_reads = run_dir / "gap_reads"
+    gap_reads = run_dir / GAP_READS_FOLDER
     gap_reads.mkdir(parents=True, exist_ok=True)
     for stem in ("merlin", "merlinVar"):
         remove = set(Path(lists_dir, stem + "_remove.txt").read_text().split())

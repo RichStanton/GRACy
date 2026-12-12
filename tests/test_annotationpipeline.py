@@ -207,6 +207,24 @@ class TheInputsAreCheckedFirst(Batch):
         self.assertEqual(self.problems(batch_dir=""), [self.OUTPUT])
         self.assertEqual(self.problems(genomes=[], batch_dir=""), [self.FILES, self.OUTPUT])
 
+    def test_an_output_folder_blast_cant_handle(self):   # #284
+        for bad, why in (("my run", "a space"), ("a:b", '":"'), ("a\\b", "a backslash"), ('a"b', "a double quote")):
+            with self.subTest(bad=bad):
+                (text, detail), = self.problems(batch_dir=os.path.join(self.dir, bad))
+                self.assertIn("The output folder's path contains " + why, text)
+                self.assertIn("the annotation tools can't handle", text)
+                self.assertIn("letters without accents", detail)
+
+    def test_an_output_folder_only_assembly_refuses_is_fine(self):
+        self.assertEqual(self.problems(batch_dir=os.path.join(self.dir, "Zoë&(b)")), [])
+
+    def test_annotate_batch_refuses_it_too_and_writes_nothing(self):
+        with self.assertRaises(ValueError) as caught:
+            self.run_batch([self.missing("g.fasta")], batch_dir=os.path.join(self.dir, "my run"))
+        self.assertIn("contains a space", str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "my run")))
+        self.assertEqual(self.lines, [])
+
     def test_annotate_batch_raises_before_anything_runs_or_is_written(self):
         with self.assertRaises(ValueError) as caught:
             self.run_batch([], batch_dir="")
@@ -225,6 +243,80 @@ class Runner:
 
     def run(self, *args, **kwargs):
         self.calls.append(args)
+
+
+class GenomesCalledAnything(Batch):
+    """#284: makeblastdb can't read a file with a space in its name, so the scratch folder's copy has a plain
+    one. The outputs and messages keep the user's file name."""
+
+    NAMES = ("my genome (1).fasta", "g[1].fasta", "it's \"g\"*?.fasta", "gén:ome & co.fasta")
+
+    def genome(self, name, text=">g\nACGT\n"):
+        path = os.path.join(self.genomes, name)
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+    def stages_do_nothing(self):
+        """The genome completes without a tool; its copy is recorded."""
+        self.copies = []
+        for stage in ("_gene_models", "_lncrna"):
+            self.patch(stage, lambda *args: None)
+        self.patch("_proteins", lambda ctx, *args: [fh.close() for fh in ctx.files[:4]])
+        self.patch("_refine_gff", lambda suffixName: None)
+        real = ap._input_copy
+        self.patch("_input_copy", lambda *args: self.copies.append(real(*args)) or self.copies[-1])
+
+    def patch(self, name, value):
+        patcher = mock.patch.object(ap, name, value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_the_copy_has_a_plain_name_and_the_outputs_the_users(self):
+        self.stages_do_nothing()
+        for name in self.NAMES:
+            with self.subTest(name=name):
+                shutil.rmtree(self.batch_dir, ignore_errors=True)
+                os.mkdir(self.batch_dir)
+                with open(self.out(name + "_FAILED"), "w") as fh:   # an earlier run's marker goes
+                    fh.write("old\n")
+                result = ap.annotate_one(self.genome(name), self.settings(), log=self.lines.append)
+                self.assertTrue(result.ok, result.reason)
+                self.assertEqual(result.name, name)
+                self.assertEqual(self.copies[-1], os.path.join("input", "genome.fasta"))
+                self.assertEqual(sorted(os.listdir(self.batch_dir)), sorted(
+                    name + end for end in ("_annotation.gff", "_annotationWarnings.txt", "_cds.fasta",
+                                           "_proteins.fasta", "_logFile.txt", "_tools.log")))
+
+    def test_a_genome_file_error_names_the_users_file(self):
+        result = ap.annotate_one(self.genome("my genome.fasta", ""), self.settings(), log=self.lines.append)
+        self.assertEqual((result.ok, result.stage), (False, "gene models"))
+        self.assertIn("my genome.fasta is empty", result.reason)
+
+    REAL_TOOLS = toolrunner.ToolRunner(REPO + "/").argv("makeblastdb")[0]
+
+    @unittest.skipUnless(os.path.exists(REAL_TOOLS), "toolchain not installed (no %s)" % REAL_TOOLS)
+    def test_the_real_blast_and_exonerate_take_it(self):
+        # One of GRACy's own genes in a genome with the name this failed on.
+        install = os.path.join(self.dir, "install") + "/"
+        db = install + "src/scripts/annotation/proteinDB/"
+        os.makedirs(db)
+        shutil.copy(os.path.join(REPO, "src", "scripts", "annotation", "proteinDB", "UL83_models.fasta"), db)
+        name = "my genome (1).fasta"
+        genome = os.path.join(self.genomes, name)
+        shutil.copy(os.path.join(REPO, "data", "merlinReference", "hcmv_genome.fasta"), genome)
+        ctx = batch.SampleContext(name)
+        os.chdir(self.scratch)
+        files = [open(n, "w") for n in ("gff", "warn", "cds", "log")]
+        quiet = type("QuietLog", (), {"record": lambda self, *a, **k: None})()
+        copy = ap._input_copy(ctx, genome)
+        ap._gene_models(ctx, copy, [], name, *files, toolrunner.ToolRunner(REPO + "/", log=quiet), install,
+                        self.lines.append)
+        for fh in files:
+            fh.close()
+        with open("gff") as fh:
+            self.assertIn("ID=UL83_gene", fh.read())
+        self.assertEqual(ctx.warnings, [])
 
 
 class NoLocusStopsTheRest(Batch):
@@ -1171,7 +1263,7 @@ class TheGenomeIsUsedAsACopy(Batch):
 
     def test_no_tool_gets_the_users_genome(self):
         calls = self.run_it()
-        copy = os.path.join("input", "g.fasta")
+        copy = os.path.join("input", "genome.fasta")
         self.assertEqual([c for c in calls if c[0] == "makeblastdb"], [["makeblastdb", "-dbtype", "nucl", "-in", copy]])
         lncrna = [c for c in calls if c[0] == "python"]
         self.assertEqual(len(lncrna), 1)

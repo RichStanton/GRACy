@@ -117,6 +117,19 @@ class TheOutputFolder(ChoosingTheOutputFolder, WindowTestCase):
         self.press_run()
 
 
+class AFolderTheToolsCantHandle(WindowTestCase):
+
+    def test_nothing_runs_and_nothing_is_written(self):   # #284
+        self.select("my genome.fasta")
+        folder = os.path.join(self.dir, "my results")
+        self.ui.outputFolderEntry.setText(folder)
+        self.press_run()
+        self.assertEqual(self.calls, [])
+        self.assertFalse(os.path.exists(folder))
+        self.assertEqual(len(self.dialogs), 1)
+        self.assertIn("The output folder's path contains a space", self.dialogs[0][2])
+
+
 class ChoosingTheGenomes(WindowTestCase):
     """#162: choosing genomes again showed both selections while only the second ran, and a cancelled
     dialog emptied the selection while the list still showed it."""

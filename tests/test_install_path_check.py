@@ -122,10 +122,10 @@ class Order(unittest.TestCase):
         self.assertLess(lines.index(CHECK_LINE), next(i for i, l in enumerate(lines) if "GRACy.py" in l))
 
 
-class Readme(unittest.TestCase):
+class Manual(unittest.TestCase):
 
-    def test_requirement_is_documented(self):
-        with open(os.path.join(REPO, "README.md")) as fh:
+    def test_requirement_is_documented(self):   # in the README until #267
+        with open(os.path.join(REPO, "docs", "manual", "02-installing.md")) as fh:
             text = fh.read()
         self.assertIn("must not contain whitespace", text)
         for char in ('"', "'", "\\", "$", "`"):

@@ -50,7 +50,13 @@ typ="$here/.GRACy-manual.typ"
 trap 'rm -rf "$scratch" "$typ"' EXIT
 "$docsEnv/bin/pandoc" --standalone --from markdown --to typst \
 	--metadata title="GRACy — Genome Reconstruction and Annotation of Cytomegalovirus" \
-	--metadata subtitle="User manual" --toc --toc-depth=1 \
+	--metadata subtitle="User manual" --toc --toc-depth=1 --lua-filter "$here/pdf-links.lua" \
 	-o "$typ" "${chapters[@]}" || { echo "pandoc failed" >&2; exit 1; }
+# A link to a file would lead nowhere in the PDF (pdf-links.lua turns the chapters' links into its own).
+if dead=$(grep -oE '#link\("[^"]*"' "$typ" | grep -vE '"(https?:|mailto:)'); then
+	echo "These links lead nowhere in the PDF:" >&2
+	echo "$dead" >&2
+	exit 1
+fi
 "$docsEnv/bin/typst" compile --root "$here" "$typ" "$out" || { echo "typst failed" >&2; exit 1; }
 echo "Built $out (${#chapters[@]} chapters)"

@@ -27,8 +27,10 @@ every pull request that changes the manual and keeps it as an artifact.
 ## Screenshots
 
 The images in `img/` come from `screenshots.py`, which opens GRACy's windows without a display:
-`QT_QPA_PLATFORM=offscreen src/condaApp/bin/python docs/manual/screenshots.py`. Re-run it when a window
-changes, rather than taking screenshots by hand.
+`src/condaApp/bin/python docs/manual/screenshots.py`. Re-run it when a window changes, rather than
+taking screenshots by hand. The launcher's image needs Xvfb (`sudo apt install xvfb`) and is left as it
+is without it. Chapter 3's batch images come from a real genotyping run of about half a minute; `--quick`
+leaves them out.
 
 ## Keeping it current
 

@@ -294,6 +294,24 @@ class TheWindowDelegates(WindowTestCase):
         self.assertEqual(self.dialogs[0][1], "Invalid configuration files")
         self.assertIn("Bogus_key", self.dialogs[0][2])
 
+    def test_a_batch_folder_the_tools_cant_handle_runs_nothing(self):
+        # #284: the batch folder is the confs' folder, so that's what the message is about.
+        self.batch_dir = os.path.join(self.dir, "Smith & Jones")
+        os.mkdir(self.batch_dir)
+        calls = self.record_batches()
+        self.select(self.conf("a"))
+        self.ui.performAssembly()
+
+        self.assertEqual(calls, [])
+        self.assertTrue(self.ui.runButton.isEnabled())
+        self.assertEqual(os.listdir(self.batch_dir), ["a.conf"])
+        self.assertEqual(len(self.dialogs), 1)
+        text = self.dialogs[0][2]
+        self.assertIn("configuration files' folder", text)
+        self.assertIn('contains a space and "&"', text)
+        self.assertIn("Move them to a folder whose path has neither", text)
+        self.assertIn(text, self.ui.logArea.toPlainText())
+
     def test_the_end_of_batch_dialog_shows_the_results(self):
         failed = batch.SampleResult("a", ok=False, stage="2 (de novo assembly)", reason="spades exited 1",
                                     marker="/x/a/FAILED")
@@ -397,6 +415,16 @@ class CreatingSamplesFromReads(WindowTestCase):
             self.assertIn("a read 1 with no read 2", dialog.problemsArea.toPlainText())
             return assemblyQt.QtWidgets.QDialog.Rejected
         self.drive(check)
+
+    def test_an_output_folder_the_tools_cant_handle_disables_create(self):   # #284
+        def check(dialog):
+            self.fill_in(dialog)
+            dialog.outputEntry.setText(os.path.join(self.dir, "my batch"))
+            self.assertFalse(dialog.createButton.isEnabled())
+            self.assertIn("The output folder's path contains a space", dialog.problemsArea.toPlainText())
+            return assemblyQt.QtWidgets.QDialog.Rejected
+        self.drive(check)
+        self.assertEqual(os.listdir(self.batch_dir), [])
 
     def test_no_fill_reads(self):
         def check(dialog):

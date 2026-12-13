@@ -66,6 +66,34 @@ class TheInputsAreCheckedFirst(Run):
         self.assertEqual(problems, ["%s: not empty (a run never overwrites; choose a new folder)" % self.out])
         self.assertEqual(os.listdir(self.out), ["old.txt"])
 
+    def test_an_output_folder_the_tools_cant_handle(self):   # #284
+        self.sample("a")
+        self.out = os.path.join(self.dir, "Smith & Jones")
+        problems = fp.check_inputs(self.settings())
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn('The output folder\'s path contains a space and "&"', problems[0])
+        self.assertTrue(problems[0].endswith(": " + os.path.realpath(self.out)), problems[0])
+
+    def test_its_reported_with_the_other_problems_when_there_are_no_reads(self):
+        self.out = os.path.join(self.dir, "my results")
+        problems = fp.check_inputs(self.settings())
+        self.assertEqual(len(problems), 2, problems)
+        self.assertEqual(problems[0], "%s: no FASTQ pairs" % self.reads)
+        self.assertIn("contains a space", problems[1])
+
+    def test_a_reads_folder_called_anything_is_fine(self):
+        reads = os.path.join(self.dir, "Smith & Jones (it's 2026); é")
+        os.rename(self.reads, reads)
+        self.reads = reads
+        self.sample("a")
+        self.assertEqual(fp.check_inputs(self.settings()), [])
+
+    def test_a_sample_name_the_tools_cant_handle_names_the_users_read_file(self):
+        self.sample("a&b")
+        self.assertEqual(fp.check_inputs(self.settings()), [
+            "%s/a&b_1.fastq: the name 'a&b' can't be a Project_name (it must not contain \"&\"): rename the read "
+            "files" % self.reads])
+
     def test_an_empty_or_new_output_folder_is_fine(self):
         self.sample("a")
         self.assertEqual(fp.check_inputs(self.settings()), [])

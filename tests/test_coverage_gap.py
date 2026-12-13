@@ -13,6 +13,7 @@ left open. These tests cover everything that doesn't need the toolchain:
 """
 import importlib.util
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 HARNESS = REPO / "tests" / "harness"
 FIXTURES = REPO / "tests" / "fixtures" / "coverage_gap"
+sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
+
+import pathcheck  # noqa: E402
 
 
 def _load(name):
@@ -125,7 +129,7 @@ class FilteringAndConf(unittest.TestCase):
         (lists / "merlinVar_remove.txt").write_text("merlinVarGenome-1\n")
         conf = h.render_gap_conf(self.dir, reads_dir=reads, lists_dir=lists, report=lambda line: None)
         text = conf.read_text()
-        gap_reads = self.dir / "gap_reads"
+        gap_reads = self.dir / h.GAP_READS_FOLDER
         for line in ("Project_name\tmerlin\n",
                      "Read1_toAssemble\t%s/merlin_1.fastq\n" % gap_reads,
                      "Read2_toAssemble\t%s/merlin_2.fastq\n" % gap_reads,
@@ -136,6 +140,10 @@ class FilteringAndConf(unittest.TestCase):
             for mate in ("1", "2"):
                 self.assertEqual((gap_reads / ("%s_%s.fastq" % (stem, mate))).read_text(),
                                  "@keep/%s\nACGT\n+\nIIII\n" % mate)
+
+    def test_the_reads_folder_is_one_the_tools_cant_handle(self):
+        # #284: the gap runs show that reads can be in a folder called anything.
+        self.assertIn('contains a space, "(", "&"', pathcheck.folder_problem("/" + h.GAP_READS_FOLDER, pathcheck.ASSEMBLY))
 
     def test_mode_is_exclusive(self):
         for other in ("--variant-reads", "--with-failing-genome"):

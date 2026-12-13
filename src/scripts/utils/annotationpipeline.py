@@ -34,6 +34,7 @@ from toolpath import ensure_tool_path
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all, concat_files
 from textsort import sort_file_numeric_desc
 import batch
+import pathcheck
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,11 @@ def check_inputs(genomes, settings):
 	if settings.batch_dir.strip() == "":   # a blank entry: no folder chosen (#150)
 		problems.append(Problem("An output folder should be selected.",
 		                        "You should open the folder where all the produced output files will be saved"))
+	else:
+		problem = pathcheck.folder_problem(settings.batch_dir, pathcheck.ANNOTATION)   # BLAST runs in it (#284)
+		if problem:
+			problems.append(Problem(problem, "In the output folder's path, letters without accents, digits, "
+			                                 "'.', '_' and '-' always work.\nThe genomes can be anywhere."))
 	return problems
 
 
@@ -116,12 +122,12 @@ class GenomeFileError(ValueError):
 	"gene models" and the batch carries on."""
 
 
-def check_genome(path):
+def check_genome(path, name):
 	"""Refuse a genome file that isn't one FASTA genome sequence (#225): its first non-blank line must
 	start with '>', it must hold exactly one record, and that record must have sequence. Only the genome
 	given to annotate is checked. A leading comment is refused, not skipped: Biopython 1.86 skipped it
-	and 1.87 on raises. Raises GenomeFileError naming the file."""
-	name = os.path.basename(path)
+	and 1.87 on raises. Raises GenomeFileError calling it `name`: the user's file name, as `path` is the
+	copy (#284)."""
 	with open(path) as fh:
 		lines = [line.strip() for line in fh if line.strip()]
 	if not lines:
@@ -1202,12 +1208,13 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 def _input_copy(ctx, file2Annotate):
 	"""The genome every tool gets: a copy in the scratch folder's input/ subfolder, where makeblastdb
 	and the lncRNA step write their BLAST databases, never beside the user's genome, whose folder may be
-	read-only (#160). In a subfolder, so _deliver's <genome file name>* can't see it. Stage "gene
-	models", the first to read the genome, as before."""
+	read-only (#160). In a subfolder, so _deliver's <genome file name>* can't see it. Always called
+	genome.fasta, as makeblastdb can't read a file with a space in its name (#284). Stage "gene models",
+	the first to read the genome, as before."""
 	ctx.stage = "gene models"
 	remove_all("input")
 	os.mkdir("input")
-	copy = os.path.join("input", os.path.basename(file2Annotate))
+	copy = os.path.join("input", "genome.fasta")
 	shutil.copyfile(file2Annotate, copy)
 	return copy
 
@@ -1224,7 +1231,7 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
                  installationDirectory, log):
 	"""Stage "gene models": every locus in proteinDB/, in sorted file-name order (#246)."""
 	ctx.stage = "gene models"
-	check_genome(genomeName)
+	check_genome(genomeName, file2AnnotateName)
 
 	remove_files(installationDirectory+"src/scripts/annotation/proteinDB/._*")
 
@@ -1426,7 +1433,8 @@ def _lncrna(ctx, genomeName, suffixName, runner, installationDirectory):
 def _deliver(ctx, suffixName, outputFolder):
 	"""Stage "outputs": the genome's files (<genome file name>*) to the batch folder."""
 	ctx.stage = "outputs"
-	for path in sorted(glob.glob(suffixName+"*")):   # was `mv <genome>* <outputFolder>`
+	# was `mv <genome>* <outputFolder>`; escaped, as a file name may have [, * or ? in it (#284)
+	for path in sorted(glob.glob(glob.escape(suffixName)+"*")):
 		shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
 
 
@@ -1453,7 +1461,7 @@ def _annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample=
 	ctx.name = suffixName
 	ctx.sample_dir = outputFolder
 	ctx.marker_name = suffixName+"_FAILED"
-	remove_files(os.path.join(outputFolder, ctx.marker_name))   # a re-run starts without the old marker
+	remove_files(glob.escape(os.path.join(outputFolder, ctx.marker_name)))   # a re-run starts without the old marker
 	logFile = open(os.path.join(outputFolder, suffixName+"_logFile.txt"), "w")
 	ctx.files.append(logFile)
 	ctx.logFile = logFile

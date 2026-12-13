@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "utils")
@@ -118,6 +119,20 @@ class ASampleThatFailsTheInputCheck(BatchFolder):
         assemblypipeline.assemble_batch(configs, self.settings(), log=self.lines.append,
                                         on_sample=lambda c: started.append(c.project_name))
         self.assertEqual(started, ["first", "second"])
+
+
+class AFolderTheToolsCantHandle(BatchFolder):
+    """#284: SPAdes and BLAST work from the batch folder's real path, so an awkward one is refused."""
+
+    def test_nothing_runs_and_nothing_is_written(self):
+        self.batch_dir = os.path.join(self.dir, "Smith & Jones")
+        os.mkdir(self.batch_dir)
+        conf = self.conf("cut", CUT_RECORD)
+        with self.assertRaises(ValueError) as cm:
+            self.run_batch(conf)
+        self.assertIn('contains a space and "&"', str(cm.exception))
+        self.assertEqual(os.listdir(self.batch_dir), ["cut.conf"])
+        self.assertEqual(self.lines, [])
 
 
 class OneSample(BatchFolder):
@@ -306,6 +321,131 @@ class IntermediateFiles(BatchFolder):
 
 
 
+STAGES = ("_clean_reads", "_denovo_assembly", "_scaffold", "_first_consensus", "_refine_assembly", "_final_consensus")
+
+
+class ReadsCalledAnything(BatchFolder):
+    """#284: prinseq passes its input's path to `sh`, so every stage gets the conf's reads through links
+    with plain names, in the sample's readLinks folder."""
+
+    NAMES = ("assembly_1.fastq", "assembly_2.fastq", "fill_1.fastq", "fill_2.fastq")
+
+    def setUp(self):
+        super().setUp()
+        self.seen = {}   # stage -> the read paths it got
+
+    def conf(self, project="s", fill=True, **switches):
+        """A conf whose reads are in an awkwardly named folder; without `fill`, no fill reads."""
+        path = super().conf(project, **switches)
+        self.reads = os.path.join(self.dir, "Smith & Jones (it's 2026); é")
+        os.rename(os.path.join(self.dir, project + "_reads"), self.reads)
+        with open(path) as fh:
+            text = fh.read().replace(os.path.join(self.dir, project + "_reads"), self.reads)
+        if not fill:
+            text = "".join(line for line in text.splitlines(True) if "toFill" not in line)
+        with open(path, "w") as fh:
+            fh.write(text)
+        return path
+
+    def watch_stages(self, failing=None):
+        """Replace the six stages: each records the reads it was given, and whether they can be read."""
+        for name in STAGES:
+            def stage(s, name=name):
+                reads = (s.read1, s.read2, s.read1_toFill, s.read2_toFill)
+                self.assertEqual(reads, (s.config.read1, s.config.read2, s.config.read1_to_fill, s.config.read2_to_fill))
+                self.seen[name] = reads
+                self.contents = [open(path).close() or os.path.realpath(path) for path in reads if path]
+                s.ctx.stage = name
+                if name == failing:
+                    raise RuntimeError("stopped")
+            real = getattr(assemblypipeline, name)
+            setattr(assemblypipeline, name, stage)
+            self.addCleanup(setattr, assemblypipeline, name, real)
+
+    def run_sample(self, conf, **settings):
+        return assemblypipeline.assemble_batch(assemblyconf.load_all([conf]), self.settings(**settings),
+                                               log=self.lines.append)[0]
+
+    def links(self):
+        return os.path.join(self.batch_dir, "s", "readLinks")
+
+    def user_reads(self):
+        return [os.path.join(self.reads, n) for n in
+                ("merlin_1.fastq", "merlin_2.fastq", "merlinVar_1.fastq", "merlinVar_2.fastq")]
+
+    def test_every_stage_gets_the_links(self):
+        self.watch_stages()
+        result = self.run_sample(self.conf())
+        self.assertTrue(result.ok, result.reason)
+        expected = tuple(os.path.join(self.links(), n) for n in self.NAMES)
+        self.assertEqual(self.seen, {name: expected for name in STAGES})
+        self.assertEqual(self.contents, [os.path.realpath(p) for p in self.user_reads()])
+
+    def test_a_conf_with_no_fill_reads(self):
+        self.watch_stages()
+        result = self.run_sample(self.conf(fill=False, Refine_assembly="no"))
+        self.assertTrue(result.ok, result.reason)
+        self.assertEqual(self.seen["_refine_assembly"][2:], (None, None))
+
+    def test_the_log_shows_the_real_paths(self):
+        self.watch_stages()
+        self.run_sample(self.conf())
+        with open(os.path.join(self.batch_dir, "s", "logFile.log")) as fh:
+            log = fh.read()
+        read1, read2, fill1, fill2 = self.user_reads()
+        self.assertIn("Read1 fastq: %s\nRead2 fastq: %s\n" % (read1, read2), log)
+        self.assertIn("Fill read1 fastq: %s\nFill read2 fastq: %s\n" % (fill1, fill2), log)
+
+    def test_the_links_are_removed_when_the_sample_completes_and_the_reads_are_not(self):
+        self.watch_stages()
+        self.run_sample(self.conf())
+        self.assertFalse(os.path.lexists(self.links()))
+        for path in self.user_reads():
+            with open(path) as fh:
+                self.assertEqual(fh.read(), GOOD_RECORD)
+
+    def test_they_are_kept_with_the_intermediate_files(self):
+        self.watch_stages()
+        self.run_sample(self.conf(), keep_intermediate=True)
+        self.assertEqual(sorted(os.listdir(self.links())), sorted(self.NAMES))
+
+    def test_a_failed_samples_links_are_replaced_by_the_next_run(self):
+        self.watch_stages(failing="_refine_assembly")
+        conf = self.conf()
+        self.assertFalse(self.run_sample(conf).ok)
+        self.assertEqual(sorted(os.listdir(self.links())), sorted(self.NAMES))
+        os.remove(os.path.join(self.links(), "fill_2.fastq"))
+        os.symlink("/nowhere/old.fastq", os.path.join(self.links(), "fill_2.fastq"))   # an earlier conf's reads
+        self.run_sample(conf)
+        self.assertEqual(self.contents, [os.path.realpath(p) for p in self.user_reads()])
+
+    def test_with_filtering_off_stage_1_links_to_the_reads_themselves(self):
+        # 1_cleanReads/qualityFiltered_*.fq is kept, so it mustn't go through links that are removed.
+        for name in STAGES[1:]:
+            real = getattr(assemblypipeline, name)
+            setattr(assemblypipeline, name, lambda s: None)
+            self.addCleanup(setattr, assemblypipeline, name, real)
+        result = self.run_sample(self.conf(Reads_quality_filter="no"))
+        self.assertTrue(result.ok, result.reason)
+        for mate in "12":
+            link = os.path.join(self.batch_dir, "s", "1_cleanReads", "qualityFiltered_%s.fq" % mate)
+            self.assertEqual(os.readlink(link), os.path.join(self.reads, "merlin_%s.fastq" % mate))
+
+    def test_a_folder_that_cant_hold_links_uses_the_reads_paths(self):
+        # e.g. a USB disk formatted as exFAT: plainly named reads worked there before #284.
+        self.watch_stages()
+        conf = self.conf()
+
+        def refuse(*args, **kwargs):
+            raise PermissionError(1, "Operation not permitted")
+        with unittest.mock.patch.object(assemblypipeline.os, "symlink", refuse):
+            result = self.run_sample(conf)
+        self.assertTrue(result.ok, result.reason)
+        self.assertEqual(self.seen["_clean_reads"], tuple(self.user_reads()))
+        with open(os.path.join(self.batch_dir, "s", "logFile.log")) as fh:
+            self.assertIn("could not be linked", fh.read())
+
+
 class LogFileText(BatchFolder):
     """#128: logFile.log's lines each end in a newline, and a failure is reported once, by the error.
 
@@ -334,9 +474,10 @@ class LogFileText(BatchFolder):
     def test_the_header_lines_each_have_their_own_line(self):
         result, text = self.fail_in(0)
         lines = [l for l in text.splitlines() if l.strip()]
-        self.assertEqual([l.split(":")[0] for l in lines[:5]],
-                         ["Date", "Sample name", "Read1 fastq", "Read2 fastq", "Quality filtering"])
-        self.assertEqual(lines[4], "Quality filtering: no")
+        self.assertEqual([l.split(":")[0] for l in lines[:7]],
+                         ["Date", "Sample name", "Read1 fastq", "Read2 fastq", "Fill read1 fastq",
+                          "Fill read2 fastq", "Quality filtering"])
+        self.assertEqual(lines[6], "Quality filtering: no")
         self.assertTrue(lines[2].endswith("merlin_1.fastq"), lines[2])
         self.assertEqual(text.count("ERROR in stage 2 (de novo assembly)"), 1)
 

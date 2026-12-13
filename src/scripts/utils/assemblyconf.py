@@ -11,6 +11,7 @@ import tempfile
 from dataclasses import dataclass, field as dataclass_field
 from typing import Optional
 
+import pathcheck
 import readpairs
 
 SWITCH = "switch"
@@ -105,9 +106,19 @@ def _convert(kind, value, conf_dir):
         if not os.path.isfile(path):
             raise ValueError("names a file that does not exist: %s" % path)
         return path
-    if kind == TEXT and ("/" in value or any(c.isspace() for c in value)):
-        raise ValueError("must not contain '/' or spaces, not %r" % value)
+    if kind == TEXT:
+        problem = name_problem(value)
+        if problem:
+            raise ValueError("%s: %r" % (problem, value))
     return value
+
+
+def name_problem(name):
+    """What a Project_name must not contain, if `name` does, or None (#284). It names the sample's folder,
+    where the tools run, so it can't have what they can't handle in a path. Refused, never changed: it
+    identifies the sample's results."""
+    names = (['"/"'] if "/" in name else []) + pathcheck.found(name, pathcheck.ASSEMBLY)
+    return "must not contain " + pathcheck.listed(names, "or") if names else None
 
 
 def load(path):
@@ -340,6 +351,10 @@ def plan_confs(reads, fill=(), no_fill=False, template=DEFAULT_TEMPLATE, out="")
         problems.append("No assembly reads selected")
     if not out or not out.strip():
         problems.append("No output folder selected")
+    else:
+        bad_folder = pathcheck.folder_problem(out, pathcheck.ASSEMBLY)   # the tools will run in it (#284)
+        if bad_folder:
+            problems.append(bad_folder)
     template_lines = None
     if not os.path.isfile(template):
         problems.append("template %s: no such file" % template)
@@ -359,8 +374,10 @@ def plan_confs(reads, fill=(), no_fill=False, template=DEFAULT_TEMPLATE, out="")
     out = os.path.abspath(out) if out and out.strip() else ""
     for prefix, one, two in assembly:
         name = _sample_name(prefix)
-        if not name or any(c.isspace() for c in name):
-            problems.append("%s: the name %r can't be a Project_name (it needs a name with no spaces)" % (one, name))
+        bad_name = name_problem(name)
+        if not name or bad_name:
+            problems.append("%s: the name %r can't be a Project_name (it %s): rename the read files"
+                            % (one, name, bad_name or "is empty"))
             continue
         names.setdefault(name, []).append(one)
         if no_fill:

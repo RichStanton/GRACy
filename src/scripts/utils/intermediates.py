@@ -11,6 +11,9 @@ removed is a warning, never a failure. The decisions are on #129.
 import os
 import shutil
 
+# Links to the conf's reads with plain names, made by every run for the tools (#284).
+READ_LINKS = "readLinks"
+
 STAGE_FOLDERS = ("1_cleanReads", "2_spadesAssembly", "3_scaffoldsOrientation", "4_createConsensus",
                  "5_refineAssembly", "6_createConsensus")
 
@@ -56,6 +59,19 @@ def remove_intermediates(sample_dir, project_name):
     return files, size
 
 
+def remove_read_links(sample_dir):
+    """Remove the links in READ_LINKS, never the reads they point to, then the folder, unless someone put
+    something else there. Not counted with the files removed: they hold nothing."""
+    folder = os.path.join(sample_dir, READ_LINKS)
+    if not os.path.isdir(folder):
+        return
+    for entry in os.listdir(folder):
+        if os.path.islink(os.path.join(folder, entry)):
+            os.remove(os.path.join(folder, entry))
+    if not os.listdir(folder):
+        os.rmdir(folder)
+
+
 def log_line(files, size):
     """The sample log's line saying what was removed (#129)."""
     mb = size / (1024 * 1024)
@@ -71,6 +87,7 @@ def clean_up(sample_dir, project_name):
     """Remove the sample's intermediate files, best effort; return (text for logFile.log, warnings
     for the batch summary). A file that can't be removed stops the clean-up and gives a warning."""
     try:
+        remove_read_links(sample_dir)
         return log_line(*remove_intermediates(sample_dir, project_name)), []
     except OSError as exc:
         return ("WARNING! Intermediate files not all removed (Leave intermediate files: No): %s: %s\n"

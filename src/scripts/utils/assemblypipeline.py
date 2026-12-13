@@ -16,7 +16,7 @@ import glob
 import os
 import shutil
 import traceback
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from Bio import SeqIO
 
@@ -29,6 +29,7 @@ from fastqcheck import check_pair
 import qualityfilter
 import genomeends
 import intermediates
+import pathcheck
 import gapreport
 import pileupcap
 import endrebuild
@@ -210,8 +211,9 @@ def _clean_reads(s):
 				shutil.copy(read2, clean2)
 				_fix_casava_names(clean1, clean2, runner, installationDirectory)
 			else:
-				os.symlink(read1, clean1)
-				os.symlink(read2, clean2)
+				# to the reads themselves: these links are kept, readLinks/ isn't (#284)
+				os.symlink(s.conf_reads[0], clean1)
+				os.symlink(s.conf_reads[1], clean2)
 
 
 def _denovo_assembly(s):
@@ -701,9 +703,10 @@ def _final_consensus(s):
 
 
 class _Sample:
-	"""What every stage of one sample needs: its conf, the run settings and the open log and runner."""
+	"""What every stage of one sample needs: its conf, with the reads linked (_link_reads), the paths the
+	conf gave for the reads to assemble, the run settings and the open log and runner."""
 
-	def __init__(self, config, settings, ctx, log, runner, logFile):
+	def __init__(self, config, conf_reads, settings, ctx, log, runner, logFile):
 		self.config = config
 		self.settings = settings
 		self.ctx = ctx
@@ -714,8 +717,30 @@ class _Sample:
 		self.installationDirectory = settings.installation_directory
 		self.threads = str(settings.threads)
 		self.batch_dir = settings.batch_dir
+		self.conf_reads = conf_reads
 		self.read1, self.read2 = config.read1, config.read2
 		self.read1_toFill, self.read2_toFill = config.read1_to_fill, config.read2_to_fill   # None: not given
+
+
+def _link_reads(config, sample_dir, logFile):
+	"""`config` with its reads replaced by links to them with plain names, in the sample's readLinks folder,
+	so that they can be anywhere and called anything (#284): prinseq passes its input's path to `sh`. A
+	folder that can't hold links (e.g. on exFAT) gets the reads' own paths, as before."""
+	folder = os.path.join(sample_dir, intermediates.READ_LINKS)
+	links = {}
+	try:
+		intermediates.remove_read_links(sample_dir)   # an earlier run's, perhaps to other reads
+		os.makedirs(folder, exist_ok=True)
+		for field, name in (("read1", "assembly_1.fastq"), ("read2", "assembly_2.fastq"),
+		                    ("read1_to_fill", "fill_1.fastq"), ("read2_to_fill", "fill_2.fastq")):
+			path = getattr(config, field)
+			if path is not None:
+				links[field] = os.path.join(folder, name)
+				os.symlink(path, links[field])
+	except OSError as exc:
+		logFile.write("The reads could not be linked into "+intermediates.READ_LINKS+"/, so the tools get their own paths: "+str(exc)+"\n")
+		return config
+	return replace(config, **links)
 
 
 def _run_sample(config, settings, log, ctx):
@@ -737,14 +762,17 @@ def _run_sample(config, settings, log, ctx):
 	ctx.logFile = logFile
 	open('tools.log', 'w').close()
 	runner = ToolRunner(settings.installation_directory, log=SampleLog(logFile, os.path.join(ctx.sample_dir, 'tools.log')))
-	s = _Sample(config, settings, ctx, log, runner, logFile)
-	read1, read2, read1_toFill, read2_toFill = s.read1, s.read2, s.read1_toFill, s.read2_toFill
+	read1, read2, read1_toFill, read2_toFill = config.read1, config.read2, config.read1_to_fill, config.read2_to_fill
 
 	now = datetime.datetime.now()
 	logFile.write("Date: "+now.strftime("%Y-%m-%d")+"\n")
 	logFile.write("Sample name: "+projectName+"\n")
 	logFile.write("Read1 fastq: "+read1+"\n")
-	logFile.write("Read2 fastq: "+read2+"\n\n\n")
+	logFile.write("Read2 fastq: "+read2+"\n")
+	if read1_toFill is not None:
+		logFile.write("Fill read1 fastq: "+read1_toFill+"\n")
+		logFile.write("Fill read2 fastq: "+read2_toFill+"\n")
+	logFile.write("\n\n")
 
 	# Both pairs the conf names, whichever stages are switched on (#86): the reads to assemble,
 	# and the reads stage 5 fills gaps with (often the same files; optional with stage 5 off, #15).
@@ -753,6 +781,7 @@ def _run_sample(config, settings, log, ctx):
 	if read1_toFill is not None and (read1_toFill, read2_toFill) != (read1, read2):
 		check_pair(read1_toFill, read2_toFill)
 
+	s = _Sample(_link_reads(config, ctx.sample_dir, logFile), (read1, read2), settings, ctx, log, runner, logFile)
 	_clean_reads(s)
 	_denovo_assembly(s)
 	_scaffold(s)
@@ -813,7 +842,11 @@ def assemble_batch(configs, settings, log=print, on_sample=None):
 	A sample that fails gets a FAILED marker and an ok=False result, and the batch moves on. At the
 	end the summary is written to batch_summary.txt in the batch folder and passed to `log`.
 	`on_sample(config)` is called as each sample starts. Gives the caller's working directory back.
+	Raises ValueError, before anything runs, if the batch folder's path is one the tools can't handle.
 	"""
+	problem = pathcheck.folder_problem(settings.batch_dir, pathcheck.ASSEMBLY)   # SPAdes and BLAST run in it (#284)
+	if problem:
+		raise ValueError(problem)
 	ensure_tool_path(settings.installation_directory)
 	here = os.getcwd()
 	results = []

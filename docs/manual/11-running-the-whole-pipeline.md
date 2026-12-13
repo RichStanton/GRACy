@@ -43,6 +43,12 @@ results/1_readsFiltering/  2_assembly/  3_genotyping/  4_annotation/  5_snpCalli
 
 Each stage folder holds what that stage's window would have written, including its
 `batch_summary.txt`. A sample that fails a stage skips only the stages that need it: genotyping
-still runs after a failed assembly, for example. The other samples carry on. The exit code is 0 if every
-sample completed every stage (warnings allowed), and 1 otherwise. ENA submission isn't part of the run:
+still runs after a failed assembly, for example. The other samples carry on.
+
+A sample with no HCMV reads, such as a negative control, gets a warning from reads filtering, and its other
+stages are listed as `skipped (no reads match HCMV)`. If filtering leaves no reads at all, they are
+`skipped (no reads left after filtering)`.
+
+The exit code is 0 if every sample completed every stage (warnings allowed), not counting those two kinds
+of skipped stage, and 1 otherwise. ENA submission isn't part of the run:
 it publishes data, so it stays a deliberate step.

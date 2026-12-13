@@ -169,8 +169,10 @@ sample with the files `merlin_1.fastq` and `merlin_2.fastq` gives:
 | *name*`.png` | The plot, if you made one. |
 
 A failed sample leaves `merlin_1_FAILED` instead of an ID card ([chapter
-3](03-launching-and-the-gui.md#finding-out-why-a-sample-failed)). A sample in which no read matches HCMV
-fails, with the reason `samtools depth reported no covered positions`.
+3](03-launching-and-the-gui.md#finding-out-why-a-sample-failed)).
+
+A sample in which no read matches HCMV, such as a negative control, isn't a failure. It completes with the
+warning **no reads match HCMV (Merlin)**, and its ID card lists the genes with no genotypes.
 
 ## Reading the results
 

@@ -301,6 +301,7 @@ class _Sample:
 		self.logFile = logFile
 		self.prefix = prefix
 		self.suffixCode = _suffix(settings)
+		self.noReadsLeft = False   # set by the step that removed the last one (#289)
 		self.readsFiles = reads_files(prefix, settings)   # the filtered pair, then any deduplicated one
 		self.outputFolder = outputFolder
 		self.datasetStatistics = datasetStatistics   # the sample's summary values: datasetStatistics[dataset]
@@ -309,10 +310,33 @@ class _Sample:
 		self.bowtie2Ref = settings.bowtie_index
 
 
+def _warn(s, text, reason):
+	"""Give the completed sample a warning: in its log, the batch summary and the log area. `reason`
+	says why the later modules have nothing to work on (batch.NO_...; the first one stands)."""
+	s.ctx.warnings.append(text)
+	s.ctx.no_reads = s.ctx.no_reads or reason
+	s.logFile.write("WARNING: "+text+"\n")
+	s.log("Warning: "+text)
+
+
+def _count_left(s, reads1, step):
+	"""The read pairs left after a step, and their two summary values. A step that leaves none gives a
+	warning, and the later steps have nothing to do (#289)."""
+	s.numberOfReads = count_lines(reads1)/2
+	s.datasetStatistics.append(str(s.numberOfReads))
+	s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
+	s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
+	if s.numberOfReads == 0 and not s.noReadsLeft:
+		s.noReadsLeft = True
+		_warn(s, "no reads left after "+step, batch.NO_READS_LEFT)
+
+
 def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description):
 	"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:
 	mean depth, reads mapping, % of readsNumber (the pair's own read count, #76), bases
-	covered, % of Merlin."""
+	covered, % of Merlin. All 0, with no plot, when there are no reads or none matches HCMV (#289)."""
+	if s.noReadsLeft:
+		return ["0.0", "0.0", "0.00", "0.0", "0.00"]
 	s.log( "Performing alignment for "+description)
 	def alignmentProgress(step):
 		s.log( "Done!")
@@ -327,9 +351,16 @@ def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description):
 	# (breadth) on the same output, now one depth file read in Python (#46).
 	s.runner.run("samtools", "depth", "-d", "10000000", "alignment_140875_sorted.bam", stdout="depth_140875.txt")
 	s.runner.run("samtools", "depth", "-a", "-d", "10000000", "alignment_140875_sorted.bam", stdout="coverage_140875.txt")
-	from coverageplot import plot_coverage   # numpy and matplotlib only when a plot is drawn (#133)
-	plot_coverage("coverage_140875.txt", plotName)
 	avCov = average_depth("depth_140875.txt")
+	if avCov is None:
+		avCov = 0.0
+		if s.ctx.no_reads is None:   # one warning, for the first reads with none
+			_warn(s, "no %s match HCMV (Merlin)" % ("reads" if description == "original reads" else description),
+			      batch.NO_HCMV_READS)
+		s.logFile.write("No coverage plot for "+description+": none of them match HCMV\n")
+	else:
+		from coverageplot import plot_coverage   # numpy and matplotlib only when a plot is drawn (#133)
+		plot_coverage("coverage_140875.txt", plotName)
 	s.log( "Done!")
 	print("Average coverage for "+description, avCov)
 	# Was `samtools view -F 4 | wc -l`: -c counts the same records.
@@ -402,13 +433,7 @@ def _host_removal(s):
 
 		s.log( "Calculating the number of host free reads")
 
-		lineCount = count_lines("tempReads_140875_1.fastq")
-
-		s.numberOfReads = lineCount/2
-		s.datasetStatistics.append(str(s.numberOfReads))
-		s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
-
-		s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
+		_count_left(s, "tempReads_140875_1.fastq", "host reads removal")
 
 
 def _trimming(s):
@@ -417,30 +442,27 @@ def _trimming(s):
 		s.log( "Trimming reads for dataset "+s.prefix)
 
 		s.ctx.stage = "trimming"
-		print("Performing trim_galore")
-		if s.settings.adapter1 and s.settings.adapter2:   # both or neither: check_inputs
-			adpt1 = s.settings.adapter1
-			adpt2 = s.settings.adapter2
-			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
-
+		if s.noReadsLeft:
+			s.log( "Skipped: no reads left")   # trim_galore fails on empty files (#289)
 		else:
-			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
+			print("Performing trim_galore")
+			if s.settings.adapter1 and s.settings.adapter2:   # both or neither: check_inputs
+				adpt1 = s.settings.adapter1
+				adpt2 = s.settings.adapter2
+				s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
-		s.log( "Done!")
+			else:
+				s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")
 
-		os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
-		os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
-		remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
+			s.log( "Done!")
+
+			os.replace("tempReads_140875_1_val_1.fq", "tempReads_140875_1.fastq")
+			os.replace("tempReads_140875_2_val_2.fq", "tempReads_140875_2.fastq")
+			remove_files("tempReads_140875_1.fastq_trimming_report.txt", "tempReads_140875_2.fastq_trimming_report.txt")
 
 		s.log( "Calculating the number reads after trimming")
 
-		lineCount = count_lines("tempReads_140875_1.fastq")
-
-		s.numberOfReads = lineCount/2
-		s.datasetStatistics.append(str(s.numberOfReads))
-		s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
-
-		s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
+		_count_left(s, "tempReads_140875_1.fastq", "adaptor trimming")
 
 	s.filteredReadsNumber = s.numberOfReads   # after host removal and trimming, whichever ran (#76)
 
@@ -452,24 +474,23 @@ def _deduplication(s):
 		s.log( "Performing deduplication on dataset "+s.prefix)
 
 		s.ctx.stage = "deduplication"
-		with open("dedupTemplate.txt", "w") as fh:
-			fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
 		s.dedupFileName1, s.dedupFileName2 = s.readsFiles[1]
-		s.runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", s.dedupFileName1, "-p", s.dedupFileName2)
-		remove_files("dedupTemplate.txt")
+		if s.noReadsLeft:
+			s.log( "Skipped: no reads left")
+			for name in s.readsFiles[1]:   # delivered, empty, like the filtered reads (#289)
+				open(name, "w").close()
+		else:
+			with open("dedupTemplate.txt", "w") as fh:
+				fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
+			s.runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", s.dedupFileName1, "-p", s.dedupFileName2)
+			remove_files("dedupTemplate.txt")
 
-		s.log( "Done!")
+			s.log( "Done!")
 
 		s.log( "Calculating the number reads after deduplicating for dataset "+s.prefix)
 
-		lineCount = count_lines(s.dedupFileName1)
-
-		s.numberOfReads = lineCount/2
+		_count_left(s, s.dedupFileName1, "deduplication")
 		s.dedupReadsNumber = s.numberOfReads
-		s.datasetStatistics.append(str(s.numberOfReads))
-		s.datasetStatistics.append(format_percent(s.numberOfReads, s.originalReadsNumber))
-
-		s.log( "Done!...... Number of reads: "+str(s.numberOfReads)+"")
 
 
 def _merlin_filtered(s):

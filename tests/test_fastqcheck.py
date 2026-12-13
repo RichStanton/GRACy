@@ -123,6 +123,16 @@ class CheckPair(unittest.TestCase):
         r2 = self.write("s_2.fastq", fastq_lines(600, mate=2))
         self.assertEqual(fastqcheck.check_pair(r1, r2), 600)
 
+    def test_a_file_with_no_reads_is_refused_by_name(self):   # #289
+        for empty in ([], ["\n", "\n"]):
+            for names in (("neg_1.fastq",), ("neg_2.fastq",), ("neg_1.fastq", "neg_2.fastq")):
+                with self.subTest(empty=empty, names=names):
+                    pair = [self.write(name, empty if name in names else fastq_lines(600, mate=mate))
+                            for mate, name in enumerate(("neg_1.fastq", "neg_2.fastq"), 1)]
+                    with self.assertRaises(fastqcheck.FastqError) as cm:
+                        fastqcheck.check_pair(*pair)
+                    self.assertEqual(str(cm.exception), "%s: holds no reads" % names[0])
+
     def test_a_blank_line_between_records_fails(self):
         lines = fastq_lines(600)
         lines.insert(8, "\n")   # before record 3

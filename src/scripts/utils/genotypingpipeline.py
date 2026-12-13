@@ -297,6 +297,18 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	runner.run("samtools", "depth", "alignmenthsbfy43223_sorted.bam", stdout="alignmenthsbfy43223.depth")
 
 	avCov = average_depth("alignmenthsbfy43223.depth")
+	if avCov is None:
+		# A negative sample, not a failure (#289): an ID card with no genotypes, and a warning.
+		warning = batch.NO_HCMV_READS+" (Merlin)"
+		ctx.warnings.append(warning)
+		ctx.no_reads = batch.NO_HCMV_READS
+		logFile.write("WARNING: "+warning+"\n")
+		log("Warning: "+warning+"\n")
+		outfile.write("".join(gene+"\n" for gene in orderedHyperLoci))
+		outfile.close()
+		remove_files("alignmenthsbfy43223.*")
+		_finish(fileRoot1, dedupFile1, dedupFile2, logFile, outputFolder)
+		return
 	detectionTreshold = float(avCov*settings.detection_threshold)
 
 	log("Average coverage for deduplicated reads: "+str(avCov)+"\n")
@@ -410,6 +422,11 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 		ctx.warnings.append(warning)
 		log("Warning: "+warning+"\n")
 
+	_finish(fileRoot1, dedupFile1, dedupFile2, logFile, outputFolder)
+
+
+def _finish(fileRoot1, dedupFile1, dedupFile2, logFile, outputFolder):
+	"""A completed sample's last steps: close its log, clear the scratch folder, deliver its ID card."""
 	now = datetime.datetime.now()
 	logFile.write("Genotyping sample "+fileRoot1+"  ended at "+now.strftime("%H:%M")+"\n")
 	logFile.close()

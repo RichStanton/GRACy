@@ -17,11 +17,14 @@ from toolrunner import ToolError
 
 MARKER_NAME = "FAILED"
 SUMMARY_NAME = "batch_summary.txt"
+# Why a completed sample gives the later modules nothing to work on (#289): SampleResult.no_reads.
+NO_HCMV_READS = "no reads match HCMV"
+NO_READS_LEFT = "no reads left after filtering"
 
 
 class SampleResult:
     def __init__(self, name, ok, stage=None, reason=None, marker=None, warnings=None, log=None,
-                 genome=None):
+                 genome=None, no_reads=None):
         self.name = name
         self.ok = ok
         self.stage = stage
@@ -30,6 +33,7 @@ class SampleResult:
         self.warnings = list(warnings or [])   # a completed sample's warnings, one phrase each (#123)
         self.log = log         # path of the sample's log file, where its warnings are detailed
         self.genome = genome   # path of the genome this run delivered, or None (stage 6 off, #14)
+        self.no_reads = no_reads   # NO_HCMV_READS or NO_READS_LEFT (#289), or None
 
 
 class SampleContext:
@@ -44,6 +48,7 @@ class SampleContext:
         self.files = []            # files to close when the sample ends, however it ends
         self.warnings = []         # phrases for the batch summary, added as the log records them (#123)
         self.genome = None         # the genome delivered to the batch folder, once stage 6 has (#14)
+        self.no_reads = None       # NO_HCMV_READS or NO_READS_LEFT, once known (#289)
 
     def close(self):
         for fh in self.files:
@@ -59,7 +64,8 @@ def record_success(ctx):
     log = None
     if ctx.sample_dir is not None and ctx.logFile is not None:
         log = os.path.join(ctx.sample_dir, os.path.basename(ctx.logFile.name))
-    return SampleResult(ctx.name, ok=True, warnings=ctx.warnings, log=log, genome=ctx.genome)
+    return SampleResult(ctx.name, ok=True, warnings=ctx.warnings, log=log, genome=ctx.genome,
+                        no_reads=ctx.no_reads)
 
 
 def record_failure(ctx, exc, traceback_text):

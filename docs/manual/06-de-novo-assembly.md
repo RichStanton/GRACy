@@ -318,11 +318,11 @@ that end came from, in case it looks unusual.
 We removed all the reads from a stretch of 1,000 bases in the middle of `merlin`. Its log then has:
 
 ```
-WARNING! The following ranges were not closed during the assembly refining step:
-117477-118511 (joinScaffolds_careful.py and joinScaffolds.py both failed)
+WARNING! 1 gap left open. Positions in merlin_genome.fasta:
+119985-121019 (joinScaffolds_careful.py and joinScaffolds.py both failed)
 ```
 
-Each line has the position of the gap, and why it is still open:
+Each line has the position of the gap in the delivered genome, and why it is still open:
 
 | Reason | What it means |
 |:---|:---|
@@ -330,10 +330,17 @@ Each line has the position of the gap, and why it is still open:
 | `within 3 kb of a genome end, not tried` | The methods need sequence on both sides, so gaps this close to an end are only reported. |
 | `joined piece …` | A sequence was built, but it was too short or didn't fit on both sides, so it wasn't used. |
 
-**The positions are not those of the delivered genome.** They are from stage 5, before the ends are
-rebuilt in stage 6. In this example the gap is listed at 117,477, but is at 119,993 in the delivered
-genome. To find a gap there, look for the block of `N`, or look in a genome viewer for a place with
-hardly any reads, a few thousand bases after the position listed.
+GRACy finds each gap in the delivered genome by the sequence on both sides of it. Near an end, stage 6 may
+have replaced that sequence, so a position can also read:
+
+- **`about 1901-2900`**: only one side was found. That end of the gap is exact, and the other is worked out
+  from the gap's length.
+- **`position not found in the delivered genome; 1501-2500 in 5_refineAssembly/finalScaffold.fasta`**:
+  neither side was found, or they didn't fit together. The position is the one in the sequence from stage
+  5, before the ends were rebuilt.
+
+`5_refineAssembly/notRefined.txt` also lists the gaps, always with their positions in the
+`finalScaffold.fasta` beside it. These can be thousands of bases away from those in the delivered genome.
 
 **A gap isn't always a block of `N`.** Where one or two reads cover a base, the genome has the base they
 show. In the 10-fold sample above, all 8 gaps have bases and not `N`, so nothing in the genome itself

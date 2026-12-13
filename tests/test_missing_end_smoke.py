@@ -117,7 +117,7 @@ class Checks(unittest.TestCase):
         self.assertIn("FAILED", problems)
 
     def test_other_runs_must_not_report_a_missing_end(self):
-        self.log("WARNING! The following ranges were not closed during the assembly refining step:\n")
+        self.log("WARNING! 1 gap left open. Positions in merlin_genome.fasta:\n119985-121019 (x)\n")
         self.assertEqual(h.check_no_missing_end(self.run_dir), [])
         self.log(HEADER + "3' end: missing end, about 1,500 bp (genome ends at Merlin ~234,150)\n")
         problems = h.check_no_missing_end(self.run_dir)

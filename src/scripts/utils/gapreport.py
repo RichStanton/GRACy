@@ -1,8 +1,12 @@
-"""Lines stage 5 (refine assembly) writes to notRefined.txt for a gap it leaves open.
+"""What the assembly says about a gap it leaves open.
 
-`assemblyQt.py` copies notRefined.txt into logFile.log under "WARNING! The following ranges were
-not closed during the assembly refining step:". Each line is `<start>-<end> (<reason>)`.
+Stage 5 (refine assembly) lists each one in notRefined.txt, as `<start>-<end> (<reason>)`, with its
+positions in the finalScaffold.fasta beside it, and counts them in logFile.log. Stage 6 rebuilds the
+genome's ends, which moves them, so it gives their positions in the genome it delivers, under "WARNING!
+1 gap left open. Positions in <sample>_genome.fasta:" in logFile.log (#296).
 """
+
+import re
 
 # A joined piece is spliced in only if it is at least this long (#102), and its ends lie in their
 # flanks (splice, #112). Length can't prove a piece right: the sample's real sequence across a gap
@@ -76,6 +80,88 @@ def splice(genome, piece, start, end, joiner):
     else:
         return genome[:first] + piece + genome[last + len(tail):], None
     return None, "%s's joined piece %s, not used" % (joiner, problem)
+
+
+# A gap is placed in the delivered genome by the PLACED_BY bp beside it, which must be there exactly once;
+# if they aren't (a corrected base, a rebuilt end, a repeat), by those next to them, and so on until
+# PLACE_WITHIN bp out (#296). In Merlin, only 100-mers within about 500 bp of the two ends occur twice.
+PLACED_BY = 100
+PLACE_WITHIN = 3000
+NOT_PLACED = "position not found in the delivered genome; "
+
+
+def _only_match(piece, genome):
+    """Where `piece` starts in `genome`, or None unless it is there exactly once. One with an N doesn't
+    count: a block of N can match any other."""
+    if "N" in piece:
+        return None
+    at = genome.find(piece)
+    return at if at != -1 and genome.find(piece, at + 1) == -1 else None
+
+
+def _new_start(stage5, delivered, start):
+    """The gap's first base in `delivered` (1-based), from the sequence before it, or None."""
+    for out in range(0, PLACE_WITHIN, PLACED_BY):
+        end = start - 1 - out
+        if end < PLACED_BY:
+            return None
+        at = _only_match(stage5[end - PLACED_BY:end], delivered)
+        if at is not None:
+            return at + PLACED_BY + out + 1
+    return None
+
+
+def _new_end(stage5, delivered, end):
+    """The gap's last base in `delivered` (1-based), from the sequence after it, or None."""
+    for out in range(0, PLACE_WITHIN, PLACED_BY):
+        first = end + out
+        if first + PLACED_BY > len(stage5):
+            return None
+        at = _only_match(stage5[first:first + PLACED_BY], delivered)
+        if at is not None:
+            return at - out
+    return None
+
+
+def delivered_positions(stage5, delivered, gaps):
+    """notRefined.txt's lines (`gaps`), each with its position in the `delivered` sequence in place of the
+    one in `stage5`, the finalScaffold.fasta they were written for (#296). With only one side of a gap
+    found, its length in stage 5 gives an "about" position; with neither, or the two in the wrong order,
+    the line says so and keeps stage 5's. Every gap keeps its line: failing to place one never hides it."""
+    stage5, delivered = stage5.upper(), delivered.upper()
+    lines = []
+    for gap in gaps:
+        read = re.match(r"(\d+)-(\d+) (\(.*\))$", gap.rstrip("\n"))
+        if not read:
+            lines.append(NOT_PLACED + gap.rstrip("\n") + "\n")
+            continue
+        start, end, reason = int(read.group(1)), int(read.group(2)), read.group(3)
+        first, last = _new_start(stage5, delivered, start), _new_end(stage5, delivered, end)
+        about = "about " if first is None or last is None else ""
+        if first is None and last is not None:
+            first = max(last - (end - start), 1)
+        elif last is None and first is not None:
+            last = min(first + (end - start), len(delivered))
+        if first is None or first > last:
+            lines.append("%s%d-%d in 5_refineAssembly/finalScaffold.fasta %s\n" % (NOT_PLACED, start, end, reason))
+        else:
+            lines.append("%s%d-%d %s\n" % (about, first, last, reason))
+    return lines
+
+
+def stage5_line(count):
+    """Stage 5's line in logFile.log for its `count` gaps left open. It has no positions, as stage 6 may
+    move them, but is there if stage 6 fails or is off (#296)."""
+    return ("%s (listed in 5_refineAssembly/notRefined.txt, with positions in that folder's "
+            "finalScaffold.fasta)\n" % gaps_warning(count))
+
+
+def warning_lines(genome_name, positions):
+    """logFile.log's warning for the gaps at `positions` (delivered_positions' lines) in the delivered
+    genome, the file `genome_name`; none for no gaps."""
+    if not positions:
+        return []
+    return ["WARNING! %s. Positions in %s:\n" % (gaps_warning(len(positions)), genome_name)] + positions
 
 
 def gaps_warning(count):

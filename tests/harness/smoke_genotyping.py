@@ -98,8 +98,9 @@ def _disagreements(calls):
 def check_mixed_sample(calls, warnings):
     """Problems with the mixed sample's ID card (`calls`, as read_idcard gives) and its warnings."""
     problems = []
-    if not any(w.startswith("likely mixed infection: ") for w in warnings):
-        problems.append("mixed: no likely-mixed-infection warning (warnings: %s)" % (warnings or "none"))
+    # That one only: at about 125-fold, with every gene called, nothing says the sample is thin (#293).
+    if len(warnings) != 1 or not warnings[0].startswith("likely mixed infection: "):
+        problems.append("mixed: expected the likely-mixed-infection warning alone (warnings: %s)" % (warnings or "none"))
     for gene, merlin in MERLIN_GENOTYPES.items():
         got = sorted(calls.get(gene, []), key=lambda c: -c[1])
         other = PAV11_GENOTYPES[gene]

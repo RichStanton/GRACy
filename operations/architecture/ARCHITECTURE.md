@@ -73,7 +73,7 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   such as AD169 really have. (Not "repeat region" or "repeat".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
   a missing end, an end that could not be checked, a duplicated region, no
-  reads that match HCMV, or intermediate files that could not all be removed. An unwelcome result is a
+  reads that match HCMV, too little coverage to genotype safely, or intermediate files that could not all be removed. An unwelcome result is a
   warning; a problem with the user's files is a failure (#289). A sample's warnings are listed in its
   `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
   (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
@@ -347,7 +347,8 @@ window with `--via-window`.
 **What it does,** per sample (a read pair):
 - Deduplicates the reads (`fastuniq`).
 - Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2 `-p <threads>`, #149) for the average depth, which
-  the log window shows; it plays no part in the calls since #292.
+  the log window and the sample's log show; it plays no part in the calls since #292, but a low one is
+  warned of (#293, below).
 - Counts 17-mers in both read files with one jellyfish count (`count -m 17 -s 100M -t <threads> -C
   <dedup_1> <dedup_2>`, into `mer_counts.jf`), with no `merge` (#249: each mate had its own count, then
   `merge`, which refuses hashes that doubled to different sizes, so a large sample with uneven mates
@@ -384,6 +385,12 @@ genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_log
 `<sample>_1_tools.log`, and `batch_summary.txt`.
 **No HCMV reads** (#289): a sample in which no read matches Merlin completes with a warning and an ID card
 with no genotypes; its k-mers aren't counted.
+**A thin sample** (#293) completes with up to two warnings (`thin_warnings()`): an average coverage below
+`low_coverage` (40: `low coverage (13.1-fold, below 40): genotypes, or a second strain, could be missed`), and
+`no_call_min_genes` (3) or more genes with no call on the ID card (`no call in 4 of 13 genes (ul9, …)`),
+which also catches a patchy sample, since the average is over covered bases only. On thinned samples a 20%
+second strain was still flagged at 40-fold and missed at 25, where all 13 genes were called, so genes alone
+would warn too late. Both numbers are `RunSettings` fields, not in the window.
 **Likely mixed infection** (#237): from each finished ID card, `likely_mixed()` flags a sample with at
 least `mixed_min_genes` (2) genes each having a second genotype at `mixed_min_share` (0.10) or more, in
 any genes. A flagged sample completes **with a warning** ("likely mixed infection: N genes with 2+

@@ -110,7 +110,11 @@ KMERS = {("ul1", "G1"): "AAACCCGGGTTTACGTA", ("ul1", "G2"): "AAAGGGCCCTTTAGCTA",
 class GenotypedSample(unittest.TestCase):
     """A sample through genotype_batch with fake tools: fastuniq writes reads holding the database's
     k-mers, `n` reads per genotype; jellyfish reports every k-mer as frequent; samtools gives an
-    average depth, which plays no part in the calls (#292)."""
+    average depth, which plays no part in the calls (#292). The database holds only some of the 13 genes, so
+    the warnings for low coverage and genes with no call are off (#293; test_low_coverage.py)."""
+
+    kmers = KMERS
+    low_coverage, no_call_min_genes = 0, 14
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="mixed237_")
@@ -126,7 +130,7 @@ class GenotypedSample(unittest.TestCase):
         self.db = os.path.join(self.dir, "db.txt")
         with open(self.db, "w") as fh:
             fh.write("gene\tgenotype\tkmers\n")
-            for (gene, genotype), kmer in KMERS.items():
+            for (gene, genotype), kmer in self.kmers.items():
                 fh.write("%s\t%s\t%s\n" % (gene, genotype, kmer))
         self.reads = os.path.join(self.dir, "reads")
         self.out = os.path.join(self.dir, "out")
@@ -142,14 +146,14 @@ class GenotypedSample(unittest.TestCase):
         reads = []
         for key, n in counts.items():
             for i in range(n):
-                seq = "T" * 5 + KMERS[key] + "T" * 5
+                seq = "T" * 5 + self.kmers[key] + "T" * 5
                 reads.append("@%s_%s_%d\n%s\n+\n%s\n" % (key[0], key[1], i, seq, "I" * len(seq)))
         dedup = os.path.join(self.dir, "dedup.fq")
         with open(dedup, "w") as fh:
             fh.write("".join(reads))
         self.inst.tool(toolrunner.TOOLS["fastuniq"][0], "fastuniq", 'cp %s "$6"; : > "$8"' % dedup)
         # jellyfish query: 100 for a k-mer the reads hold, 0 for one they don't, as the real one counts.
-        present = " ".join(KMERS[key] for key, n in counts.items() if n)
+        present = " ".join(self.kmers[key] for key, n in counts.items() if n)
         self.inst.tool(toolrunner.TOOLS["jellyfish"][0], "jellyfish",
                        'if [ "$1" = query ]; then shift 2; for k in "$@"; do\n'
                        '  case " %s " in *" $k "*) echo "$k 100";; *) echo "$k 0";; esac; done; fi' % present)
@@ -159,7 +163,8 @@ class GenotypedSample(unittest.TestCase):
             with open(pair[-1], "w") as fh:
                 fh.write("@r/%d\nACGT\n+\nIIII\n" % n)
         values = dict(batch_dir=self.out, db_file=self.db, min_reads=10, min_share=0.01, threads=1,
-                      installation_directory=self.inst.dir, scratch_dir=self.scratch)
+                      installation_directory=self.inst.dir, scratch_dir=self.scratch,
+                      low_coverage=self.low_coverage, no_call_min_genes=self.no_call_min_genes)
         values.update(settings)
         [result] = gp.genotype_batch([tuple(pair)], gp.RunSettings(**values), log=log)
         self.assertTrue(result.ok, result.reason)

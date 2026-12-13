@@ -152,6 +152,22 @@ def mixed_warning(mixed):
 		len(mixed.qualifying), ", ".join("%s %s" % (gene, _shares(calls, "/")) for gene, calls in mixed.qualifying))
 
 
+def thin_warnings(avg_coverage, id_card, low_coverage, min_genes):
+	"""The warnings for a sample too thin to trust (#293): an average coverage below `low_coverage`, and
+	`min_genes` or more genes with no call on its ID card (its text), whatever the average, which is over
+	covered bases only. One or two can be normal: some strains lack a gene, or have an unknown version."""
+	warnings = []
+	if avg_coverage < low_coverage:
+		# Rounded down: 39.98 as "40.0" would read as not below 40.
+		warnings.append("low coverage (%.1f-fold, below %s): genotypes, or a second strain, could be missed"
+		                % (math.floor(avg_coverage*10)/10, low_coverage))
+	genes = [line.split("\t") for line in id_card.splitlines()]
+	no_call = [fields[0] for fields in genes if len(fields) == 1]
+	if len(no_call) >= min_genes:
+		warnings.append("no call in %d of %d genes (%s)" % (len(no_call), len(genes), ", ".join(no_call)))
+	return warnings
+
+
 def mixed_log_lines(mixed, min_genes, min_share):
 	"""The sample log's lines on genes with 2+ genotypes (#237): every one, with its shares, and the
 	rule's verdict. Nothing when there are none, so a single-strain sample's log is as before."""
@@ -196,6 +212,11 @@ class RunSettings:
 	# In the window. 0.01 keeps every real minor of the 30%, 10% and 5%
 	# smoke mixtures (the lowest share, 0.017, is in the 10% one); 0.02 would drop two.
 	min_share: float = 0.01
+	# A thin sample (#293) is warned of below this average coverage, or with this many genes with no call.
+	# Not in the window. 40 is the lowest coverage tested at which a 20% second strain is still flagged;
+	# the strain is missed long before any gene loses its call.
+	low_coverage: float = 40
+	no_call_min_genes: int = 3
 
 
 # A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
@@ -324,6 +345,7 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 		return
 
 	log("Average coverage for deduplicated reads: "+str(avCov)+"\n")
+	logFile.write("Average coverage for deduplicated reads: "+str(avCov)+"\n")
 
 	remove_files("alignmenthsbfy43223.*", fileList)
 	now = datetime.datetime.now()
@@ -428,10 +450,15 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 		outfile.write("\n")
 
 	outfile.close()
+	with open(fileRoot1+"_IDCard.txt") as card:
+		idCard = card.read()
+	for warning in thin_warnings(avCov, idCard, settings.low_coverage, settings.no_call_min_genes):
+		ctx.warnings.append(warning)
+		logFile.write("WARNING: "+warning+"\n")
+		log("Warning: "+warning+"\n")
 	# A likely mixed infection, from the finished ID card (#237): a warning, and every gene with 2+
 	# genotypes in the log. The ID card itself is unchanged.
-	with open(fileRoot1+"_IDCard.txt") as card:
-		mixed = likely_mixed(card.read(), settings.mixed_min_genes, settings.mixed_min_share)
+	mixed = likely_mixed(idCard, settings.mixed_min_genes, settings.mixed_min_share)
 	logFile.write(mixed_log_lines(mixed, settings.mixed_min_genes, settings.mixed_min_share))
 	warning = mixed_warning(mixed)
 	if warning:

@@ -90,8 +90,12 @@ in pairs](03-launching-and-the-gui.md#how-read-files-are-paired). Use the reads 
 made *before* deduplication, such as `sample_nh_tr_1.fastq` and `sample_nh_tr_2.fastq`. Genotyping
 removes duplicates itself.
 
-**Aim for an average coverage of at least 25.** With much less, genes go missing from the ID card, *and
-GRACy gives no warning*. We tried it by using fewer and fewer of the `merlin` reads:
+**Aim for an average coverage of at least 40.** Below that, GRACy gives a [warning](#warnings), because a
+second strain can be missed while every gene still has a genotype. In our tests, a strain that made up 20%
+of the sample was reported at 40-fold coverage but missed at 25, and one that made up 30% was missed at 15.
+
+With even less coverage, genes go missing from the ID card. We tried it by using fewer and fewer of the
+`merlin` reads:
 
 | Average coverage | Genes with a genotype |
 |:---|:---|
@@ -101,8 +105,8 @@ GRACy gives no warning*. We tried it by using fewer and fewer of the `merlin` re
 | 6 | 2 of 13 |
 | 3 | none |
 
-While a sample runs, the log window shows its average coverage, in the line "Average coverage for
-deduplicated reads". The saved log doesn't have it.
+The log window and the saved log both give the sample's average coverage, in the line "Average coverage
+for deduplicated reads".
 
 ## Settings
 
@@ -166,7 +170,7 @@ sample with the files `merlin_1.fastq` and `merlin_2.fastq` gives:
 | File | What it is |
 |:---|:---|
 | `merlin_1_IDCard.txt` | The ID card: the genotypes of the 13 genes. |
-| `merlin_1_logFile.txt` | The log. It lists how many reads matched *every* genotype in the database, including those not called. |
+| `merlin_1_logFile.txt` | The log. It gives the average coverage, and how many reads matched *every* genotype in the database, including those not called. |
 | `merlin_1_tools.log` | Every command run, with what it printed. |
 | `batch_summary.txt` | How each sample of the batch ended, with any warnings. |
 | *name*`.png` | The plot, if you made one. |
@@ -174,10 +178,19 @@ sample with the files `merlin_1.fastq` and `merlin_2.fastq` gives:
 A failed sample leaves `merlin_1_FAILED` instead of an ID card ([chapter
 3](03-launching-and-the-gui.md#finding-out-why-a-sample-failed)).
 
-A sample in which no read matches HCMV, such as a negative control, isn't a failure. It completes with the
-warning **no reads match HCMV (Merlin)**, and its ID card lists the genes with no genotypes.
-
 ## Reading the results
+
+### Warnings
+
+A sample with a warning is complete and has an ID card, but you should check it. A sample can have more
+than one. They are in the batch summary and the sample's log.
+
+| Warning | What it means | What to do |
+|:---|:---|:---|
+| **low coverage (13.1-fold, below 40)** | There are few reads, so some genotypes, or a second strain, could be missed. | Treat the ID card as incomplete, and don't conclude from it that the sample has only one strain. To be sure, sequence it more deeply. |
+| **no call in 4 of 13 genes (ul9, ul11, ul20, ul73)** | 3 or more genes have no genotype. | If the coverage is low too, that is the likely reason. If not, the reads may cover only parts of the genome: look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads filtering. |
+| **likely mixed infection** | At least 2 genes have a clear second genotype. | See [below](#is-it-a-mixed-infection). |
+| **no reads match HCMV (Merlin)** | There is no virus in the reads. The ID card lists the genes with no genotypes. | This is what a negative control should give. In any other sample, check that you chose the right files. |
 
 ### The ID card
 
@@ -193,9 +206,9 @@ Each line is one gene. After its name come four values for each genotype called:
 If a gene has two genotypes, the second one's four values follow on the same line. They are in no
 special order, so the first isn't always the main one. Compare the shares.
 
-**A gene with nothing after its name** has no call. If most genes are empty, there is too little virus
-in the sample. If only one or two are, the strain may have a version that the database doesn't cover
-well, or may lack the gene.
+**A gene with nothing after its name** has no call. If only one or two genes are empty, the strain may have
+a version that the database doesn't cover well, or may lack the gene. If 3 or more are, GRACy gives a
+[warning](#warnings): there is probably too little virus in the sample.
 
 **The number of k-mers** differs greatly between genotypes, because the database has few for some and
 hundreds for others. So 5 for `rl5a` `G1` is nearly all there are (6), and no reason for doubt. Be more
@@ -223,7 +236,7 @@ This shows three things:
   Use several genes together to judge it.
 - **No warning doesn't prove a single strain.** Look for small second genotypes on the ID card too. The
   end of the log lists every gene that has one. At lower coverage, even a larger second strain can be
-  missed.
+  missed, so GRACy warns of any coverage below 40.
 - **Second genotypes in several genes** are strong evidence. One in a single gene is weak evidence.
 
 A warning can also mean contamination between samples. Before you conclude that a patient has a mixed

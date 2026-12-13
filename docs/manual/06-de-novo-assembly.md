@@ -306,6 +306,8 @@ short form of each warning, and the sample's `logFile.log` has the details.
 | **1 gap left open** | A stretch that too few reads cover couldn't be closed. See below. |
 | **5' missing end, about 2,500 bp** | The genome starts later than Merlin does (or, for **3'**, ends earlier) by more than 1,000 bases, because no reads reached that far. |
 | **5' end not checked** | GRACy couldn't compare that end with Merlin, because it found nothing similar near it. Align the genome to Merlin and look at the end yourself. |
+| **2.5 kb in the genome twice, including UL9 and UL11: possible mixed infection** | The genome holds a region twice, one copy after the other. No virus does. [See below](#mixed-infections). |
+| **duplicated regions not checked** | GRACy couldn't look for regions that are in the genome twice. The log says why. |
 | **intermediate files not all removed** | The genome is fine. Some files couldn't be deleted. |
 
 A line such as `5' end rebuilt from the fill reads` in the log isn't a warning. It tells you which reads
@@ -347,6 +349,33 @@ If a sample holds two strains, assembly still makes one genome. It can switch be
 one place to the next, or hold both strains' versions of a region one after the other, which makes it
 too long. Run [genotyping](05-genotyping.md#is-it-a-mixed-infection) first, and be careful with the
 genome of any sample it flags.
+
+GRACy checks the finished genome for a region that is there twice, and warns you if it finds one. It
+doesn't change the genome. The log lists each region and each [genotyping
+gene](05-genotyping.md) found twice, with the positions of both copies. This is from a test in which we
+repeated a stretch of Merlin:
+
+```
+WARNING! Regions in the genome twice, in the same direction (possible mixed infection):
+Merlin 16,801-19,300: at 16,801-19,300 and at 19,301-21,800 in the genome
+UL9: at 16,957-17,480 (G2) and at 19,457-19,980 (G2) in the genome
+UL11: at 18,696-19,047 (G1) and at 21,196-21,547 (G1) in the genome
+```
+
+The size in the batch summary counts only what is similar enough to Merlin to compare. If just genes are
+listed, with no size, their copies were found by their genotypes alone.
+
+If you get this warning:
+
+- **Run genotyping on the same reads**, if you haven't. Second genotypes in several genes confirm a mixed
+  infection.
+- **Don't submit or compare the genome as it is.** Around the region its order is wrong, and annotation
+  takes some genes from one copy and some from the other. Elsewhere it may switch between the strains.
+
+**No warning doesn't prove a single strain.** We assembled mixtures of Merlin and a clinical strain,
+PAV11. With 50% or 30% PAV11 the genome had a region twice, and with 15% it didn't. GRACy can also miss a
+short region, or one that is unlike Merlin and has none of the genotyping genes. Where the genome only
+switches between strains, nothing is there twice, so there is no warning.
 
 ### The repeats
 

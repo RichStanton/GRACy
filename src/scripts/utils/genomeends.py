@@ -40,7 +40,7 @@ UNCHECKED = "could not check"
 EndCheck = collections.namedtuple("EndCheck", "end outcome shortfall reference_position reason")
 
 
-def _read_fasta(path):
+def read_fasta(path):
     with open(path) as fh:
         return "".join(l.strip() for l in fh if not l.startswith(">"))
 
@@ -94,8 +94,8 @@ def check_ends(genome_path, runner):
 
 
 def _check_ends(genome_path, runner):
-    reference = _read_fasta(runner.installation_directory + REFERENCE)
-    genome_length = len(_read_fasta(genome_path))
+    reference = read_fasta(runner.installation_directory + REFERENCE)
+    genome_length = len(read_fasta(genome_path))
     five_anchors, three_anchors = _anchors(reference)
     workdir = tempfile.mkdtemp(prefix="genomeends_")
     try:

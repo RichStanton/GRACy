@@ -30,8 +30,7 @@ Each sample goes through the steps you ticked, always in this order:
 6. **Merlin alignment of the filtered reads**, and then of the deduplicated reads, to show what
    filtering changed.
 
-Your original files are only read, as long as you follow [the advice on the output
-folder](#choosing-the-output-folder).
+Your original files are only read, never changed.
 
 ## Walkthrough
 
@@ -88,12 +87,21 @@ copy that was cut short, so fetch the file again.
 
 ### Choosing the output folder
 
-**Always use a new, empty folder, and never the one your reads are in.** If neither host removal nor
-trimming is ticked, the output files have the same names as the input files. In the same folder, they
-would **replace your original reads**.
+**Use a new, empty folder for each batch.**
 
-Files in the output folder with the same names as new results are replaced too, and `summaryTable.txt`
-covers only the latest batch. So use a separate folder for each batch.
+GRACy never replaces a reads file. If it would have to, it shows the warning **Some reads files would be
+overwritten** and runs nothing. Press **Show Details** to see which files. This happens when:
+
+- a reads file with the name of a new result is already in the output folder. It may be your original
+  reads, if you chose their own folder, or the results of an earlier run.
+- two of the samples you selected would give a file with the same name. For example, with deduplication
+  alone, `s` and an earlier run's `s_dd` both give `s_dd_1.fastq`. Select only one of them.
+
+So to run a batch again, choose another folder, or delete its old reads first. If only some samples
+failed, you can run those again in the same folder, because a failed sample leaves no reads there.
+
+The other results aren't protected: logs, plots, `summaryTable.txt` and `batch_summary.txt` are replaced
+by a new batch in the same folder, and the two summaries cover only the latest batch.
 
 ## Settings
 

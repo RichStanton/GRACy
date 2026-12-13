@@ -366,6 +366,113 @@ class TheRecodingTableIsCheckedFirst(Batch):
         self.assertEqual(rfp.check_inputs([self.pair("a")], self.settings(recoding_file="/nope")), [])
 
 
+class NoReadsFileIsReplaced(Batch):
+    """#287: a batch that would write a reads file that exists, or the same one for two samples, is
+    refused before anything runs: every file stays as it was, byte for byte."""
+
+    TEXT = "Some reads files would be overwritten"
+
+    def pair(self, name, **kwargs):
+        # Each sample's reads differ, with Illumina headers, which copying rewrites.
+        reads = ["@%s %d:N:0:ACGT\nACGT\n+\nIIII\n" % (name, n) for n in (1, 2)]
+        return super().pair(name, *reads)
+
+    def files(self):
+        return {os.path.join(folder, name): self.read(os.path.join(folder, name))
+                for folder, _, names in os.walk(self.dir) for name in names}
+
+    def recoding(self, text):
+        path = os.path.join(self.dir, "codes.txt")
+        with open(path, "w") as fh:
+            fh.write(text)
+        return dict(name_recoding=True, recoding_file=path)
+
+    def refused(self, pairs, **overrides):
+        """The one problem's detail lines, after checking that filter_batch refuses and changes nothing."""
+        problems = rfp.check_inputs(pairs, self.settings(**overrides))
+        self.assertEqual([p.text for p in problems], [self.TEXT])
+        before = self.files()
+        with self.assertRaises(ValueError) as caught:
+            self.run_batch(pairs, **overrides)
+        self.assertEqual(str(caught.exception), self.TEXT)
+        self.assertEqual(self.files(), before)
+        lines = problems[0].detail.split("\n")
+        self.assertEqual(lines[-1], "Choose a new, empty output folder. Nothing was run.")
+        return [line.strip() for line in lines[:-1] if line.strip()]
+
+    def exists(self, *names):
+        return ["Already in the output folder:"] + list(names)
+
+    def test_1_the_reads_own_folder_with_neither_removal_nor_trimming(self):
+        self.assertEqual(self.refused([self.pair("s")], batch_dir=self.reads, deduplication=True),
+                         self.exists("s_1.fastq", "s_2.fastq"))
+
+    def test_2_an_earlier_runs_output_selected_too(self):
+        pairs = [self.pair("s"), self.pair("s_tr")]
+        self.assertEqual(self.refused(pairs, batch_dir=self.reads, trimming=True),
+                         self.exists("s_tr_1.fastq", "s_tr_2.fastq"))
+
+    def test_3_two_names_swapped_by_recoding(self):
+        pairs = [self.pair("s"), self.pair("z")]
+        codes = self.recoding("s_1.fastq\tz_1.fastq\nz_1.fastq\ts_1.fastq\n")
+        self.assertEqual(self.refused(pairs, batch_dir=self.reads, **codes),
+                         self.exists("s_1.fastq", "s_2.fastq", "z_1.fastq", "z_2.fastq"))
+
+    def test_4_recoding_to_the_name_of_reads_that_arent_selected(self):
+        self.pair("other")
+        codes = self.recoding("s_1.fastq\tother_1.fastq\n")
+        self.assertEqual(self.refused([self.pair("s")], batch_dir=self.reads, **codes),
+                         self.exists("other_1.fastq", "other_2.fastq"))
+
+    def test_5_two_samples_that_would_write_the_same_file(self):
+        pairs = [self.pair("s"), self.pair("s_dd")]
+        self.assertEqual(self.refused(pairs, deduplication=True),
+                         ["Written by two selected samples:", "s_dd_1.fastq: s and s_dd", "s_dd_2.fastq: s and s_dd"])
+
+    def test_the_deduplicated_reads_count_too(self):
+        self.pair("s_tr_dd")
+        self.assertEqual(self.refused([self.pair("s")], batch_dir=self.reads, trimming=True, deduplication=True),
+                         self.exists("s_tr_dd_1.fastq", "s_tr_dd_2.fastq"))
+
+    def test_running_a_completed_batch_again_in_its_folder(self):
+        pairs = [self.pair("s")]
+        self.assertTrue(self.run_batch(pairs)[0].ok)
+        self.assertEqual(self.refused(pairs), self.exists("s_1.fastq", "s_2.fastq"))
+
+    def test_reads_in_the_output_folder_that_wouldnt_be_replaced_are_fine(self):
+        pairs = [self.pair("s")]
+        self.assertEqual(rfp.check_inputs(pairs, self.settings(batch_dir=self.reads, trimming=True)), [])
+        self.assertEqual(rfp.check_inputs(pairs + [self.pair("s_tr")], self.settings(trimming=True)), [])
+
+    def test_a_table_with_a_fault_is_the_only_problem(self):
+        # The new names aren't known, so there is nothing to compare.
+        problems = rfp.check_inputs([self.pair("s")], self.settings(batch_dir=self.reads, **self.recoding("x\n")))
+        self.assertEqual([p.text for p in problems], ["Some lines of the recoding table have no tab"])
+
+
+class AFailedSampleDeliversNoReads(Batch):
+    """So it can be run again on its own in the same folder (#287)."""
+
+    def setUp(self):
+        super().setUp()
+        from test_toolrunner import FakeInstall, toolrunner
+        self.inst = FakeInstall()
+        self.addCleanup(self.inst.cleanup)
+        # Writes the deduplicated pair (-o, -p), then fails for s2.
+        self.inst.tool(toolrunner.TOOLS["fastuniq"][0], "fastuniq",
+                       'cp tempReads_140875_1.fastq "$6"; cp tempReads_140875_2.fastq "$8"; '
+                       'case "$6" in s2*) echo "out of memory" >&2; exit 1;; esac')
+
+    def test_its_reads_arent_delivered_by_the_next_sample_and_it_runs_again(self):
+        # s2 runs first ("2" sorts before "_"), and s's files were moved out as s*, s2's among them.
+        s2, s = self.pair("s2"), self.pair("s")
+        overrides = dict(deduplication=True, installation_directory=self.inst.dir)
+        self.assertEqual([r.ok for r in self.run_batch([s2, s], **overrides)], [False, True])
+        self.assertEqual(sorted(n for n in os.listdir(self.batch_dir) if n.endswith(".fastq")),
+                         ["s_1.fastq", "s_2.fastq", "s_dd_1.fastq", "s_dd_2.fastq"])
+        self.assertEqual(rfp.check_inputs([s2], self.settings(**overrides)), [])
+
+
 class ReadRecodingTable(unittest.TestCase):
     """#146: the one parser, for check_inputs and the batch."""
 

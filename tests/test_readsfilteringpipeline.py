@@ -234,15 +234,39 @@ class TheInputsAreCheckedFirst(Batch):
     def test_adapters_with_other_than_acgt(self):
         expected = [("One of the adapter contains non-canonical DNA bases",
                      "Only bases A, G, C and T are allowed in the adapter string ")]
-        self.assertEqual(self.problems(adapter1="AGATCN"), expected)
-        self.assertEqual(self.problems(adapter2="agat cgg"), expected)
-        self.assertEqual(self.problems(adapter1="AGATCGGAAGAGC", adapter2="agatcggaagagc"), [])
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATCN", adapter2="AGATCG"), expected)
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATCG", adapter2="agat cgg"), expected)
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATCGGAAGAGC", adapter2="agatcggaagagc"), [])
+
+    def test_only_one_adapter(self):
+        # #288: it was ignored, with no message, and trim_galore detected the adapter.
+        expected = [("Only one adapter was given",
+                     "Give both, or leave both blank to let Trim Galore detect them. If they are the same, "
+                     "enter it twice.")]
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATCGGAAGAGC"), expected)
+        self.assertEqual(self.problems(trimming=True, adapter2="AGATCGGAAGAGC"), expected)
+
+    def test_an_adapter_under_6_bases(self):
+        # #288: ignored too, with the other one.
+        expected = [("An adapter is too short",
+                     "An adapter needs at least 6 bases: a shorter one also matches real sequence by chance.")]
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATC", adapter2="AGATCGGAAGAGC"), expected)
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATCGGAAGAGC", adapter2="AGATC"), expected)
+        self.assertEqual(self.problems(trimming=True, adapter1="AGATCG", adapter2="AGATCT"), [])
+
+    def test_no_adapters_are_detected_so_fine(self):
+        self.assertEqual(self.problems(trimming=True), [])
+
+    def test_adapters_dont_matter_without_trimming(self):
+        for adapters in (dict(adapter1="AGATCN"), dict(adapter1="AGATCGGAAGAGC"), dict(adapter1="ACG", adapter2="ACG")):
+            with self.subTest(**adapters):
+                self.assertEqual(self.problems(**adapters), [])
 
     def test_host_removal_without_an_index(self):
         self.assertEqual(self.problems(host_removal=True), [(
             "A valid bowtie2 index for the human reference genome should be specified",
             "It seems like you chose to remove the human reads but no bowtie2 index for the human reference "
-            "genome was specified. Please select the file ending with the suffix \"index.1.bt2\" ")])
+            "genome was specified. Please select the file ending with the suffix \".rev.1.bt2\" ")])
 
     def test_all_problems_are_listed_in_order(self):
         texts = [t for t, _ in self.problems(pairs=[], batch_dir="", host_removal=True)]
@@ -251,7 +275,7 @@ class TheInputsAreCheckedFirst(Batch):
 
     def test_filter_batch_raises_before_anything_runs_or_is_written(self):
         with self.assertRaises(ValueError) as caught:
-            self.run_batch([self.pair("a")], host_removal=True, adapter1="XYZ")
+            self.run_batch([self.pair("a")], host_removal=True, trimming=True, adapter1="XYZ")
         self.assertIn("non-canonical DNA bases", str(caught.exception))
         self.assertIn("bowtie2 index", str(caught.exception))
         self.assertFalse(os.path.exists(self.batch_dir))
@@ -555,3 +579,17 @@ class TrimGaloreIsGivenTheRunnersCutadapt(Batch):
         (args,) = self.trim_galore_args(adapter1="AGATCGGAAGAGC", adapter2="AGATCGGAAGAGC")
         self.assertEqual(args[:3], ["--path_to_cutadapt", self.cutadapt, "--paired"])
         self.assertEqual(args[3:7], ["-a", "AGATCGGAAGAGC", "-a2", "AGATCGGAAGAGC"])
+
+    def test_the_shortest_adapters(self):
+        (args,) = self.trim_galore_args(adapter1="AGATCG", adapter2="AGATCT")
+        self.assertEqual(args[3:7], ["-a", "AGATCG", "-a2", "AGATCT"])
+
+    def test_a_single_or_short_adapter_runs_nothing(self):
+        # #288: each ran with the adapter detected, and nothing said so.
+        for adapters in (dict(adapter1="AGATCGGAAGAGC"), dict(adapter2="AGATCGGAAGAGC"),
+                         dict(adapter1="AGATC", adapter2="AGATCGGAAGAGC")):
+            with self.subTest(**adapters):
+                with self.assertRaises(ValueError):
+                    self.trim_galore_args(**adapters)
+                self.assertFalse(os.path.exists(self.calls))
+                self.assertFalse(os.path.exists(self.batch_dir))

@@ -146,9 +146,11 @@ universal, Nextera and small RNA adapters, and uses the Illumina one if it finds
 If your library used something else, give **both**: the sequence to trim from read 1 and the one to trim
 from read 2, using only the letters A, C, G and T. If they are the same, enter it twice.
 
-**If you fill in only one, or either is shorter than 6 bases, GRACy ignores them both without telling
-you** and detects the adapter as usual. To see which adapter was used, search `<sample>_tools.log` for
-`Adapter sequence`.
+Each needs at least 6 bases, because a shorter one also matches real sequence by chance: in a test on
+reads with no adapter, one of 5 bases removed 7% of the sequence. If you fill in only one, or either is
+too short, GRACy says so and runs nothing. With **Adapters trimming** unticked, both boxes are ignored.
+
+To see which adapter was used, search `<sample>_tools.log` for `Adapter sequence`.
 
 ### Recoding file
 

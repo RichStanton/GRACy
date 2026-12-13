@@ -174,8 +174,16 @@ class TheInputsAreCheckedFirst(Run):
 
     def test_adapters_with_other_than_acgt(self):
         self.sample("a")
-        self.assertEqual(fp.check_inputs(self.settings(adapter1="AGATCGGAAGNC")),
+        self.assertEqual(fp.check_inputs(self.settings(adapter1="AGATCGGAAGNC", adapter2="AGATCGGAAGAGC")),
                          ["One of the adapter contains non-canonical DNA bases"])
+
+    def test_a_single_or_short_adapter(self):
+        self.sample("a")   # a full run always trims (#288)
+        for one, two, problem in (("AGATCGGAAGAGC", "", "Only one adapter was given"),
+                                  ("", "AGATCGGAAGAGC", "Only one adapter was given"),
+                                  ("AGATCGGAAGAGC", "AGATC", "An adapter is too short")):
+            with self.subTest(adapter1=one, adapter2=two):
+                self.assertEqual(fp.check_inputs(self.settings(adapter1=one, adapter2=two)), [problem])
 
 
 class StandIn:

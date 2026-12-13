@@ -130,7 +130,7 @@ class TheWindowDelegates(WindowTestCase):
         ui.merlinReferenceAlignmentCheckbox.setChecked(True)
         ui.sampleNameRecodingCheckbox.setChecked(True)
         ui.adapter1Entry.setText("AGATCGGAAGAGC")
-        ui.adapter2Entry.setText("")
+        ui.adapter2Entry.setText("AGATCGGAAGAGT")
         ui.bowtieIndexEntry.setText("/idx/human.rev.1.bt2")
         codes = os.path.join(self.dir, "codes.txt")   # a real table: it's checked before the run (#146)
         with open(codes, "w") as fh:
@@ -145,7 +145,7 @@ class TheWindowDelegates(WindowTestCase):
         self.assertEqual(dataclasses.replace(settings, scratch_dir="-"), window.readsfilteringpipeline.RunSettings(
             threads=6, batch_dir="results", host_removal=True, name_recoding=True, trimming=True,
             deduplication=False, merlin_alignment=True, installation_directory=REPO + "/",
-            scratch_dir="-", adapter1="AGATCGGAAGAGC", adapter2="",
+            scratch_dir="-", adapter1="AGATCGGAAGAGC", adapter2="AGATCGGAAGAGT",
             bowtie_index="/idx/human.rev.1.bt2", recoding_file=codes))
 
     def test_a_bad_input_shows_the_first_problem_and_starts_no_batch(self):

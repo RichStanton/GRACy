@@ -39,6 +39,11 @@ import batch
 HCMV_GENOME_SIZE = 235646.0
 
 
+# The shortest adapter accepted (#288): Trim Galore given a 5-base one removed 7% of the bases of reads
+# with no adapter, and a 3-base one 73%.
+MIN_ADAPTER = 6
+
+
 def filtered_reads_label(hostRemoval, trimming):
 	"""What the reads are after the filtering steps that ran, for the summary rows of their Merlin
 	alignment (#76): e.g. "reads after host reads removal and adaptor trimming"; None if neither ran
@@ -59,7 +64,7 @@ class RunSettings:
 	merlin_alignment: bool
 	installation_directory: str
 	scratch_dir: str            # the scratch folder: the pipeline works here, with relative paths
-	adapter1: str = ""          # "" (or 5 bases or fewer): trim_galore detects the adapters
+	adapter1: str = ""          # both, or neither ("") to let trim_galore detect them (#288)
 	adapter2: str = ""
 	bowtie_index: str = ""      # the host index's .rev.1.bt2 file, as chosen; the suffix is stripped
 	recoding_file: str = ""     # two tab-separated columns: file name, new file name
@@ -103,18 +108,20 @@ def check_inputs(pairs, settings):
 	problem = _overwritten_problem(pairs, settings)
 	if problem:
 		problems.append(problem)
-	dnaBases = "agctAGCT"
-	adapter1Chars = settings.adapter1
-	adapter2Chars = settings.adapter2
-	for base in dnaBases:
-		adapter1Chars = adapter1Chars.replace(base,"")
-		adapter2Chars = adapter2Chars.replace(base,"")
-	if len(adapter1Chars)>0 or len(adapter2Chars) >0:
-		problems.append(Problem("One of the adapter contains non-canonical DNA bases",
-		                        "Only bases A, G, C and T are allowed in the adapter string "))
+	adapters = [a for a in (settings.adapter1, settings.adapter2) if a != ""]
+	if settings.trimming and adapters:   # without trimming they aren't used (#288)
+		if any(set(a) - set("agctAGCT") for a in adapters):
+			problems.append(Problem("One of the adapter contains non-canonical DNA bases",
+			                        "Only bases A, G, C and T are allowed in the adapter string "))
+		if len(adapters) == 1:
+			problems.append(Problem("Only one adapter was given",
+			                        "Give both, or leave both blank to let Trim Galore detect them. If they are the same, enter it twice."))
+		if any(len(a) < MIN_ADAPTER for a in adapters):
+			problems.append(Problem("An adapter is too short",
+			                        "An adapter needs at least %d bases: a shorter one also matches real sequence by chance." % MIN_ADAPTER))
 	if settings.bowtie_index == "" and settings.host_removal:
 		problems.append(Problem("A valid bowtie2 index for the human reference genome should be specified",
-		                        "It seems like you chose to remove the human reads but no bowtie2 index for the human reference genome was specified. Please select the file ending with the suffix \"index.1.bt2\" "))
+		                        "It seems like you chose to remove the human reads but no bowtie2 index for the human reference genome was specified. Please select the file ending with the suffix \".rev.1.bt2\" "))
 	return problems
 
 
@@ -411,7 +418,7 @@ def _trimming(s):
 
 		s.ctx.stage = "trimming"
 		print("Performing trim_galore")
-		if len(s.settings.adapter1)>5 and len(s.settings.adapter2)>5:
+		if s.settings.adapter1 and s.settings.adapter2:   # both or neither: check_inputs
 			adpt1 = s.settings.adapter1
 			adpt2 = s.settings.adapter2
 			s.runner.run("trim_galore", "--path_to_cutadapt", s.runner.argv("cutadapt")[0], "--paired", "-a", adpt1, "-a2", adpt2, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq")

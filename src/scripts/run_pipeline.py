@@ -43,8 +43,9 @@ def main(argv=None, run_all=fullpipeline.run_all):
     host.add_argument("--no-host-removal", action="store_true", help="keep the host reads")
     parser.add_argument("--threads", type=_at_least_1, default=8, help="for every stage (default 8)")
     parser.add_argument("--memory-gb", type=_at_least_1, default=16, help="for assembly (default 16)")
-    parser.add_argument("--adapter1", default="", help="read 1's adapter (default: trim_galore detects it)")
-    parser.add_argument("--adapter2", default="", help="read 2's adapter (default: trim_galore detects it)")
+    parser.add_argument("--adapter1", default="", help="read 1's adapter, at least 6 bases; give both or neither "
+                                                          "(default: trim_galore detects them)")
+    parser.add_argument("--adapter2", default="", help="read 2's adapter; if it is the same, give it twice")
     parser.add_argument("--assembly-template", default=assemblyconf.DEFAULT_TEMPLATE,
                         help="the conf whose assembly settings every sample uses (default: the bundled assembly.conf)")
     parser.add_argument("--genotyping-db", default=None,

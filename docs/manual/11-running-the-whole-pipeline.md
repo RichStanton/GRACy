@@ -19,8 +19,9 @@ src/condaApp/bin/python src/scripts/run_pipeline.py --reads raw/ --out results/ 
 - `--host-index <prefix>` gives the host genome's bowtie2 index, to remove host reads. Give
   `--no-host-removal` to keep the host reads instead. One of the two is required.
 - `--threads` (default 8) applies to every stage. `--memory-gb` (default 16) applies to assembly.
-- Optional: `--adapter1`/`--adapter2` (by default trim_galore detects the adapters),
-  `--assembly-template <conf>` (the assembly settings; by default the bundled
+- Optional: `--adapter1` and `--adapter2` (by default trim_galore detects the adapters). Give both or
+  neither, each of at least 6 bases; if they are the same, give it twice.
+- Optional: `--assembly-template <conf>` (the assembly settings; by default the bundled
   `src/scripts/assembly/assembly.conf`), and `--genotyping-db <file>`.
 
 The full run uses each window's usual settings:

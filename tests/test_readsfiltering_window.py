@@ -175,6 +175,23 @@ class TheWindowDelegates(WindowTestCase):
                          (window.QMessageBox.Warning, "Warning", "Some selected files aren't in the recoding table"))
         self.assertIn("a_1.fastq: not in the table", detail)
 
+    def test_reads_that_would_be_overwritten_are_a_warning_and_start_no_batch(self):
+        # #287: the output folder is the reads' own, with only deduplication ticked.
+        for mate in (1, 2):
+            open("a_%d.fastq" % mate, "w").close()
+        self.select("a")
+        self.ui.outputFolderEntry.setText(self.dir)
+        self.ui.readsDeduplicationCheckbox.setChecked(True)
+        self.press_run()
+        self.assertEqual(self.calls, [])
+        self.assertIsNone(self.ui.batch)
+        self.assertEqual(len(self.dialogs), 1)
+        icon, title, text, detail = self.dialogs[0]
+        self.assertEqual((icon, title, text),
+                         (window.QMessageBox.Warning, "Warning", "Some reads files would be overwritten"))
+        self.assertIn("a_1.fastq", detail)
+        self.assertIn("Choose a new, empty output folder. Nothing was run.", detail)
+
     def test_no_files_selected(self):
         self.ui.outputFolderEntry.setText("results")
         self.press_run()

@@ -69,6 +69,21 @@ class RunSettings:
 Problem = namedtuple("Problem", "text detail")
 
 
+def _suffix(settings):
+	"""What the outputs' names say was done to the reads, before deduplication."""
+	return ("_nh" if settings.host_removal else "") + ("_tr" if settings.trimming else "")
+
+
+def reads_files(prefix, settings):
+	"""The names of the reads files a sample delivers (#287): the filtered pair, and with
+	deduplication the deduplicated pair. The steps write these names and check_inputs compares them."""
+	filtered = prefix + _suffix(settings)
+	pairs = [(filtered+"_1.fastq", filtered+"_2.fastq")]
+	if settings.deduplication:
+		pairs.append((filtered+"_dd_1.fastq", filtered+"_dd_2.fastq"))
+	return pairs
+
+
 def check_inputs(pairs, settings):
 	"""The checks made before a batch runs, in order; returns their problems (none: good to run)."""
 	problems = []
@@ -85,6 +100,9 @@ def check_inputs(pairs, settings):
 		problem = _recoding_table_problem(pairs, settings.recoding_file)
 		if problem:
 			problems.append(problem)
+	problem = _overwritten_problem(pairs, settings)
+	if problem:
+		problems.append(problem)
 	dnaBases = "agctAGCT"
 	adapter1Chars = settings.adapter1
 	adapter2Chars = settings.adapter2
@@ -172,6 +190,33 @@ def _recoding_table_problem(pairs, path):
 	return Problem(_TABLE_FAULTS[found[0]], "%s\n\n%s" % (path, "\n".join(detail)))
 
 
+def _overwritten_problem(pairs, settings):
+	"""One Problem for every reads file this batch would replace (#287), or None: those already in the
+	output folder, selected or not, and those that two samples would write. None too while the samples'
+	names aren't known (a fault in the recoding table, reported by itself)."""
+	if settings.name_recoding and (settings.recoding_file == "" or _recoding_table_problem(pairs, settings.recoding_file)):
+		return None
+	codes = read_codes(pairs, settings)
+	writers = {}   # reads file -> the samples that would write it
+	for one, _ in pairs:
+		prefix = get_prefix(codes[one.split("/")[-1]])
+		for names in reads_files(prefix, settings):
+			for name in names:
+				writers.setdefault(name, []).append(prefix)
+	existing = []
+	if settings.batch_dir.strip() != "":
+		existing = [name for name in writers if os.path.lexists(os.path.join(settings.batch_dir, name))]
+	shared = ["%s: %s" % (name, " and ".join(samples)) for name, samples in writers.items() if len(samples) > 1]
+	detail = []
+	for title, lines in (("Already in the output folder:", existing), ("Written by two selected samples:", shared)):
+		if lines:
+			detail += [title] + ["  " + line for line in sorted(lines)] + [""]
+	if not detail:
+		return None
+	return Problem("Some reads files would be overwritten",
+	               "\n".join(detail + ["Choose a new, empty output folder. Nothing was run."]))
+
+
 def read_codes(pairs, settings):
 	"""File name -> the name its outputs take: from the recoding table (check_inputs has checked
 	it), or each file's own name."""
@@ -248,6 +293,8 @@ class _Sample:
 		self.runner = runner
 		self.logFile = logFile
 		self.prefix = prefix
+		self.suffixCode = _suffix(settings)
+		self.readsFiles = reads_files(prefix, settings)   # the filtered pair, then any deduplicated one
 		self.outputFolder = outputFolder
 		self.datasetStatistics = datasetStatistics   # the sample's summary values: datasetStatistics[dataset]
 		self.filteredReads = filteredReads           # the filtered reads' row label, or None (_statistics_rows)
@@ -321,9 +368,7 @@ def _merlin_original(s):
 
 def _host_removal(s):
 	"""Step "host removal": only the reads that don't map to the host genome are kept."""
-	s.suffixCode = ""
 	if s.settings.host_removal == True:
-		s.suffixCode+="_nh"
 		s.ctx.stage = "host removal"
 
 		s.log( "Removing human reads from dataset "+s.prefix)
@@ -362,8 +407,6 @@ def _host_removal(s):
 def _trimming(s):
 	"""Step "trimming": trim_galore, with the adapters given (or its own detection)."""
 	if s.settings.trimming == True:
-		s.suffixCode += "_tr"
-
 		s.log( "Trimming reads for dataset "+s.prefix)
 
 		s.ctx.stage = "trimming"
@@ -404,10 +447,9 @@ def _deduplication(s):
 		s.ctx.stage = "deduplication"
 		with open("dedupTemplate.txt", "w") as fh:
 			fh.write("tempReads_140875_1.fastq\ntempReads_140875_2.fastq\n")
-		s.runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", s.prefix+s.suffixCode+"_dd_1.fastq", "-p", s.prefix +s.suffixCode+"_dd_2.fastq")
+		s.dedupFileName1, s.dedupFileName2 = s.readsFiles[1]
+		s.runner.run("fastuniq", "-i", "dedupTemplate.txt", "-t", "q", "-o", s.dedupFileName1, "-p", s.dedupFileName2)
 		remove_files("dedupTemplate.txt")
-		s.dedupFileName1 = s.prefix+s.suffixCode+"_dd_1.fastq"
-		s.dedupFileName2 = s.prefix+s.suffixCode+"_dd_2.fastq"
 
 		s.log( "Done!")
 
@@ -439,13 +481,15 @@ def _merlin_filtered(s):
 def _outputs(s):
 	"""Step "outputs": the filtered (and deduplicated) reads and the sample's plots to the batch folder."""
 	s.ctx.stage = "outputs"
-	shutil.move("tempReads_140875_1.fastq", s.outputFolder+"/"+s.prefix  +s.suffixCode+"_1.fastq")
-	shutil.move("tempReads_140875_2.fastq", s.outputFolder+"/"+s.prefix +s.suffixCode+"_2.fastq")
+	shutil.move("tempReads_140875_1.fastq", os.path.join(s.outputFolder, s.readsFiles[0][0]))
+	shutil.move("tempReads_140875_2.fastq", os.path.join(s.outputFolder, s.readsFiles[0][1]))
 	if s.settings.deduplication == True:
 		shutil.move(s.dedupFileName1, os.path.join(s.outputFolder, s.dedupFileName1))
 		shutil.move(s.dedupFileName2, os.path.join(s.outputFolder, s.dedupFileName2))
-	for path in sorted(glob.glob(s.prefix+"*")):   # was `mv <prefix>* <outputFolder>/`
-		shutil.move(path, os.path.join(s.outputFolder, os.path.basename(path)))
+	# This sample's plots only: <prefix>* would also take what a failed sample left, as s* takes s2's (#287).
+	for plot in (s.prefix, s.prefix+s.suffixCode, s.prefix+s.suffixCode+"_dd"):
+		for path in sorted(glob.glob(glob.escape(plot)+"_covPlot.*")):
+			shutil.move(path, os.path.join(s.outputFolder, path))
 
 	remove_files("*.sam", "*.bam", "readsMapping", "avCoverage.txt", "breadth.txt")
 

@@ -239,7 +239,10 @@ recoding table (`read_recoding_table()`, the one parser; blank lines skipped): w
 that can't be read, lines without a tab, or, for the selected read-1 files only, a file missing from it,
 a new name that isn't a read-1 name, two samples given one name, or a file listed twice with different
 names is one Warning naming every fault, and nothing runs (before, these crashed the batch or failed
-samples late, with no marker). The coverage plots are drawn by
+samples late, with no marker). Since #287 a batch never replaces a reads file: it is refused if a file it
+would write is already in the output folder, selected or not, or if two samples would write the same one.
+`reads_files()` gives those names to both the check and the steps. Logs, plots and summaries are still
+replaced. A failed sample delivers no reads, so it can be run again in the same folder. The coverage plots are drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
 `utils/readpairs.py`. **Read pairs:** since #145 all four read windows (reads filtering, genotyping, SNP
 calling, ENA submission) pair the chosen files with `readpairs.pair_reads()`, by name: a file counts

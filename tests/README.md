@@ -474,7 +474,8 @@ and closing is refused while the batch runs, and a crash is reported in the log 
 with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,
 and a sample whose reads fail the input check fails before any tool runs. It checks the results, the
 `<prefix>_FAILED` marker, `summaryTable.txt`, recoding, `on_sample`, the scratch folder, the recoding
-table's six faults and its parser (#146: each refuses the batch before anything runs) and each of
+table's six faults and its parser (#146: each refuses the batch before anything runs), that no reads file
+is replaced (#287: five ways it happened, each refused with every file unchanged) and each of
 `check_inputs()`'s checks. `test_coverageplot.py` draws a plot with no Qt (skipped without matplotlib);
 `test_readsfiltering_window.py` drives the window offscreen with `filter_batch` replaced by fakes, which
 run on the window's worker thread (#138): the window keeps answering, its inputs are disabled and closing

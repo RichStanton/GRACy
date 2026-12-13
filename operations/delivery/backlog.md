@@ -195,6 +195,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#304](https://github.com/RichStanton/GRACy/issues/304) | Annotation: minus-strand lncRNA sequences are written in the wrong direction in `_cds.fasta` (found for #271) — grilled 2026-12-13: reverse-complement them, and report an RNA that's left out — `ready-for-agent` | — | open |
 | [#309](https://github.com/RichStanton/GRACy/issues/309) | Assembly: a genome missing 15 kb at its 3' end is only reported as "end not checked" (found for #282) — grilled 2026-12-13: when nothing is found within 10 kb of an end, look in to 50 kb on both strands and give the size of the loss; an end that still can't be measured says why; middle losses not reported — `ready-for-agent` | — | open |
 | [#311](https://github.com/RichStanton/GRACy/issues/311) | Annotation: pseudogenes are written to the proteins file, though the code means to leave them out (found for #301) — duplicate of #302 | — | closed |
+| [#321](https://github.com/RichStanton/GRACy/issues/321) | Assembly: at low coverage the consensus keeps bases that its own reads contradict; varscan skips a base with fewer than 8 usable reads (found for #297) — `needs-triage` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status

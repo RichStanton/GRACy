@@ -193,7 +193,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#302](https://github.com/RichStanton/GRACy/issues/302) | Annotation: the batch summary doesn't report pseudogenes or incomplete genes (found for #271) — `needs-triage` | — | open |
 | [#303](https://github.com/RichStanton/GRACy/issues/303) | Annotation: start and stop codons in lowercase sequence are missed on the plus strand, and assembled genomes have a little (found for #271) — `needs-triage` | — | open |
 | [#304](https://github.com/RichStanton/GRACy/issues/304) | Annotation: minus-strand lncRNA sequences are written in the wrong direction in `_cds.fasta` (found for #271) — `needs-triage` | — | open |
-| [#309](https://github.com/RichStanton/GRACy/issues/309) | Assembly: a genome missing 15 kb at its 3' end is only reported as "end not checked" (found for #282) — `needs-triage` | — | open |
+| [#309](https://github.com/RichStanton/GRACy/issues/309) | Assembly: a genome missing 15 kb at its 3' end is only reported as "end not checked" (found for #282) — grilled 2026-12-13: when nothing is found within 10 kb of an end, look in to 50 kb on both strands and give the size of the loss; an end that still can't be measured says why; middle losses not reported — `ready-for-agent` | after #282 | open |
 | [#311](https://github.com/RichStanton/GRACy/issues/311) | Annotation: pseudogenes are written to the proteins file, though the code means to leave them out (found for #301) — `needs-triage` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
@@ -472,6 +472,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   - **#234** grilled (2026-12-10): `ready-for-agent`, decisions on the issue; filed #236 (`--resume`, `needs-triage`). No glossary change, no ADR (ADR-0007's shape).
   - **#237** grilled (2026-12-10): `ready-for-agent`, decisions on the issue. Glossary: *Mixed infection*. Needs the maintainer's known single-strain and mixed samples for calibration at build time.
   - **#238** grilled (2026-12-10): `ready-for-agent`, decisions on the issue. No glossary change, no ADR. Branch protection (the suite as a required check) is the maintainer's to set.
+  - **#309** grilled (2026-12-13): `ready-for-agent`, decisions on the issue. Build after #282, which changes `genomeends.py` too. No ADR.
   - **#301** grilled (2026-12-13): `ready-for-agent`, decisions on the issue. Build straight after #300. No glossary change, no ADR.
   - **#300** grilled (2026-12-13): `ready-for-agent`, decisions on the issue; #301's second question settled there, build #301 straight after. No glossary change, no ADR.
   - **#282** grilled (2026-12-12): `ready-for-agent`, decisions on the issue. The glossary gains *Duplicated region* in its PR; no ADR. #309 filed from it.

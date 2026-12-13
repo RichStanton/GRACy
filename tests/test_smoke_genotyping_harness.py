@@ -269,7 +269,7 @@ class DrivesThePipelineHeadless(unittest.TestCase):
         self.assertEqual(seen["settings"], {
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-            "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/",
+            "min_reads": 10, "min_share": 0.01, "threads": 8, "installation_directory": str(REPO) + "/",
             "scratch_dir": run_dir + "/work", "mixed_min_genes": 2, "mixed_min_share": 0.10,   # #237's defaults
             "min_kmer_coverage": 0.01, "min_kmers": 2})   # #254's
         self.assertEqual(seen["plot"], [["merlinVar_1_IDCard.txt", "merlin_1_IDCard.txt"],
@@ -345,7 +345,7 @@ class ThroughTheWindow(unittest.TestCase):
         self.assertEqual(seen["settings"], {
             "batch_dir": run_dir + "/output",
             "db_file": str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-            "min_reads": 10, "detection_threshold": 0.02, "threads": 8, "installation_directory": str(REPO) + "/",
+            "min_reads": 10, "min_share": 0.01, "threads": 8, "installation_directory": str(REPO) + "/",
             "mixed_min_genes": 2, "mixed_min_share": 0.10,   # #237's defaults: not in the window
             "min_kmer_coverage": 0.01, "min_kmers": 2})   # #254's: not in the window either
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])

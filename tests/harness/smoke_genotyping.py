@@ -4,7 +4,7 @@ Calls the headless pipeline, genotypingpipeline.genotype_batch (#134, ADR-0007),
 (before #134 it drove genotypingQt.py offscreen), on a two-sample batch:
   merlin    testDataset/reads/merlin_{1,2}.fastq    - reads from the Merlin reference itself
   merlinVar testDataset/reads/merlinVar_{1,2}.fastq - Merlin + ~3,900 SNPs
-with the module's defaults (k-mer DB mainDB_seqs_filtered.txt, minimum genotype frequency 0.02,
+with the module's defaults (k-mer DB mainDB_seqs_filtered.txt, minimum genotype share 0.01,
 minimum reads 10, threads 8), then genotypeplot.plot_genotypes, the window's Plot drawing, on the two IDCards.
 
 Outputs: <sample>_1_IDCard.txt (genotype calls for 13 hypervariable genes), <sample>_1_logFile.txt
@@ -152,7 +152,7 @@ def run_mixed(run_dir):
     pair = write_mixed_sample(run_dir / "inputs")
     settings = genotypingpipeline.RunSettings(
         batch_dir=str(out), db_file=str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-        min_reads=10, detection_threshold=0.02, threads=8, installation_directory=str(REPO) + "/",
+        min_reads=10, min_share=0.01, threads=8, installation_directory=str(REPO) + "/",
         scratch_dir=str(work))
     [result] = genotypingpipeline.genotype_batch([pair], settings)
     if not result.ok:
@@ -292,10 +292,10 @@ def run_once(run_dir, failing=False, window=None):
         pairs = [tuple(str(p) for p in broken)] + [
             (str(inputs / (s + "_1.fastq")), str(inputs / (s + "_2.fastq"))) for s in SAMPLES]
         assert sorted(pairs)[0][0] == str(broken[0])
-    # The window's defaults: k-mer DB mainDB_seqs_filtered.txt, minimum reads 10, frequency 0.02, 8 threads.
+    # The window's defaults: k-mer DB mainDB_seqs_filtered.txt, minimum reads 10, minimum genotype share 0.01, 8 threads.
     settings = genotypingpipeline.RunSettings(
         batch_dir=str(out), db_file=str(REPO) + "/src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt",
-        min_reads=10, detection_threshold=0.02, threads=8, installation_directory=str(REPO) + "/",
+        min_reads=10, min_share=0.01, threads=8, installation_directory=str(REPO) + "/",
         scratch_dir=str(work))
     started = time.time()
     if window is not None:
@@ -392,7 +392,7 @@ def _batch_through_window(pairs, settings, window):
     db_entry = settings.db_file[len(db_dir):] if settings.db_file.startswith(db_dir) else settings.db_file
     for entry, text in ((ui.outputFolderEntry, settings.batch_dir), (ui.dbEntry, db_entry),
                         (ui.minimumReadsEntry, str(settings.min_reads)),
-                        (ui.detectionThresholdEntry, str(settings.detection_threshold)),
+                        (ui.minShareEntry, str(settings.min_share)),
                         (ui.numThreadsEntry, str(settings.threads))):
         entry.setText(text)
     ui.onlyfiles = list(pairs)          # what its file dialog does when the pairs are picked

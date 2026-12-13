@@ -44,7 +44,7 @@ except Exception as exc:  # PyQt5 absent outside the app env (src/condaApp)
 
 
 INPUTS = ("genotypeButton", "plotButton", "inputFileButton", "outputFolderButton", "outputFolderEntry", "dbEntry",
-          "dbButton", "numThreadsEntry", "minimumReadsEntry", "detectionThresholdEntry")
+          "dbButton", "numThreadsEntry", "minimumReadsEntry", "minShareEntry")
 
 
 @unittest.skipUnless(window is not None, "genotypingQt not importable: %s" % _IMPORT_ERR)
@@ -258,7 +258,7 @@ class TheWindowDelegates(WindowTestCase):
         ui.outputFolderEntry.setText("results")
         ui.dbEntry.setText("mainDB_seqs.txt")   # typed: a bare name is in kmerDB/; it must exist (#151)
         ui.minimumReadsEntry.setText("12")
-        ui.detectionThresholdEntry.setText("0.05")
+        ui.minShareEntry.setText("0.05")
         ui.numThreadsEntry.setText("3")   # #149: it reaches jellyfish and bowtie2 (it did nothing before)
         self.press_genotype()
 
@@ -268,7 +268,7 @@ class TheWindowDelegates(WindowTestCase):
         # The scratch folder is the batch's own (#152); ItsOwnScratchFolder covers it.
         self.assertEqual(dataclasses.replace(settings, scratch_dir="-"), window.genotypingpipeline.RunSettings(
             batch_dir="results", db_file=REPO + "/src/scripts/genotyping/kmerDB/mainDB_seqs.txt", min_reads=12,
-            detection_threshold=0.05, threads=3, installation_directory=REPO + "/", scratch_dir="-"))
+            min_share=0.05, threads=3, installation_directory=REPO + "/", scratch_dir="-"))
 
     def test_no_threads_shows_its_dialog_and_runs_nothing(self):
         # #149: a whole number, but not one jellyfish and bowtie2 can run with.
@@ -284,7 +284,7 @@ class TheWindowDelegates(WindowTestCase):
         for entry, value, text in (
                 ("numThreadsEntry", "eight", "Number of threads must be a whole number"),
                 ("minimumReadsEntry", "1.5", "Minimum number of reads must be a whole number"),
-                ("detectionThresholdEntry", "2%", "Minimum genotype frequency must be a number")):
+                ("minShareEntry", "2%", "Minimum genotype share must be a number")):
             with self.subTest(entry=entry):
                 self.setUp()
                 self.select("a")
@@ -295,6 +295,20 @@ class TheWindowDelegates(WindowTestCase):
                 self.assertEqual(len(self.dialogs), 1)
                 self.assertEqual(self.dialogs[0][:3], (window.QMessageBox.Warning, "Warning", text))
                 self.assertIn(repr(value), self.dialogs[0][3])
+
+    def test_the_minimum_share_is_labelled_and_filled_in(self):   # #292: it was "frequency", 0.02
+        self.assertEqual(self.ui.label_4.text(), "Minimum genotype share")
+        self.assertEqual(self.ui.minShareEntry.text(), "0.01")
+
+    def test_a_minimum_share_outside_0_to_1_shows_its_dialog_and_runs_nothing(self):
+        self.select("a")
+        self.ui.outputFolderEntry.setText("results")
+        self.ui.minShareEntry.setText("2")
+        self.press_genotype()
+        self.assertEqual(self.calls, [])
+        self.assertEqual(self.dialogs, [(window.QMessageBox.Warning, "Warning",
+                                         "Minimum genotype share must be between 0 and 1 (0.01 is 1%)",
+                                         "Minimum genotype share is 2.0. Nothing was run.")])
 
     def test_a_bad_input_shows_the_first_problem_and_runs_nothing(self):
         self.ui.outputFolderEntry.setText("")

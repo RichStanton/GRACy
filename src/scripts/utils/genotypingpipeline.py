@@ -12,6 +12,7 @@ folder**, which it changes into and gives back. Its outputs go to the **batch fo
 """
 
 import datetime
+import math
 import os
 import random as rd
 import shutil
@@ -109,17 +110,23 @@ def coverage(call):
 	return float(call.kmers) / call.db_kmers if call.db_kmers else 0.0
 
 
-def judge_calls(calls, detection_threshold, min_coverage, min_kmers):
-	"""A gene's calls as its ID card line holds them, and the calls dropped (#254). A call is kept when
-	its reads reach the detection threshold, its k-mer coverage is at least `min_coverage`, and it has
-	at least `min_kmers` k-mers, or all of a genotype's that has fewer. Kept: (genotype, share, the kept
-	calls' reads, kmers), each share over the kept calls' reads. Dropped: calls that reached the
-	detection threshold but not the rest; a genotype below it was never a call."""
-	called = [c for c in calls if c.reads > 0 and c.reads >= detection_threshold]
-	kept = [c for c in called if coverage(c) >= min_coverage and c.kmers >= min(min_kmers, c.db_kmers)]
-	dropped = [c for c in called if c not in kept]
+def judge_calls(calls, min_share, min_coverage, min_kmers):
+	"""A gene's calls as its ID card line holds them, and those dropped, by rule: (kept, dropped, low_share).
+
+	A call must first have a k-mer coverage of at least `min_coverage`, and at least `min_kmers` k-mers,
+	or all of a genotype's that has fewer (#254); `dropped` holds those that don't. Each one left must
+	then hold at least `min_share` of their reads (#292); `low_share` holds those that don't, as (call,
+	share). Kept: (genotype, share, the kept calls' reads, kmers), each share over the kept calls' reads.
+	A genotype with no reads was never a call. The sample's coverage plays no part: it used to set how
+	many reads a call needed, so the same mixture was called differently at two depths."""
+	called = [c for c in calls if c.reads > 0]
+	enough = [c for c in called if coverage(c) >= min_coverage and c.kmers >= min(min_kmers, c.db_kmers)]
+	dropped = [c for c in called if c not in enough]
+	found = sum(c.reads for c in enough)
+	kept = [c for c in enough if float(c.reads) / found >= min_share]
+	low_share = [(c, float(c.reads) / found) for c in enough if c not in kept]
 	total = sum(c.reads for c in kept)
-	return [(c.genotype, float(c.reads) / total, total, c.kmers) for c in kept], dropped
+	return [(c.genotype, float(c.reads) / total, total, c.kmers) for c in kept], dropped, low_share
 
 
 def _below(call, settings):
@@ -172,7 +179,6 @@ class RunSettings:
 	batch_dir: str              # the batch folder: every sample's outputs ("Output folder"; made absolute)
 	db_file: str                # the k-mer database, a full path (the window: kmerDB/ + the name entered)
 	min_reads: int              # a k-mer counts only when more than this many reads hold it
-	detection_threshold: float  # a genotype is called when its reads reach this fraction of the coverage
 	threads: int                # jellyfish count -t and bowtie2 -p (#149)
 	installation_directory: str
 	scratch_dir: str            # the scratch folder: the pipeline works here, with relative paths
@@ -186,6 +192,10 @@ class RunSettings:
 	# mixture down to 5% (the lowest at 0.017) and drops calls on 2-7 k-mers of hundreds (#254).
 	min_kmer_coverage: float = 0.01
 	min_kmers: int = 2
+	# The smallest share of a gene's reads a genotype is reported at (#292): 0 to 1, and 0 reports all.
+	# In the window. 0.01 keeps every real minor of the 30%, 10% and 5%
+	# smoke mixtures (the lowest share, 0.017, is in the 10% one); 0.02 would drop two.
+	min_share: float = 0.01
 
 
 # A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
@@ -210,6 +220,9 @@ def check_inputs(pairs, settings):
 	if settings.threads < 1:   # jellyfish -t and bowtie2 -p need at least one (#149)
 		problems.append(Problem("The number of threads should be at least 1.",
 		                        "Number of threads is %d. Nothing was run." % settings.threads))
+	if not 0 <= settings.min_share <= 1:   # a percentage, say (#292); NaN fails this too
+		problems.append(Problem("Minimum genotype share must be between 0 and 1 (0.01 is 1%)",
+		                        "Minimum genotype share is %s. Nothing was run." % settings.min_share))
 	return problems
 
 
@@ -309,7 +322,6 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 		remove_files("alignmenthsbfy43223.*")
 		_finish(fileRoot1, dedupFile1, dedupFile2, logFile, outputFolder)
 		return
-	detectionTreshold = float(avCov*settings.detection_threshold)
 
 	log("Average coverage for deduplicated reads: "+str(avCov)+"\n")
 
@@ -394,11 +406,15 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 			logFile.write(gene+"\t"+"For genotype "+gr+" there are "+str(len(matchedReads[gr]))+" reads matching\n")
 			calls.append(Call(gr, len(matchedReads[gr]), numMatchedKmers, len(set(specificKmerGroup[gr]))))
 
-		# Kept only on enough of the genotype's own k-mers (#254); a dropped call is named in the log.
-		kept, dropped = judge_calls(calls, detectionTreshold, settings.min_kmer_coverage, settings.min_kmers)
-		for call in dropped:   # in the log file and the window
-			line = ("%s: %s dropped, k-mer coverage %.3f (%d of %d k-mers), below %s"
-			        % (gene, call.genotype, coverage(call), call.kmers, call.db_kmers, _below(call, settings)))
+		# Kept only on enough of the genotype's own k-mers (#254) and enough of the gene's reads (#292).
+		kept, dropped, low_share = judge_calls(calls, settings.min_share, settings.min_kmer_coverage, settings.min_kmers)
+		lines = ["%s: %s dropped, k-mer coverage %.3f (%d of %d k-mers), below %s"
+		         % (gene, call.genotype, coverage(call), call.kmers, call.db_kmers, _below(call, settings))
+		         for call in dropped]
+		# Rounded down: 0.0096 as "0.010" would read as not below 0.01.
+		lines += ["%s: %s dropped, share %.3f, below %s"
+		          % (gene, call.genotype, math.floor(share*1000)/1000, settings.min_share) for call, share in low_share]
+		for line in lines:   # in the log file and the window
 			logFile.write(line+"\n")
 			log(line)
 

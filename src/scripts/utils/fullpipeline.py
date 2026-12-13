@@ -223,7 +223,7 @@ def write_run_settings(settings, command_line):
     lines += ["genotyping database: %s" % settings.genotyping_db_path(),
               "reads filtering: host removal %s, trimming, deduplication and Merlin alignment on, recoding off"
               % ("on" if settings.host_index is not None else "off"),
-              "genotyping: minimum reads %d, detection threshold %s" % (GENOTYPING_MIN_READS, GENOTYPING_THRESHOLD),
+              "genotyping: minimum reads %d, minimum genotype share %s" % (GENOTYPING_MIN_READS, GENOTYPING_MIN_SHARE),
               "SNP calling: base quality %d, deduplication on; each sample's own genome and annotation"
               % SNP_BASE_QUALITY, ""]
     for env in ENVS:
@@ -336,7 +336,7 @@ def run_all(settings, log=print, stages=None, command_line=None):
 # --- The real stages ------------------------------------------------------------------------------
 
 GENOTYPING_MIN_READS = 10        # the window's defaults
-GENOTYPING_THRESHOLD = 0.02
+GENOTYPING_MIN_SHARE = 0.01
 SNP_BASE_QUALITY = 30
 
 # Each takes (sample, settings, folder: the stage's batch folder, scratch: a fresh scratch folder in it,
@@ -377,7 +377,7 @@ def _assembly(sample, settings, folder, scratch, log):
 def _genotyping(sample, settings, folder, scratch, log):
     gsettings = genotypingpipeline.RunSettings(
         batch_dir=folder, db_file=settings.genotyping_db_path(), min_reads=GENOTYPING_MIN_READS,
-        detection_threshold=GENOTYPING_THRESHOLD, threads=settings.threads,
+        min_share=GENOTYPING_MIN_SHARE, threads=settings.threads,
         installation_directory=settings.installation_directory, scratch_dir=scratch)
     return genotypingpipeline.genotype_one(sample.filtered, gsettings, log)
 

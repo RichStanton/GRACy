@@ -1,6 +1,6 @@
 """shellfree: Python stand-ins for the awk / wc parts of shell pipes (#46, #47).
 
-The values feed results (the detection threshold in genotyping; read counts, coverage and breadth
+The values feed results (the average coverage in genotyping; read counts, coverage and breadth
 in the reads-filtering summary table), so each must equal what the old pipe produced. Compared with
 the real awk / wc where installed.
 """

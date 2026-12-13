@@ -1,16 +1,16 @@
 """Genotyping keeps a call only on enough of its genotype's k-mers (#254).
 
-A genotype is called in a gene when the reads holding its k-mers reach the detection threshold
-(average depth x minimum frequency). Nothing required more than one k-mer, so one stray or shared
-k-mer could call a genotype the sample doesn't carry: since #249, merlinVar's ul73 is G3B on 1 of
-G3B's 118 k-mers. A call is now kept only when, besides the detection threshold:
+A genotype was called in a gene when enough reads held its k-mers. Nothing required more than one
+k-mer, so one stray or shared k-mer could call a genotype the sample doesn't carry: since #249,
+merlinVar's ul73 is G3B on 1 of G3B's 118 k-mers. A call is now kept only when:
 
 - its **k-mer coverage**, the fraction of the genotype's own database k-mers found (each counted in
   more than `min_reads` reads), is at least `min_kmer_coverage`; and
 - it has at least `min_kmers` matched k-mers (2), or all of them for a genotype that has fewer.
 
 A dropped call is left off the ID card, the kept calls' shares are recomputed over the kept reads,
-and the sample's log names it.
+and the sample's log names it. The calls left must then each reach the minimum share (#292,
+test_min_share.py).
 """
 
 import os
@@ -25,8 +25,10 @@ import genotypingpipeline as gp  # noqa: E402
 Call = gp.Call   # genotype, reads (matched), kmers (matched), db_kmers (the genotype's in the database)
 
 
-def judge(calls, detection=10, coverage=0.05, floor=2):
-    return gp.judge_calls(calls, detection, coverage, floor)
+def judge(calls, coverage=0.05, floor=2):
+    kept, dropped, low_share = gp.judge_calls(calls, 0, coverage, floor)   # no minimum share
+    assert low_share == []
+    return kept, dropped
 
 
 class KeptCalls(unittest.TestCase):
@@ -54,8 +56,8 @@ class KeptCalls(unittest.TestCase):
         # merlinVar's ul73 since #249: G3B on 1 of 118 k-mers was its only call
         self.assertEqual(judge([Call("G3B", 78, 1, 118)]), ([], [Call("G3B", 78, 1, 118)]))
 
-    def test_below_the_detection_threshold_is_no_call_and_not_reported_as_dropped(self):
-        kept, dropped = judge([Call("G1", 9, 1, 100), Call("G2", 0, 0, 50), Call("G3", 40, 30, 60)])
+    def test_a_genotype_with_no_reads_is_no_call_and_not_reported_as_dropped(self):
+        kept, dropped = judge([Call("G2", 0, 0, 50), Call("G3", 40, 30, 60)])
         self.assertEqual((kept, dropped), ([("G3", 1.0, 40, 30)], []))
 
     def test_the_bars_are_inclusive(self):

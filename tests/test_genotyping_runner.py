@@ -3,7 +3,7 @@
 - SourceGuard: no os.system() and no exit() left in genotypingQt.py: a tool failure must raise and
   fail the sample, never be ignored or close the app. No deps.
 - AverageDepth: the replacement for `samtools depth ... | awk '{sum+=$3} END {print sum/NR}'`. The
-  average sets the detection threshold, so it must be exactly the value the module used to read
+  average decided a genotype's call until #292, so it must be exactly the value the module used to read
   back from awk's output (awk prints integers as integers, other numbers with "%.6g"). Needs the
   app env's interpreter (the module imports PyQt5/matplotlib/Bio); skipped otherwise.
 """

@@ -194,7 +194,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   it never changes the counts. Re-recorded for #249: the merge's hash was not marked canonical, so
   about half the database's k-mers were never found; every top call is unchanged, about twice as many
   k-mers match, and the ID cards, logs and plot changed. Module
-  defaults (DB `mainDB_seqs_filtered.txt`, frequency 0.02, minimum reads 10), merlin + merlinVar,
+  defaults (DB `mainDB_seqs_filtered.txt`, minimum genotype share 0.01, minimum reads 10), merlin + merlinVar,
   then the Plot drawing on both IDCards. Since #134 it calls `genotypingpipeline.genotype_batch` and
   `genotypeplot.plot_genotypes` directly, with no window. Sanity, against Merlin's genotypes in
   `fastaFiles/geneClassification.fasta`: merlin has Merlin's genotype as the top call in all 13 genes

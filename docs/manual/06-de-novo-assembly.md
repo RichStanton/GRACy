@@ -232,10 +232,12 @@ The batch folder gets:
 | File | What it is |
 |:---|:---|
 | `merlin_genome.fasta` | **The genome.** This is the file to use for [annotation](07-annotation.md) and [SNP calling](08-snp-calling.md). |
+| `merlin_genome_masked.fasta` | A copy of the genome with every base that fewer than 10 reads cover replaced by `N`. |
+| `merlin_lowCoverage.bed` | Where those bases are. Empty if there are none. See [below](#low-coverage). |
 | `merlin/` | The sample's own folder. |
 | `batch_summary.txt` | How each sample ended, with its warnings. |
 
-Running a sample again replaces its genome and the logs in its folder.
+Running a sample again replaces these files and the logs in its folder.
 
 ### The sample folder
 
@@ -284,15 +286,17 @@ No warnings and no `N` don't prove that every base is right. The coverage matter
 We assembled `merlin` again with fewer and fewer reads, and compared the genomes with the reference. All
 four were 235,645 bases long, and none had an `N`:
 
-| Average coverage | Gaps left open | Wrong bases |
-|:---|:---|:---|
-| 121 | 0 | 0 |
-| 39 | 0 | 0 |
-| 19 | 0 | 2 |
-| 10 | 8 | 46 |
+| Average coverage | Gaps left open | Wrong bases | Bases [listed as low coverage](#low-coverage) | Wrong bases in the list |
+|:---|:---|:---|:---|:---|
+| 121 | 0 | 0 | 0 | 0 |
+| 39 | 0 | 0 | 0 | 0 |
+| 19 | 0 | 2 | 740 (0.3%) | 0 |
+| 10 | 8 | 46 | 103,826 (44.1%) | 34 |
 
-So a complete-looking genome at low coverage can still have mistakes, and at 19-fold nothing warns you
-of them. These are also ideal reads, spread evenly. In real samples some regions get far fewer reads
+So a complete-looking genome at low coverage can still have mistakes. The warning tells you that a sample
+is thin, but the list doesn't hold every wrong base: at 19-fold it has neither of the two. Treat a sample
+with this warning as one to check, or to sequence again, and not only at the listed positions. These are
+also ideal reads, spread evenly. In real samples some regions get far fewer reads
 than the average, so look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads
 filtering as well.
 
@@ -304,6 +308,8 @@ short form of each warning, and the sample's `logFile.log` has the details.
 | In the summary | What it means |
 |:---|:---|
 | **1 gap left open** | A stretch that too few reads cover couldn't be closed. See below. |
+| **885 bases (0.4%) covered by fewer than 10 reads** | Those bases rest on little evidence, and some may be wrong. [See below](#low-coverage). |
+| **low coverage not checked** | GRACy couldn't count the reads over the finished genome. The log says why, and the masked copy and the list aren't there. |
 | **5' missing end, about 2,500 bp** | The genome starts later than Merlin does (or, for **3'**, ends earlier) by more than 1,000 bases, because no reads reached that far. |
 | **5' end not checked** | GRACy couldn't compare that end with Merlin, because it found nothing similar near it. Align the genome to Merlin and look at the end yourself. |
 | **2.5 kb in the genome twice, including UL9 and UL11: possible mixed infection** | The genome holds a region twice, one copy after the other. No virus does. [See below](#mixed-infections). |
@@ -343,12 +349,32 @@ have replaced that sequence, so a position can also read:
 `finalScaffold.fasta` beside it. These can be thousands of bases away from those in the delivered genome.
 
 **A gap isn't always a block of `N`.** Where one or two reads cover a base, the genome has the base they
-show. In the 10-fold sample above, all 8 gaps have bases and not `N`, so nothing in the genome itself
-marks them.
+show. In the 10-fold sample above, all 8 gaps have bases and not `N`. The [masked copy](#low-coverage) has
+`N` in all 8, but in the three longest only in the parts that fewer than 10 reads cover.
 
 To close a gap, you need reads that cover it. Try fill reads that were filtered less strictly, or
 sequence the sample more deeply. If the gap falls in a gene you are interested in, don't rely on that
 gene.
+
+### Low coverage
+
+When the genome is finished, GRACy aligns the reads to it and looks for **low-coverage stretches**, where
+fewer than 10 reads cover each base. The genome keeps its bases there, because most of them are right. Two
+files beside it show where they are:
+
+- **`merlin_lowCoverage.bed`** lists the stretches, one on each line: the sequence's name, the start, the
+  end, and the lowest number of reads in it. It is a BED file, which genome viewers such as IGV can open
+  beside the genome. BED counts from 0, so a start of 1000 is base 1,001.
+- **`merlin_genome_masked.fasta`** is the same genome with `N` in those stretches. Use it when a wrong base
+  would matter more than a missing one, such as when you compare strains base by base. For annotation and SNP
+  calling, use the normal genome: the `N` would break genes.
+
+The list and the masked copy show where the evidence is thinnest, not every mistake. In our
+[thinned samples](#how-much-coverage-is-enough) some wrong bases had 10 or more reads, so they aren't
+listed, and the masked copy still has them.
+
+Duplicate reads aren't counted. The fill reads are counted too, so a gap that they closed isn't listed. The
+first and last few bases aren't listed either, because reads always run out there.
 
 ### Mixed infections
 

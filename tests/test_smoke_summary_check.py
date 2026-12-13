@@ -1,6 +1,7 @@
 """#123: every assembly smoke run checks what batch_summary.txt says about the sample's warnings.
 
-The coverage-gap run leaves window B open, so merlin completes "with warnings: 1 gap left open"; the
+The coverage-gap run leaves window B open, so merlin completes with the warnings
+"1 gap left open" and "1,NNN bases (0.N%) covered by fewer than 10 reads" (#297); the
 --missing-end run has the same since #122 (its 5' end is rebuilt from the fill reads). The plain, variant and failover runs have no warnings,
 so their summary must read as before #123 (no "with warnings").
 """
@@ -18,9 +19,10 @@ spec.loader.exec_module(h)
 
 CLEAN = "1 of 1 samples completed.\n"
 GAP = ("1 of 1 samples completed, 1 with warnings.\nCompleted with warnings:\n"
-       "  merlin: 1 gap left open (see /r/merlin/logFile.log)\n")
+       "  merlin: 1 gap left open; 1,210 bases (0.5%) covered by fewer than 10 reads (see /r/merlin/logFile.log)\n")
 MISSING = ("1 of 1 samples completed, 1 with warnings.\nCompleted with warnings:\n"
-           "  merlin: 1 gap left open; 5' missing end, about 2,500 bp (see /r/merlin/logFile.log)\n")
+           "  merlin: 1 gap left open; 5' missing end, about 2,500 bp; 1,210 bases (0.5%) "
+           "covered by fewer than 10 reads (see /r/merlin/logFile.log)\n")
 
 
 class SummaryCheck(unittest.TestCase):

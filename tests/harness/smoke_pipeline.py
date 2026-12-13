@@ -8,7 +8,8 @@ every stage, and that each stage folder passes that stage's own smoke checks:
                 "host reads removed: yes"; run_settings.txt; no scratch folder left
   1_readsFiltering  summaryTable.txt: both samples, read counts never increase from step to step, the
                 original reads cover >= 95% of Merlin with >= 90% mapping (smoke_readsfiltering's bars)
-  2_assembly    each sample's genome is plausible (smoke_assembly.check_plausible)
+  2_assembly    each sample's genome is plausible (smoke_assembly.check_plausible), with no
+                low-coverage stretch listed (smoke_assembly.check_low_coverage)
   3_genotyping  each ID card agrees with Merlin's genotypes as smoke_genotyping requires
   4_annotation  each genome's annotation as smoke_annotation.check_annotation requires
   5_snpCalling/<sample>/  SNP calling used the sample's own genome (the VCF's contig is the genome's
@@ -141,7 +142,9 @@ def check_assembly(folder):
         if not genome.is_file():
             problems.append("%s: no genome" % s)
             continue
-        problems += ["%s: %s" % (s, p) for p in smoke_assembly.check_plausible(smoke_assembly.read_fasta_seq(genome))]
+        seq = smoke_assembly.read_fasta_seq(genome)
+        problems += ["%s: %s" % (s, p) for p in smoke_assembly.check_plausible(seq)]
+        problems += ["%s: %s" % (s, p) for p in smoke_assembly.check_low_coverage(folder, seq, sample=s)[0]]
     return ["2_assembly: " + p for p in problems]
 
 

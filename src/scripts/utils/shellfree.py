@@ -8,15 +8,15 @@ Python 3.7.
 
 def average_depth(depth_path):
     """`samtools depth ... | awk '{sum+=$3} END { print sum/NR}'`, read back with float(): awk
-    prints an integral mean as an integer and any other with "%.6g". No positions: ValueError (awk
-    divided by zero and left an empty file, which crashed the float() reading it)."""
+    prints an integral mean as an integer and any other with "%.6g". None when no position is covered:
+    no read matches the reference (#289; awk divided by zero)."""
     total, count = 0.0, 0
     with open(depth_path) as fh:
         for line in fh:
             total += float(line.split()[2])
             count += 1
     if count == 0:
-        raise ValueError("samtools depth reported no covered positions (%s)" % depth_path)
+        return None
     mean = total / count
     return float(str(int(mean)) if mean == int(mean) else "%.6g" % mean)
 

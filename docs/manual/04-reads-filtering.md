@@ -82,8 +82,8 @@ If your files end in `.gz`, decompress them first. For example, `gunzip -k sampl
 file that has merely been renamed fails the input check.
 
 The input check also fails a sample if a read record is incomplete, if a read and its quality line have
-different lengths, or if the two files hold different numbers of reads. The usual cause is a download or
-copy that was cut short, so fetch the file again.
+different lengths, if a file holds no reads, or if the two files hold different numbers of reads. The
+usual cause is a download or copy that was cut short, so fetch the file again.
 
 ### Choosing the output folder
 
@@ -256,8 +256,18 @@ along and falls only at the two ends, where fewer reads can overlap. In your own
 - **A few isolated peaks with nothing between them** mean there is too little virus to assemble a
   genome.
 
-### A sample with no HCMV fails
+### A sample with no HCMV reads
 
-With **Merlin reference alignment** ticked, a sample in which no read matches HCMV ends as **failed**,
-with the reason `samtools depth reported no covered positions`. GRACy has nothing to plot, and the
-sample gets no filtered reads. If you want its filtered reads anyway, run it again without that task.
+A negative control, or a sample with no virus, completes **with a warning**. You still get its filtered
+reads and its column in the summary table.
+
+| Warning | What it means |
+|:---|:---|
+| **no reads match HCMV (Merlin)** | None of the original reads match. The Merlin rows of the summary table are 0, and there are no coverage plots. |
+| **no reads after host reads removal match HCMV (Merlin)** | Some original reads matched, but filtering removed them all. The plot of the original reads shows where they were. |
+| **no reads left after host reads removal** | That step removed every read. The steps after it are skipped, their rows are 0 and the read files are empty. **After adaptor trimming** means the same for trimming. |
+
+Only the last kind is given without **Merlin reference alignment**, because the others need that task.
+
+There is no warning for a sample with just a few HCMV reads, so check the coverage and the bases covered
+in the summary table. A handful of reads in a negative control can come from another sample.

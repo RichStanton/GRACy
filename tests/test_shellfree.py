@@ -40,9 +40,8 @@ class AverageDepth(Files):
                                  check=True, universal_newlines=True).stdout
             self.assertEqual(shellfree.average_depth(path), float(awk.rstrip()), depths[:3])
 
-    def test_no_positions_raises(self):
-        with self.assertRaises(ValueError):
-            shellfree.average_depth(self.write(""))
+    def test_no_covered_positions_is_none(self):   # not 0, and not an error: the module decides (#289)
+        self.assertIsNone(shellfree.average_depth(self.write("")))
 
 
 class CountLines(Files):

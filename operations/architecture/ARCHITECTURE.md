@@ -72,8 +72,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   repeats (TRL/IRL, IRS/TRS), and not the second copy in the opposite direction that laboratory strains
   such as AD169 really have. (Not "repeat region" or "repeat".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
-  a missing end, an end that could not be checked, a duplicated region, or intermediate files that could not all be
-  removed. A sample's warnings are listed in its
+  a missing end, an end that could not be checked, a duplicated region, no
+  reads that match HCMV, or intermediate files that could not all be removed. An unwelcome result is a
+  warning; a problem with the user's files is a failure (#289). A sample's warnings are listed in its
   `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
   (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
 - **Flank**: the 1 kb of genome on each side of a gap, 500 bp out from it, that the joiners work
@@ -242,7 +243,10 @@ names is one Warning naming every fault, and nothing runs (before, these crashed
 samples late, with no marker). Since #287 a batch never replaces a reads file: it is refused if a file it
 would write is already in the output folder, selected or not, or if two samples would write the same one.
 `reads_files()` gives those names to both the check and the steps. Logs, plots and summaries are still
-replaced. A failed sample delivers no reads, so it can be run again in the same folder. The coverage plots are drawn by
+replaced. A failed sample delivers no reads, so it can be run again in the same folder. A sample with no HCMV reads
+**completes with a warning** (#289): zeros in the summary table, no plot for those reads, and its filtered
+reads. So does one whose reads were all removed: the later steps are skipped and its reads files are empty.
+Either way `SampleResult.no_reads` says why the later modules have nothing to work on. The coverage plots are drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
 `utils/readpairs.py`. **Read pairs:** since #145 all four read windows (reads filtering, genotyping, SNP
 calling, ENA submission) pair the chosen files with `readpairs.pair_reads()`, by name: a file counts
@@ -371,6 +375,8 @@ as before), any other as its full path, so a user's own database needn't be copi
 **Outputs** (in the batch folder): an **ID card** per sample (`<sample>_1_IDCard.txt`: per gene,
 genotype, share of matching reads, total reads, matched k-mers), `<sample>_1_logFile.txt`,
 `<sample>_1_tools.log`, and `batch_summary.txt`.
+**No HCMV reads** (#289): a sample in which no read matches Merlin completes with a warning and an ID card
+with no genotypes; its k-mers aren't counted.
 **Likely mixed infection** (#237): from each finished ID card, `likely_mixed()` flags a sample with at
 least `mixed_min_genes` (2) genes each having a second genotype at `mixed_min_share` (0.10) or more, in
 any genes. A flagged sample completes **with a warning** ("likely mixed infection: N genes with 2+
@@ -606,7 +612,9 @@ whose message a window can extend, as ENA submission's does), and Ctrl-C in the 
 `batch.SampleResult`: a failure gets its `FAILED` marker and a log line, and doesn't raise. Each
 `*_batch` calls it, and so does `utils/fullpipeline.py`'s `run_all`. That runs a reads folder through
 all five stages, sample by sample, each stage in its own folder in the output folder. Every input is
-checked first (`check_inputs`). A failure skips only the stages that need it (`NEEDS`), and
+checked first (`check_inputs`). A failure skips only the stages that need it (`NEEDS`). A sample that reads
+filtering left with nothing to work on (no HCMV reads, or no reads) skips the rest, which doesn't count
+against the exit code (#289).
 `run_summary.tsv` gains a row as each stage finishes. Each stage takes the previous one's outputs from
 the `Sample` it is handed (`STAGE_FUNCTIONS`). SNP calling has a batch folder per sample, because each
 sample is its own reference. `src/scripts/run_pipeline.py` is the command line over it; there's no
@@ -682,7 +690,7 @@ display scale factor and sets Qt's scaling before a module's `QApplication` (see
 `fastqcheck.py` (#86, [ADR-0006](../decisions/ADR-0006-fastq-input-check.md)) checks each sample's
 input FASTQ pair before any tool reads it, in every reads module (assembly, genotyping, reads
 filtering, SNP calling; stage `input check`). It's always on: it rejects compressed input, incomplete
-or malformed records and mates with different record counts, and ignores trailing blank lines.
+or malformed records, a file with no reads (#289) and mates with different record counts, and ignores trailing blank lines.
 `genomeends.py` (#116) checks the genome stage 6 delivers for a **missing end**. HCMV's ends are
 repeats, so it doesn't place them on Merlin directly: it matches unique 500 bp Merlin anchors, reaching
 10 kb inwards from each terminal repeat (TRL 1–1,324, TRS 233,109–235,646), with blastn (≥ 85%

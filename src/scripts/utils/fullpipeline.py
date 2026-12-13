@@ -104,13 +104,14 @@ class Sample:
     genome: object = None          # the genome assembly delivered
     gff: object = None             # its annotation
     cds: object = None
+    no_reads: object = None        # why the stages after reads filtering have nothing to work on (#289)
 
 
 @dataclass
 class RunResult:
     problems: list                 # the inputs' problems: with any, nothing ran
     rows: list                     # (sample, stage, result text), in the order they finished
-    exit_code: int                 # 0: every sample completed every stage (warnings allowed)
+    exit_code: int                 # 0: every sample completed every stage it had reads for (warnings allowed)
 
 
 def filtering_settings(settings, scratch_dir):
@@ -288,9 +289,15 @@ def run_all(settings, log=print, stages=None, command_line=None):
     samples = [Sample(name, one, two) for name, one, two in read_pairs(settings.reads_dir)]
     results = {stage: {} for stage in STAGES}   # stage -> sample name -> SampleResult
     rows = []
+    ok = True
     for sample in samples:
         outcome = {}   # stage -> "done", "FAILED" or "skipped"
         for stage in STAGES:
+            if sample.no_reads is not None:   # a result, not a fault: the exit code is unaffected (#289)
+                row = (sample.name, stage, "skipped (%s)" % sample.no_reads)
+                rows.append(row)
+                _append_row(settings, row)
+                continue
             blocked = [need for need in NEEDS[stage] if outcome[need] != "done"]
             if blocked:
                 text = "skipped (%s %s)" % (blocked[0], outcome[blocked[0]])
@@ -303,6 +310,7 @@ def run_all(settings, log=print, stages=None, command_line=None):
                 else:
                     results[stage][sample.name] = result
                     text, outcome[stage] = result_text(result), ("done" if result.ok else "FAILED")
+            ok = ok and outcome[stage] == "done"
             row = (sample.name, stage, text)
             rows.append(row)
             _append_row(settings, row)
@@ -320,7 +328,6 @@ def run_all(settings, log=print, stages=None, command_line=None):
         fsettings = filtering_settings(settings, scratch_dir="")
         codes = readsfilteringpipeline.read_codes([(s.read1, s.read2) for s in samples], fsettings)
         readsfilteringpipeline.write_summary_table(stage_dir(settings, FILTERING), statistics, codes, fsettings)
-    ok = all(text == "ok" or text.startswith("warnings") for _, _, text in rows)
     log("\nRun summary (%s):\n" % os.path.join(settings.out_dir, SUMMARY_NAME)
         + "".join("  %s\t%s\t%s\n" % row for row in rows))
     return RunResult([], rows, 0 if ok else 1)
@@ -347,6 +354,7 @@ def _filtering(sample, settings, folder, scratch, log):
         sample.filtered = (base + "_1.fastq", base + "_2.fastq")
         sample.deduplicated = (base + "_dd_1.fastq", base + "_dd_2.fastq")
         sample.statistics = statistics.get(pair)
+        sample.no_reads = result.no_reads
     return result
 
 

@@ -70,10 +70,9 @@ class AverageDepth(unittest.TestCase):
                                  check=True, universal_newlines=True).stdout
             self.assertEqual(genotypingQt.average_depth(path), float(awk.rstrip()), (depths[:3], awk))
 
-    def test_empty_depth_fails_loudly(self):
-        # awk would divide by zero and the module would crash reading an empty file; now it raises.
-        with self.assertRaises(ValueError):
-            genotypingQt.average_depth(self.depth_file([]))
+    def test_no_covered_positions_is_none(self):
+        # awk would divide by zero; the pipeline takes None as no HCMV reads (#289).
+        self.assertIsNone(genotypingQt.average_depth(self.depth_file([])))
 
 
 if __name__ == "__main__":

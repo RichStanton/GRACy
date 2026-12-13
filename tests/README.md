@@ -347,6 +347,11 @@ merlinVar's G at 2,514, at the edge where the assembly reads were too thin to re
 `bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.
 Every other assembly smoke run fails if `logFile.log` reports a missing end: their genomes have both ends.
 
+**No HCMV reads** (#289). `test_no_hcmv_reads.py` runs reads filtering and genotyping with the real tools on
+small samples made from Merlin, a random host genome and random sequence: none match HCMV, filtering
+removes the only ones that do, or no reads are left; each completes with its warning. A file with no reads
+fails the input check in all four read modules, and a full run skips the later stages with exit code 0.
+
 **Duplicated regions** (#282). `test_duplicatedregions.py` checks genomes built from Merlin and PAV11, with
 the real blastn and k-mer database: a PAV11 stretch after Merlin's own, PAV11's RL12 (too unlike Merlin to
 align) and the same genotype twice are found; Merlin itself, 4,000 SNPs, 950 bp, an opposite copy and AD169

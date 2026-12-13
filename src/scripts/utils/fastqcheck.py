@@ -50,6 +50,9 @@ def check_pair(read1, read2):
     """Return the number of records in the pair; raise FastqError on the first problem."""
     n1 = check_fastq(read1)
     n2 = check_fastq(read2)
+    for path, n in ((read1, n1), (read2, n2)):
+        if n == 0:
+            raise FastqError("%s: holds no reads" % os.path.basename(path))
     if n1 != n2:
         raise FastqError("%s has %d records but %s has %d"
                          % (os.path.basename(read1), n1, os.path.basename(read2), n2))

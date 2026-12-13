@@ -59,7 +59,7 @@ class SourceGuard(unittest.TestCase):
     def test_percentage_rows_use_format_percent(self):
         calls = re.findall(r"format_percent\(([^)]*)\)", self.src)
         self.assertEqual(sorted(c.replace(" ", "") for c in calls), sorted(
-            ["s.numberOfReads,s.originalReadsNumber"] * 3   # the steps' shared names are s.<name> (#161)
+            ["s.numberOfReads,s.originalReadsNumber"]   # one call for the three steps (_count_left, #289)
             + ["readsMapping,readsNumber"]
             + ["breadthValue,HCMV_GENOME_SIZE"]))
 

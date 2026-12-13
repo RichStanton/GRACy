@@ -32,6 +32,7 @@ from fastqcheck import check_pair
 from alignment import align_pe
 from shellfree import average_depth   # was `samtools depth | awk` (shared with reads filtering, #46)
 import batch
+from readpairs import get_prefix
 
 
 def collectKmers(sequence, kmerLength):
@@ -269,7 +270,8 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	else:
 		fileRoot2 = fileRoot2[:-6]
 
-	sampleRoot = fileRoot1[:-2]
+	# As the window lists it (#294: was fileRoot1[:-2], so S12_R1_001 gave S12_R1_0).
+	sampleRoot = get_prefix(os.path.basename(read1)) or fileRoot1
 	ctx.name = sampleRoot
 	# All samples share the output folder, so the FAILED marker is named per sample. The
 	# logs are written there directly (they survive a failure); the IDCard is moved there

@@ -141,8 +141,8 @@ class GenotypedSample(unittest.TestCase):
     def depth(self, depth):
         self.inst.tool(toolrunner.TOOLS["samtools"][0], "samtools", 'echo "ref\t1\t%d"' % depth)
 
-    def run_sample(self, counts, log=lambda *a: None, **settings):
-        """counts: (gene, genotype) -> reads holding its k-mer."""
+    def run_sample(self, counts, log=lambda *a: None, names=("s_1.fastq", "s_2.fastq"), **settings):
+        """counts: (gene, genotype) -> reads holding its k-mer. names: the read files'."""
         reads = []
         for key, n in counts.items():
             for i in range(n):
@@ -158,8 +158,8 @@ class GenotypedSample(unittest.TestCase):
                        'if [ "$1" = query ]; then shift 2; for k in "$@"; do\n'
                        '  case " %s " in *" $k "*) echo "$k 100";; *) echo "$k 0";; esac; done; fi' % present)
         pair = []
-        for n in (1, 2):
-            pair.append(os.path.join(self.reads, "s_%d.fastq" % n))
+        for n, name in enumerate(names, 1):
+            pair.append(os.path.join(self.reads, name))
             with open(pair[-1], "w") as fh:
                 fh.write("@r/%d\nACGT\n+\nIIII\n" % n)
         values = dict(batch_dir=self.out, db_file=self.db, min_reads=10, min_share=0.01, threads=1,

@@ -27,6 +27,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
 import qualityfilter
+import duplicatedregions
 import genomeends
 import intermediates
 import pathcheck
@@ -694,6 +695,12 @@ def _final_consensus(s):
 		ctx.warnings += genomeends.summary_warnings(endChecks)   # for the batch summary (#123)
 		if endLines:
 			logFile.write("".join(endLines)+"\n")
+		# Does it hold a region twice, as a mixed infection's genome can? Best effort too (#282).
+		duplicates = duplicatedregions.check_duplicates(batch_dir+"/"+projectName+"_genome.fasta", runner)
+		duplicateLines = duplicatedregions.warning_lines(duplicates)
+		ctx.warnings += duplicatedregions.summary_warnings(duplicates)
+		if duplicateLines:
+			logFile.write("".join(duplicateLines)+"\n")
 		now = datetime.datetime.now()
 		logFile.write("Second consensus calling ended at "+now.strftime("%H:%M")+"\n\n")
 		os.chdir("../")

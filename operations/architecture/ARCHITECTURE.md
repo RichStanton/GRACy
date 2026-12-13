@@ -66,8 +66,13 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   gap: a gap is in the genome but poorly covered, a missing end isn't in the genome at all; and not
   the under-100 bp edge taper, which is in the genome. (Not "truncated genome", "short end" or
   "lost end".)
+- **Duplicated region**: a region an assembled genome holds twice, in the same direction, which no virus
+  does: in a mixed infection, usually one strain's version and then the other's. Stage 6 looks for
+  one in the delivered genome and warns of a possible mixed infection (#282). Not one of HCMV's own
+  repeats (TRL/IRL, IRS/TRS), and not the second copy in the opposite direction that laboratory strains
+  such as AD169 really have. (Not "repeat region" or "repeat".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
-  a missing end, an end that could not be checked, or intermediate files that could not all be
+  a missing end, an end that could not be checked, a duplicated region, or intermediate files that could not all be
   removed. A sample's warnings are listed in its
   `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
   (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
@@ -82,7 +87,7 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
   the matching reads. The genotyping Plot action draws one ring per ID card.
 - **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
-  which may blend the strains. Genotyping flags a **likely mixed** sample, as a warning, when its ID
+  which may blend the strains or hold a **duplicated region**. Genotyping flags a **likely mixed** sample, as a warning, when its ID
   card shows a second genotype at a share of 10% or more in at least 2 genes (#237). (Not "co-infection" or "multi-strain sample".)
 - **K-mer coverage**: the fraction of one genotype's own k-mers (in the k-mer database) found in a
   sample's reads. A genotype the sample really carries has high coverage; one called on a few stray
@@ -139,6 +144,7 @@ GRACy/
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
+│       │   ├── duplicatedregions.py # stage 6: is a region in the delivered genome twice (#282)
 │       │   ├── endrebuild.py       # stage 6: an end's rebuild, retried with the fill reads (#122)
 │       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
 │       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
@@ -681,6 +687,16 @@ identity over ≥ 400 bp). The outermost anchor found gives the shortfall agains
 is a missing end; no anchor found is "could not check". Its own WARNING block goes to `logFile.log`,
 apart from the gap warning. It's best effort: a check that can't run reports "could not check" and
 never fails the sample. The grill decisions and the 320-strain calibration are on #116.
+`duplicatedregions.py` (#282) then looks for a **duplicated region** in the same genome, in two ways.
+Against Merlin: blastn hits (≥ 500 bp, ≥ 80% identity) in the same direction that share Merlin but not
+genome bases, 1,000 bp or more of Merlin in all, outside its repeats. By genotype: one of the 13
+hypervariable genes in two places at least 500 bp apart, each with at least half of a genotype's k-mers
+(the bundled filtered database, all stored in Merlin's direction). Both are needed: variable genes such as
+RL12 are often too unlike Merlin to align, and not every region has one of the 13 genes. Of 320 published
+genomes it flags one (KX101024, 1.2 kb). Of 127 simulated second copies of a gene it finds 121 (the Merlin
+check alone, 14); the rest are short genes whose copies are closer than 500 bp. Best effort, like the
+missing-end check. The duplication comes from stage 3, which isn't changed: choosing one piece would mean
+choosing a strain at each place.
 
 `assemblypipeline.py` (#14, [ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)) is the
 assembly pipeline, with no Qt: `assemble_batch(configs, settings, log=print, on_sample=None)` runs a

@@ -347,6 +347,12 @@ merlinVar's G at 2,514, at the edge where the assembly reads were too thin to re
 `bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.
 Every other assembly smoke run fails if `logFile.log` reports a missing end: their genomes have both ends.
 
+**Duplicated regions** (#282). `test_duplicatedregions.py` checks genomes built from Merlin and PAV11, with
+the real blastn and k-mer database: a PAV11 stretch after Merlin's own, PAV11's RL12 (too unlike Merlin to
+align) and the same genotype twice are found; Merlin itself, 4,000 SNPs, 950 bp, an opposite copy and AD169
+aren't. The assembly smoke runs' batch summary checks catch a false warning. No smoke run has a real
+duplication: one takes a mixture's full assembly, done by hand on #282's PR.
+
 **Batch summary** (#123). Every assembly smoke run also checks merlin's line under "Completed with
 warnings:" in `batch_summary.txt`: `1 gap left open` for `--coverage-gap` (window B),
 `1 gap left open; 5' missing end, about N bp` for `--missing-end`, and no warnings at all for the
@@ -485,7 +491,7 @@ reaching the tools. `test_assembly_window.py` drives the window offscreen (skipp
 `assemble_batch` replaced by a recorder it checks the run settings come from the dropdowns, an invalid
 conf runs nothing and the dialog shows the results; one test runs a real batch whose sample fails the
 input check. The stage-level wiring guards (`test_assembly_migrated_stages.py`, `test_gapreport.py`,
-`test_genomeends.py`, …) read `src/scripts/utils/assemblypipeline.py`.
+`test_genomeends.py`, `test_duplicatedregions.py`, …) read `src/scripts/utils/assemblypipeline.py`.
 
 **Confs from read files** (#191). `test_confs_from_reads.py` runs `assemblyconf.plan_confs()` /
 `confs_from_reads()` on temporary folders of small FASTQs, Qt-free, so it runs in CI: fill-read

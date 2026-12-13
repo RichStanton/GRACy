@@ -226,7 +226,7 @@ infection, check whether the second strain matches another sample from the same 
 run.
 
 Take care with the later modules too. The genome assembled from a mixed sample can combine parts of both
-strains, and SNP calling will find the differences between them.
+strains, or [hold a region twice](06-de-novo-assembly.md#mixed-infections), and SNP calling will find the differences between them.
 
 ### Comparing samples
 

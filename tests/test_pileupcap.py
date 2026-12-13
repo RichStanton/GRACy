@@ -79,6 +79,7 @@ class FakeRunner:
                     reference = args[args.index("-f") + 1]
                     depths = self.genome_depths if reference.endswith("_genome.fasta") else self.depths
                     fh.writelines(pileup_line(pos, d) for pos, d in enumerate(depths, 1))
+        return ""   # no captured output, as the real runner gives it
 
     def run_best_effort(self, *args, **kwargs):
         return True

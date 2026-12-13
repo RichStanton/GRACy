@@ -491,9 +491,38 @@ def check_missing_end(run_dir):
     return problems, notes
 
 
+# --- Low-coverage stretches (#297) ------------------------------------------------------------
+def check_low_coverage(folder, genome, ref=None, sample=PROJECT_NAME):
+    """The two files beside a delivered `genome`: <sample>_lowCoverage.bed, and a masked copy with the
+    listed stretches as N and nothing else changed. The list is empty, or, for the runs with window B
+    (`ref` given, Merlin's sequence), one stretch that covers B's block of N. Window A, closed with the fill
+    reads, mustn't be listed. Returns (problems, notes)."""
+    bed, masked = Path(folder) / (sample + "_lowCoverage.bed"), Path(folder) / (sample + "_genome_masked.fasta")
+    missing = [p.name for p in (bed, masked) if not p.is_file()]
+    if missing:
+        return ["not in the batch folder: %s (#297)" % ", ".join(missing)], []
+    problems, genome = [], genome.upper()
+    stretches = [(int(f[1]), int(f[2])) for f in (l.split("\t") for l in bed.read_text().splitlines())]
+    expected = genome
+    for start, end in stretches:
+        expected = expected[:start] + "N" * (end - start) + expected[end:]
+    if read_fasta_seq(masked).upper() != expected:
+        problems.append("%s isn't the genome with the listed stretches as N (#297)" % masked.name)
+    if ref is None:
+        if stretches:
+            problems.append("%s lists %s, but this run's reads cover every base (#297)" % (bed.name, stretches))
+        return problems, ["low coverage: nothing listed"] if not problems else []
+    block = max(re.finditer("N+", genome), key=lambda m: m.end() - m.start(), default=None)
+    if len(stretches) != 1 or block is None or not (stretches[0][0] <= block.start() and stretches[0][1] >= block.end()):
+        problems.append("%s lists %s, expected window B alone, around the genome's N at %s (#297)"
+                        % (bed.name, stretches, block and block.span()))
+    return problems, ["low coverage: window B listed, %d-%d (BED)" % s for s in stretches]
+
+
 # --- Batch summary (#123): a completed sample's warnings ------------------------------------
 # merlin's phrases under "Completed with warnings:", as a pattern; None: it must have none.
-SUMMARY_GAP = r"1 gap left open"                                      # window B
+# Window B: a gap left open, and bases few reads cover (#297).
+SUMMARY_GAP = r"1 gap left open; 1,\d\d\d bases \(0\.\d%\) covered by fewer than 10 reads"
 SUMMARY_MISSING_END = SUMMARY_GAP   # window B; window C's end is rebuilt from the fill reads (#122)
 WARNINGS_HEADER = "Completed with warnings:"
 
@@ -826,6 +855,16 @@ def main(argv=None):
                 print("  - %s" % p, file=sys.stderr)
             return 1
         print("genome ends: ok (no missing end reported)")
+
+    with_b = args.coverage_gap or args.missing_end
+    problems, notes = check_low_coverage(run_dir, seq, read_fasta_seq(str(MERLIN_FASTA)) if with_b else None)
+    for n in notes:
+        print(n)
+    if problems:
+        print("\nLOW COVERAGE check FAILED:", file=sys.stderr)
+        for p in problems:
+            print("  - %s" % p, file=sys.stderr)
+        return 1
 
     if args.coverage_gap:
         print("intermediate files: kept (this run keeps them for its stage 5 checks)")

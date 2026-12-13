@@ -28,6 +28,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files
 from fastqcheck import check_pair
 import qualityfilter
 import duplicatedregions
+import lowcoverage
 import genomeends
 import intermediates
 import pathcheck
@@ -579,6 +580,22 @@ def _gaps_left_open(genome):
 	return gapreport.delivered_positions(stage5, delivered, gaps)
 
 
+def _check_low_coverage(s, genome):
+	"""The low-coverage stretches of `genome`, the file stage 6 delivered, with their two files written
+	beside it (#297). If either can't be, the check failed: neither is left."""
+	fill = (s.config.read1_to_fill, s.config.read2_to_fill)
+	found = lowcoverage.check_low_coverage(
+		genome, ("../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq"),
+		fill if fill[0] is not None else None, s.threads, s.runner)
+	if found.failure is None:
+		try:
+			lowcoverage.write_files(genome, found.stretches)
+		except OSError as exc:
+			lowcoverage.remove_files(genome)
+			return lowcoverage.LowCoverage([], None, "%s: %s" % (type(exc).__name__, exc))
+	return found
+
+
 def _final_consensus(s):
 	config, ctx, log, runner, logFile, projectName, installationDirectory, threads, batch_dir = s.config, s.ctx, s.log, s.runner, s.logFile, s.projectName, s.installationDirectory, s.threads, s.batch_dir
 	#***************************************************************
@@ -697,6 +714,7 @@ def _final_consensus(s):
 
 		log("Second round of consensus calling completed on sample "+projectName+"!!\n")
 
+		lowcoverage.remove_files(batch_dir+"/"+projectName+"_genome.fasta")   # an earlier genome's
 		shutil.copy(projectName+"_genome.fasta_con.fasta", batch_dir+"/"+projectName+"_genome.fasta")
 		ctx.genome = batch_dir+"/"+projectName+"_genome.fasta"   # this run delivered it (#14)
 		# Where in the delivered genome are the gaps stage 5 left open (#296)? Read from its list, so a run
@@ -720,6 +738,14 @@ def _final_consensus(s):
 		ctx.warnings += duplicatedregions.summary_warnings(duplicates)
 		if duplicateLines:
 			logFile.write("".join(duplicateLines)+"\n")
+		# Which parts rest on few reads (#297)? Listed beside the genome, with a copy that has them as N.
+		# Best effort too.
+		log("*  Looking for low-coverage stretches")
+		thin = _check_low_coverage(s, ctx.genome)
+		ctx.warnings += lowcoverage.summary_warnings(thin)
+		thinLines = lowcoverage.warning_lines(thin, projectName+"_genome.fasta")
+		if thinLines:
+			logFile.write("".join(thinLines)+"\n")
 		now = datetime.datetime.now()
 		logFile.write("Second consensus calling ended at "+now.strftime("%H:%M")+"\n\n")
 		os.chdir("../")

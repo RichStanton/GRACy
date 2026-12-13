@@ -362,9 +362,15 @@ aren't. The assembly smoke runs' batch summary checks catch a false warning. No 
 duplication: one takes a mixture's full assembly, done by hand on #282's PR.
 
 **Batch summary** (#123). Every assembly smoke run also checks merlin's line under "Completed with
-warnings:" in `batch_summary.txt`: `1 gap left open` for `--coverage-gap` (window B),
-`1 gap left open; 5' missing end, about N bp` for `--missing-end`, and no warnings at all for the
+warnings:" in `batch_summary.txt`: `1 gap left open; 1,NNN bases (0.N%) covered by fewer than 10 reads`
+for `--coverage-gap` and `--missing-end` (window B), and no warnings at all for the
 plain, variant and `--with-failing-genome` runs, whose summary must read as before #123.
+
+**Low coverage** (#297). `test_lowcoverage.py` checks which bases count as thin, the two files and the text,
+runs the check with the real tools on a small made-up genome (a hole, one the fill reads cover, duplicates),
+and runs stage 6 with its tools faked. Every assembly smoke run checks the two files beside the genome:
+nothing is listed, except window B alone in `--coverage-gap` and `--missing-end` (window A, closed with the
+fill reads, must not be).
 
 **Stage time lines** (#128). Every assembly smoke run also checks that each of the six stages has its
 `started at HH:MM` and `ended at HH:MM` lines in `logFile.log`, each ending straight after the time

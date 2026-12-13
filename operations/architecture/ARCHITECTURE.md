@@ -60,6 +60,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   with its position in the delivered genome. A
   genome's first and last few bases, where reads always run out (under 100 bp), aren't gaps. (Not
   "low-coverage range", "N range" or "region"; not "refined" or "filled".)
+- **Low-coverage stretch**: a part of a delivered genome that fewer than 10 reads cover, counting the
+  assembly reads or the fill reads, whichever are more (#297). It is listed beside the genome and is `N` in
+  the **masked copy**. A **gap** is what stage 5 finds and tries to close (fewer than 3 assembly reads);
+  the two can overlap. (Not "low-depth region" or "thin region".)
 - **Missing end**: sequence the reference has before a sample genome's first base or after its last:
   the genome starts later or ends earlier than the reference, because no assembled sequence reached
   that far. Stage 6 tries to rebuild each end, then checks the delivered genome against Merlin: an
@@ -73,7 +77,7 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   repeats (TRL/IRL, IRS/TRS), and not the second copy in the opposite direction that laboratory strains
   such as AD169 really have. (Not "repeat region" or "repeat".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
-  a missing end, an end that could not be checked, a duplicated region, no
+  a missing end, an end that could not be checked, a duplicated region, low-coverage stretches, no
   reads that match HCMV, too little coverage to genotype safely, or intermediate files that could not all be removed. An unwelcome result is a
   warning; a problem with the user's files is a failure (#289). A sample's warnings are listed in its
   `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
@@ -150,6 +154,7 @@ GRACy/
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
 │       │   ├── duplicatedregions.py # stage 6: is a region in the delivered genome twice (#282)
+│       │   ├── lowcoverage.py      # stage 6: low-coverage stretches of the delivered genome (#297)
 │       │   ├── endrebuild.py       # stage 6: an end's rebuild, retried with the fill reads (#122)
 │       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
 │       │   ├── launcher.py         # starts modules (#16); launcher layout (#108)
@@ -682,7 +687,7 @@ bundled tools without a shell and raises `ToolError` on a non-zero exit: `ToolRu
 run in `logFile.log`, full output in `tools.log`) and `remove_files()` (`rm -f`). `batch.py` holds
 the per-sample failover pieces: the `FAILED` marker and `batch_summary.txt`. The summary also lists
 samples that completed with **warnings** (#123), which a module adds to the sample's context as it
-writes them to the sample's log (so far only assembly: gaps left open, missing or unchecked ends,
+writes them to the sample's log (in assembly: gaps left open, missing or unchecked ends, low-coverage stretches,
 intermediate files not all removed);
 the end-of-batch dialog shows the Warning icon for them too. Migrated: **the whole
 assembly module** (all six stages and their helpers; guarded by `tests/test_assembly_migrated_stages.py`),
@@ -723,6 +728,15 @@ genomes it flags one (KX101024, 1.2 kb). Of 127 simulated second copies of a gen
 check alone, 14); the rest are short genes whose copies are closer than 500 bp. Best effort, like the
 missing-end check. The duplication comes from stage 3, which isn't changed: choosing one piece would mean
 choosing a strain at each place.
+`lowcoverage.py` (#297) last lists the genome's **low-coverage stretches** (fewer than 10 reads) in
+`<name>_lowCoverage.bed` (name, start, end, lowest depth) and writes `<name>_genome_masked.fasta`, the same
+length with them as `N`. Both go in the batch folder for every sample, even with nothing listed; the genome
+itself is unchanged, and is still what annotation and SNP calling use. It aligns the cleaned assembly reads
+to the delivered genome (bowtie2, duplicates left out with picard, `samtools depth`), and the fill reads only
+if that leaves something thin, since stage 5 may have closed a gap with them. Each base gets the higher of
+the two depths, not the sum: by default the fill reads are the assembly reads before deduplication. A
+stretch under 100 bp at either end isn't listed, as reads always run out there. Best effort: if it can't run,
+the warning is "low coverage not checked" and neither file is left.
 
 `assemblypipeline.py` (#14, [ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)) is the
 assembly pipeline, with no Qt: `assemble_batch(configs, settings, log=print, on_sample=None)` runs a

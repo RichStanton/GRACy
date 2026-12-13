@@ -250,6 +250,24 @@ class ItsOwnScratchFolder(WindowTestCase):
         self.assert_start_folder_untouched()
 
 
+class ThePicture(WindowTestCase):
+    """#294: it was loaded from a path that doesn't exist, and its invisible label lay over the log's
+    scrollbar, so clicks there did nothing."""
+
+    def test_it_loads_at_its_full_size(self):
+        picture = self.ui.label_7.pixmap()
+        self.assertFalse(picture.isNull())
+        self.assertEqual(self.ui.label_7.size(), picture.size())
+
+    def test_it_overlaps_nothing_and_is_inside_the_window(self):
+        place = self.ui.label_7.geometry()
+        self.assertTrue(self.form.rect().contains(place))
+        direct = window.QtCore.Qt.FindDirectChildrenOnly
+        others = [w for w in self.form.findChildren(window.QtWidgets.QWidget, options=direct) if w is not self.ui.label_7]
+        self.assertIn(self.ui.logArea, others)
+        self.assertEqual([w.objectName() for w in others if w.geometry().intersects(place)], [])
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_fields_typed(self):

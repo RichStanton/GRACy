@@ -531,9 +531,7 @@ def _refine_assembly(s):
 		infile2.close()
 		if len(noRef) >0:
 			ctx.warnings.append(gapreport.gaps_warning(len(noRef)))   # for the batch summary (#123)
-			logFile.write("WARNING! The following ranges were not closed during the assembly refining step:\n")
-			for line in noRef:
-				logFile.write(line)
+			logFile.write(gapreport.stage5_line(len(noRef)))   # stage 6 gives their positions (#296)
 
 		for seq_record in SeqIO.parse("newReference.fasta","fasta"):
 			newRefSeq = str(seq_record.seq)
@@ -566,6 +564,19 @@ def _log_ends_from_fill(logFile):
 		with open(endrebuild.FROM_FILL) as fh:
 			for end in fh.read().split():
 				logFile.write(end+" end rebuilt from the fill reads (the assembly reads didn't reach it)\n")
+
+
+def _gaps_left_open(genome):
+	"""The gaps stage 5 listed, each with its position in `genome`, the file stage 6 delivered (#296)."""
+	if not os.path.isfile("../5_refineAssembly/notRefined.txt"):
+		return []
+	with open("../5_refineAssembly/notRefined.txt") as listed:
+		gaps = [line for line in listed if line.strip()]
+	if not gaps:
+		return []
+	stage5, delivered = ("".join(str(record.seq) for record in SeqIO.parse(path, "fasta"))
+	                     for path in ("../5_refineAssembly/finalScaffold.fasta", genome))
+	return gapreport.delivered_positions(stage5, delivered, gaps)
 
 
 def _final_consensus(s):
@@ -688,6 +699,14 @@ def _final_consensus(s):
 
 		shutil.copy(projectName+"_genome.fasta_con.fasta", batch_dir+"/"+projectName+"_genome.fasta")
 		ctx.genome = batch_dir+"/"+projectName+"_genome.fasta"   # this run delivered it (#14)
+		# Where in the delivered genome are the gaps stage 5 left open (#296)? Read from its list, so a run
+		# of stage 6 alone warns of them too; after stage 5, the summary already counts them.
+		gapLines = gapreport.warning_lines(projectName+"_genome.fasta", _gaps_left_open(ctx.genome))
+		if gapLines:
+			logFile.write("".join(gapLines)+"\n")
+			gapsWarning = gapreport.gaps_warning(len(gapLines)-1)
+			if gapsWarning not in ctx.warnings:
+				ctx.warnings.append(gapsWarning)
 		# Is either end of the delivered genome shorter than the reference's (a missing end)?
 		# Best effort: reported here, never fails the sample (#116).
 		endChecks = genomeends.check_ends(batch_dir+"/"+projectName+"_genome.fasta", runner)

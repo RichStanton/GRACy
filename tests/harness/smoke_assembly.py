@@ -232,7 +232,8 @@ RANGE_TOLERANCE = 2000      # a stage-5 range matches a window within this many 
 ANCHOR_BEFORE = 3000        # a window is placed in the stage-5 input via Merlin this far upstream
 CLOSED_BETWEEN = (1900, 2100)   # window (1,000) + 2 x FLANK_OFFSET, +-100
 JOINERS = ("joinScaffolds_careful.py", "joinScaffolds.py")
-NOT_CLOSED_WARNING = "WARNING! The following ranges were not closed"
+# logFile.log's warning once the genome is delivered, then a line per gap (#296).
+GAPS_WARNING = re.compile(r"WARNING! \d+ gaps? left open\. Positions in %s_genome\.fasta:\n((?:.+\n)*)" % PROJECT_NAME)
 sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
 from gapreport import NEAR_END  # noqa: E402  (stage 5's near-end reason, #103)
 
@@ -313,6 +314,39 @@ def window_in(seq, ref, window):
     return window[0] + shift, window[1] + shift
 
 
+def check_gap_positions(run_dir, genome, ref, windows=None):
+    """#296: logFile.log gives window B's gap where it is in the genome delivered: its position covers the
+    block of N there (or the window, if the genome has bases). One line for each gap in notRefined.txt, none
+    over window A. Returns (problems, notes)."""
+    windows = windows or GAP_WINDOWS
+    sample = Path(run_dir) / PROJECT_NAME
+    log, not_refined = sample / "logFile.log", sample / "5_refineAssembly" / "notRefined.txt"
+    warnings = GAPS_WARNING.findall(log.read_text()) if log.is_file() else []
+    lines = "".join(warnings).splitlines()
+    listed = not_refined.read_text().splitlines() if not_refined.is_file() else []
+    genome, ref = genome.upper(), ref.upper()
+    problems, notes = [], []
+    if len(warnings) > 1 or len(lines) != len(listed):
+        problems.append("logFile.log has %d gap warnings with %d gaps, but notRefined.txt lists %d (#296)"
+                        % (len(warnings), len(lines), len(listed)))
+    places = [(int(m.group(1)), int(m.group(2)), l) for l in lines for m in [re.match(r"(\d+)-(\d+) \(", l)] if m]
+    a, b = window_in(genome, ref, windows["A"]), window_in(genome, ref, windows["B"])
+    for start, end, line in places:
+        if start <= a[1] and end >= a[0]:
+            problems.append("window A: reported as not closed (logFile.log: %s), but it was" % line)
+    blocks = [(m.start() + 1, m.end()) for m in re.finditer("N{50,}", genome)
+              if m.start() < b[1] and m.end() >= b[0]] or [b]
+    for block in blocks:
+        covering = [line for start, end, line in places if start <= block[0] and end >= block[1]]
+        if covering:
+            notes.append("window B reported as not closed: %s; the gap is at %d-%d in the genome"
+                         % ((covering[0],) + block))
+        else:
+            problems.append("window B: left open at %d-%d in the genome, but logFile.log has no gap there (#296): %s"
+                            % (block + (lines or "none listed",)))
+    return problems, notes
+
+
 def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE_LEN):
     """The coverage-gap checks: the five decided on #58, and #103's (no near-end gap reported). Returns (problems, notes): problems fail
     the run; notes are reported (which joiner closed A, what B holds, how B is reported)."""
@@ -386,28 +420,20 @@ def check_coverage_gap(run_dir, genome, ref, windows=None, min_len=MIN_PLAUSIBLE
                 problems.append("window %s: Merlin's %s flank appears %d times in the final genome (expected once)"
                                 % (label, side, count))
 
-    # #99: a gap left open is listed in notRefined.txt and under logFile.log's warning; a closed one isn't
+    # #99: a gap left open is listed in notRefined.txt, and in logFile.log (#296); a closed one isn't
     not_refined = refine / "notRefined.txt"
-    log = sample / "logFile.log"
     listed = not_refined.read_text().splitlines() if not_refined.is_file() else []
-    log_text = log.read_text() if log.is_file() else ""
-    warning = log_text.split(NOT_CLOSED_WARNING, 1)[1] if NOT_CLOSED_WARNING in log_text else ""
     for label, rng in sorted(ranges.items()):
         prefix = "%d-%d " % rng
         in_list = any(l.startswith(prefix) for l in listed)
-        in_log = any(l.startswith(prefix) for l in warning.splitlines())
         if label == "A":
-            if in_list or in_log:
-                problems.append("window A: reported as not closed (notRefined.txt / logFile.log), but it was")
-        else:
-            if not in_list:
-                problems.append("window %s: left open but not listed in notRefined.txt (#99)" % label)
-            if not in_log:
-                problems.append("window %s: left open but not under logFile.log's '%s' (#99)"
-                                % (label, NOT_CLOSED_WARNING))
-            if in_list and in_log:
-                notes.append("window %s reported as not closed: %s"
-                             % (label, next(l for l in listed if l.startswith(prefix))))
+            if in_list:
+                problems.append("window A: reported as not closed (notRefined.txt), but it was")
+        elif not in_list:
+            problems.append("window %s: left open but not listed in notRefined.txt (#99)" % label)
+    more_problems, more_notes = check_gap_positions(run_dir, genome, ref, windows)
+    problems += more_problems
+    notes += more_notes
 
     # #103: the genome's first and last few bases always thin out; stage 5 skips those edge tapers.
     # A Merlin-length genome with every end covered has no near-end gap, so none may be reported.
@@ -779,6 +805,10 @@ def main(argv=None):
 
     if args.missing_end:
         problems, notes = check_missing_end(run_dir)
+        # Stage 6 adds about 2.5 kb at the start here, so stage 5's positions are wrong for the genome (#296).
+        more_problems, more_notes = check_gap_positions(run_dir, seq, read_fasta_seq(str(MERLIN_FASTA)))
+        problems += more_problems
+        notes += more_notes
         print("\nmissing end:")
         for n in notes:
             print("  - %s" % n)

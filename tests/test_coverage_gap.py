@@ -174,11 +174,10 @@ class Checks(unittest.TestCase):
         self.sample = self.run / "merlin"
         self.refine = self.sample / "5_refineAssembly"
         self.refine.mkdir(parents=True)
-        # #99: a gap left open is listed in notRefined.txt and under logFile.log's warning
+        # #99: a gap left open is listed in notRefined.txt, and in logFile.log, where it is in the genome
+        # delivered (#296): 300 bases further on than in stage 5's
         not_closed = "19690-20705 (joinScaffolds_careful.py and joinScaffolds.py both failed)\n"
-        (self.sample / "logFile.log").write_text(
-            "WARNING! The following ranges were not closed during the assembly refining step:\n"
-            + not_closed + "Assembly sequence refining ended at 12:00")
+        self.log_gaps("19990-21015 (joinScaffolds_careful.py and joinScaffolds.py both failed)\n")
         (self.refine / "notRefined.txt").write_text(not_closed)
         # stage-5 input: Merlin with 300 bp missing at the start, so its coordinates are offset
         self.stage4 = self.ref[300:]
@@ -186,6 +185,11 @@ class Checks(unittest.TestCase):
         self.attempts = [("joinScaffolds_careful.py", 9721, 10690), ("joinScaffolds.py", 9721, 10690),
                          ("joinScaffolds_careful.py", 19690, 20705), ("joinScaffolds.py", 19690, 20705)]
         self.joined = [(9721, 10690)]
+
+    def log_gaps(self, *lines):
+        (self.sample / "logFile.log").write_text(
+            "Assembly sequence refining ended at 12:00\nWARNING! %d gaps left open. Positions in merlin_genome.fasta:\n"
+            % len(lines) + "".join(lines) + "\nSecond consensus calling ended at 12:30\n")
 
     def lay_out(self):
         (self.sample / "4_createConsensus").mkdir(exist_ok=True)
@@ -276,6 +280,24 @@ class Checks(unittest.TestCase):
         problems, _ = self.lay_out()
         self.assertTrue(any("B" in p and "notRefined.txt" in p for p in problems), problems)
         self.assertTrue(any("B" in p and "logFile.log" in p for p in problems), problems)
+
+    def test_stage_5s_position_in_the_log_fails(self):
+        """#296: right for stage 5's sequence, 300 bases out in the genome delivered."""
+        self.log_gaps("19690-20705 (joinScaffolds_careful.py and joinScaffolds.py both failed)\n")
+        problems, _ = self.lay_out()
+        self.assertTrue(any("window B: left open at 20001-21000" in p and "#296" in p for p in problems), problems)
+
+    def test_the_log_and_the_list_must_have_the_same_gaps(self):
+        with open(str(self.sample / "logFile.log")) as fh:
+            text = fh.read()
+        (self.sample / "logFile.log").write_text(text + text)   # the warning given twice
+        problems, _ = self.lay_out()
+        self.assertTrue(any("2 gap warnings with 2 gaps, but notRefined.txt lists 1" in p for p in problems), problems)
+
+    def test_a_in_the_log_fails(self):
+        self.log_gaps("10021-10990 (x)\n", "19990-21015 (x)\n")
+        problems, _ = self.lay_out()
+        self.assertTrue(any("window A" in p and "logFile.log" in p for p in problems), problems)
 
     def test_a_near_end_report_fails(self):
         """#103: this run's genome thins out over its first and last few bases; stage 5 must skip

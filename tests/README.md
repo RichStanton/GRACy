@@ -315,8 +315,9 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   2. `joinScaffolds_careful.py` ran for a gap at each window, within ±2 kb once placed in the
      stage-5 input;
   3. A is closed: a `joined_*` file, and 1,900–2,100 bp with no N between Merlin's flanks;
-  4. B is left open and reported: no `joined_*` file, and it's listed in `notRefined.txt` and under
-     `logFile.log`'s "not closed" warning (#99), where A must not be;
+  4. B is left open and reported: no `joined_*` file, and it's listed in `notRefined.txt` (#99) and in
+     `logFile.log`, whose position must cover B's block of N in the delivered genome (#296); A must be in
+     neither;
   5. every flank appears once;
   6. no near-end gap is reported (#103). The genome's first and last few bases always thin out, and
      stage 5 must skip those *edge tapers* rather than report them. (A window C near the start was
@@ -338,7 +339,8 @@ list, so the coverage-gap golden is unaffected). No assembled sequence reaches p
 #122 the genome started later than Merlin's, a **missing end** (glossary), reported at about 2.5 kb.
 Since #122 stage 6 retries the end with the fill reads, which cover C, so the 5' end is rebuilt.
 Checks: the sample completes; `logFile.log` says `5' end rebuilt from the fill reads (the assembly
-reads didn't reach it)`, not the 3' one, and reports no missing end; the batch summary has only
+reads didn't reach it)`, not the 3' one, and reports no missing end; the log gives B's position in the
+delivered genome, about 2.5 kb on from stage 5's (#296); the batch summary has only
 `1 gap left open`. **By the fixture's design the fill reads are merlinVar's,** so the rebuilt end
 carries merlinVar's SNPs in Merlin 1,501–2,500 (where the assembly reads can't correct them), and
 merlinVar's G at 2,514, at the edge where the assembly reads were too thin to rebuild the end. Golden:

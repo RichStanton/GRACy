@@ -1,7 +1,7 @@
 """Stage 5's not-closed report lines (src/scripts/utils/gapreport.py), #102.
 
 Before #102 a joined piece of 1,600 bp or less was silently dropped: the gap stayed open, but
-`notRefined.txt` (and so `logFile.log`'s "not closed" warning) didn't list it, and the terminal
+`notRefined.txt` (and so `logFile.log`) didn't list it, and the terminal
 said the joiner "was successful". Decided on #102: keep the 1,600 bp cut-off, don't fall back to
 the other joiner (#111), and report the gap, naming the joiner that made the piece. #99's line for
 a gap both joiners failed on is built by the same helper and must not change.
@@ -266,8 +266,9 @@ class Stage5UsesTheHelper(unittest.TestCase):
                         self.text.find("gapreport.splice("))
 
     def test_gaps_left_open_go_to_the_batch_summary(self):
-        # #123: counted as logFile.log's "not closed" warning is written
-        warning = self.text.index("WARNING! The following ranges were not closed")
+        # #123: counted as logFile.log's line is written; stage 6 gives the positions (#296)
+        warning = self.text.index("logFile.write(gapreport.stage5_line(len(noRef)))")
+        self.assertNotIn("for line in noRef", self.text)
         self.assertIn("ctx.warnings.append(gapreport.gaps_warning(len(noRef)))",
                       self.text[warning - 300:warning + 300])
 

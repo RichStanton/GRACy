@@ -29,10 +29,11 @@ A genotype is reported, or **called**, only if it passes all of these tests:
   **Minimum number of reads** setting). Sequencing errors rarely repeat that often.
 - **Enough different k-mers must be found**: at least 2, and at least 1% of the k-mers the database has
   for that genotype. One stray k-mer is not enough.
-- **Enough reads must match**, compared with the sample's coverage (the **Minimum genotype frequency**
-  setting).
+- **It must have a large enough share** of the gene's matching reads: at least 1% (the **Minimum
+  genotype share** setting).
 
-The 1% is low on purpose, so that a strain that makes up a small part of a sample can still be seen.
+Both 1% limits are low on purpose, so that a strain that makes up a small part of a sample can still be
+seen.
 
 For code-level detail, see [ARCHITECTURE.md](../../operations/architecture/ARCHITECTURE.md).
 
@@ -111,7 +112,7 @@ The settings already filled in suit most samples.
 |:---|:---|:---|
 | **Output folder** | (empty) | Where the results go. Results of the same sample that are already there are replaced. |
 | **kmer database** | `mainDB_seqs_filtered.txt` | The k-mers to look for. See [below](#the-k-mer-database). |
-| **Minimum genotype frequency** | 0.02 | How many reads must match a genotype, compared with the coverage. This is *not* the smallest share reported. See [below](#minimum-genotype-frequency). |
+| **Minimum genotype share** | 0.01 | The smallest share of a gene's matching reads that a genotype can have and still be reported. Enter a number from 0 to 1: 0.01 is 1%. See [below](#minimum-genotype-share). |
 | **Minimum number of reads** | 10 | A k-mer counts only if it occurs *more* than this many times. |
 | **Number of threads** | 8 | How many processor cores to use. Don't enter more than your computer has. |
 
@@ -120,26 +121,28 @@ million read pairs.
 
 ### Minimum number of reads
 
-This is the setting that decides how small a part of the sample can still be seen. A higher number gives
-safer calls but hides minor strains. For example, in a sample with 124-fold coverage and 30% of a second
-strain, the default of 10 shows both strains in all 10 genes where they differ. At 50, the second strain
-**disappears completely**, and the sample looks like a single strain.
+This setting, more than any other, decides how small a part of the sample can still be seen. A higher
+number gives safer calls but hides minor strains. For example, in a sample with 124-fold coverage and 30%
+of a second strain, the default of 10 shows both strains in all 10 genes where they differ. At 50, the
+second strain **disappears completely**, and the sample looks like a single strain.
 
 A lower number shows smaller strains, and also more errors. If you lower it because the coverage is
 poor, treat the calls as provisional.
 
-### Minimum genotype frequency
+### Minimum genotype share
 
-The name suggests that 0.02 hides any genotype with a share under 2%. It doesn't work like that. GRACy
-multiplies the setting by the average coverage, and the result is the number of reads that must match
-the genotype anywhere in the gene. At 127-fold coverage, 0.02 means only 2.5 reads.
+A genotype with a smaller share of the gene's matching reads than this is left off the ID card, and the
+shares of the others are worked out again without it. The log names it: `ul9: G4 dropped, share 0.003,
+below 0.01`. The sample's coverage makes no difference.
 
-Because each k-mer must already be in more than 10 reads, this setting makes no difference at 0.02 until
-the coverage passes about 550. Raising it isn't a good way to hide small shares either. In the sample
-above, 0.2 changed nothing. A setting of 1 removed whole genes, yet kept some genotypes with a share of
-22%.
+The default of 0.01 leaves out very small shares, which may be only errors. It removed nothing real from
+our [mixtures](#is-it-a-mixed-infection), where the smallest real share was 0.017. At 0.02, two real
+genotypes of the 10% mixture were lost. Enter 0 to report every share.
 
-**Leave it at 0.02**, and judge small genotypes by the shares on the ID card.
+**ID cards from older versions of GRACy can differ in their small second genotypes.** This setting used
+to be called **Minimum genotype frequency**, and counted reads against the sample's coverage. So the
+same share could be reported in one sample and hidden in another with higher coverage. To compare old
+samples with new ones, genotype the old ones again.
 
 ### The k-mer database
 

@@ -27,7 +27,7 @@ src/condaApp/bin/python src/scripts/run_pipeline.py --reads raw/ --out results/ 
 The full run uses each window's usual settings:
 - **Reads filtering:** trimming, deduplication and the Merlin alignment on, renaming off.
 - **Assembly:** the deduplicated reads assemble, and the reads before deduplication fill the gaps.
-- **Genotyping:** the reads before deduplication, minimum reads 10, threshold 0.02.
+- **Genotyping:** the reads before deduplication, minimum reads 10, minimum genotype share 0.01.
 - **Annotation:** the assembled genome.
 - **SNP calling:** the reads mapped back to the sample's own genome, with its annotation, at base
   quality 30, with deduplication. These are the sample's minor variants.

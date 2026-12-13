@@ -361,6 +361,7 @@ class RunAll(Run):
             text = fh.read()
         self.assertIn("command line: run_pipeline.py --reads x\n", text)
         self.assertIn("threads: 4\n", text)
+        self.assertIn("genotyping: minimum reads 10, minimum genotype share 0.01\n", text)
         self.assertIn("host_index: %s\n" % self.host, text)
         self.assertIn("genotyping database: %s\n" % self.settings().genotyping_db_path(), text)
         self.assertRegex(text, r"GRACy commit: [0-9a-f]{40}")
@@ -490,7 +491,7 @@ class TheRealStages(Run):
         (pair, settings, _), _ = self.calls[0]
         self.assertEqual(pair, names["filtered"])
         self.assertEqual(settings, genotypingpipeline.RunSettings(
-            batch_dir=self.folder, db_file=db, min_reads=10, detection_threshold=0.02, threads=2,
+            batch_dir=self.folder, db_file=db, min_reads=10, min_share=0.01, threads=2,
             installation_directory=REPO + "/", scratch_dir=self.scratch))
 
     def test_annotation_annotates_the_genome(self):

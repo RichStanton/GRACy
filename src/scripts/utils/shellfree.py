@@ -1,7 +1,7 @@
 """Python stand-ins for the awk / wc stages of the shell pipes GRACy used to run (#46, #47).
 
 Each returns exactly what the old pipe's output, read back by the module, used to give, because the
-values feed results (genotyping's detection threshold; the reads-filtering summary table).
+values feed results (genotyping's average coverage; the reads-filtering summary table).
 Python 3.7.
 """
 

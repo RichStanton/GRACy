@@ -76,10 +76,10 @@ class Ui_Form(object):
 		self.dbButton = QtWidgets.QPushButton(Form)
 		self.dbButton.setGeometry(QtCore.QRect(920, 100, 112, 32))
 		self.dbButton.setObjectName("dbButton")
-		self.detectionThresholdEntry = QtWidgets.QLineEdit(Form)
-		self.detectionThresholdEntry.setGeometry(QtCore.QRect(550, 180, 231, 32))
-		self.detectionThresholdEntry.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignTrailing|QtCore.Qt.AlignVCenter)
-		self.detectionThresholdEntry.setObjectName("detectionThresholdEntry")
+		self.minShareEntry = QtWidgets.QLineEdit(Form)
+		self.minShareEntry.setGeometry(QtCore.QRect(550, 180, 231, 32))
+		self.minShareEntry.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignTrailing|QtCore.Qt.AlignVCenter)
+		self.minShareEntry.setObjectName("minShareEntry")
 		self.numThreadsEntry = QtWidgets.QLineEdit(Form)
 		self.numThreadsEntry.setGeometry(QtCore.QRect(550, 260, 151, 32))
 		self.numThreadsEntry.setAlignment(QtCore.Qt.AlignRight|QtCore.Qt.AlignTrailing|QtCore.Qt.AlignVCenter)
@@ -200,7 +200,7 @@ class Ui_Form(object):
 		for name, entry, kind, label in (
 				("threads", self.numThreadsEntry, int, "Number of threads"),   # the k-mer counting and the alignment (#149)
 				("min_reads", self.minimumReadsEntry, int, "Minimum number of reads"),
-				("detection_threshold", self.detectionThresholdEntry, float, "Minimum genotype frequency")):
+				("min_share", self.minShareEntry, float, "Minimum genotype share")):
 			try:
 				numbers[name] = kind(entry.text())
 			except ValueError:
@@ -217,7 +217,7 @@ class Ui_Form(object):
 			batch_dir=self.outputFolderEntry.text(),
 			db_file=self.databasePath(),
 			min_reads=numbers["min_reads"],
-			detection_threshold=numbers["detection_threshold"],
+			min_share=numbers["min_share"],
 			threads=numbers["threads"],
 			installation_directory=self.installationDirectory,
 			scratch_dir=None)   # each batch gets its own, below (#152)
@@ -254,7 +254,7 @@ class Ui_Form(object):
 		"""While a batch runs, nothing that would change it can be touched, Plot included (#139)."""
 		for widget in (self.genotypeButton, self.plotButton, self.inputFileButton, self.outputFolderButton,
 		               self.outputFolderEntry, self.dbEntry, self.dbButton, self.numThreadsEntry,
-		               self.minimumReadsEntry, self.detectionThresholdEntry):
+		               self.minimumReadsEntry, self.minShareEntry):
 			widget.setEnabled(not running)
 		self.genotypeButton.setText("Running\u2026" if running else "Genotype!")
 
@@ -327,7 +327,7 @@ class Ui_Form(object):
 		self.label.setText(_translate("Form", "Input files"))
 		self.label_2.setText(_translate("Form", "Output folder"))
 		self.label_3.setText(_translate("Form", "kmer database"))
-		self.label_4.setText(_translate("Form", "Minimum genotype frequency"))
+		self.label_4.setText(_translate("Form", "Minimum genotype share"))
 		self.label_5.setText(_translate("Form", "Number of threads"))
 		self.label_6.setText(_translate("Form", "Log window"))
 		self.outputFolderEntry.setPlaceholderText(_translate("Form", "No folder selected"))   # a hint, not text (#150)
@@ -335,7 +335,7 @@ class Ui_Form(object):
 		self.outputFolderButton.setText(_translate("Form", "Open folder"))
 		self.dbEntry.setText(_translate("Form", "mainDB_seqs_filtered.txt"))
 		self.dbButton.setText(_translate("Form", "Change DB"))
-		self.detectionThresholdEntry.setText(_translate("Form", "0.02"))
+		self.minShareEntry.setText(_translate("Form", "0.01"))
 		self.numThreadsEntry.setText(_translate("Form", "8"))
 		self.genotypeButton.setText(_translate("Form", "Genotype!"))
 		self.plotButton.setText(_translate("Form", "Plot"))

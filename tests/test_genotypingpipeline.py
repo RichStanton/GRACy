@@ -55,7 +55,7 @@ class Batch(unittest.TestCase):
         return tuple(paths)
 
     def settings(self, **overrides):
-        values = dict(batch_dir=self.batch_dir, db_file=DB, min_reads=10, detection_threshold=0.02, threads=8,
+        values = dict(batch_dir=self.batch_dir, db_file=DB, min_reads=10, min_share=0.01, threads=8,
                       installation_directory=REPO + "/", scratch_dir=self.scratch)
         values.update(overrides)
         return gp.RunSettings(**values)
@@ -337,8 +337,8 @@ class UnevenMatesCount(Batch):
 
     def test_a_call_on_too_few_of_its_kmers_leaves_the_id_card_and_is_named_in_the_log(self):
         """#254: a genotype is kept only on enough of its own k-mers. GX, made up for ul74, holds all of
-        G5's k-mers among 49 times as many random ones: it matches G5's reads (the detection threshold
-        alone would call it, as it did) on under 1% of its k-mers, so it is dropped and G5 is alone."""
+        G5's k-mers among 49 times as many random ones: it matches G5's reads (its share
+        alone would call it) on under 1% of its k-mers, so it is dropped and G5 is alone."""
         import random
         rng = random.Random(254)
         with open(DB) as src:

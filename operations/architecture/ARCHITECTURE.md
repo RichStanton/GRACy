@@ -87,6 +87,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **ID card**: a sample's genotyping result (`<sample>_1_IDCard.txt`): for each of the 13
   hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
   the matching reads. The genotyping Plot action draws one ring per ID card.
+- **Share**: the part of a gene's matching reads that match one genotype, from 0 to 1, over the genotypes
+  reported for that gene. One under the **minimum genotype share** (0.01) isn't reported (#292). (Not
+  "frequency", "percentage" or "detection threshold".)
 - **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
   which may blend the strains or hold a **duplicated region**. Genotyping flags a **likely mixed** sample, as a warning, when its ID
   card shows a second genotype at a share of 10% or more in at least 2 genes (#237). (Not "co-infection" or "multi-strain sample".)
@@ -343,8 +346,8 @@ window with `--via-window`.
 
 **What it does,** per sample (a read pair):
 - Deduplicates the reads (`fastuniq`).
-- Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2 `-p <threads>`, #149) for the average depth; the
-  detection threshold is that depth × the window's "minimum frequency" (default 0.02).
+- Aligns them to the HCMV reference (`fastaFiles/hcmvReference`, bowtie2 `-p <threads>`, #149) for the average depth, which
+  the log window shows; it plays no part in the calls since #292.
 - Counts 17-mers in both read files with one jellyfish count (`count -m 17 -s 100M -t <threads> -C
   <dedup_1> <dedup_2>`, into `mer_counts.jf`), with no `merge` (#249: each mate had its own count, then
   `merge`, which refuses hashes that doubled to different sizes, so a large sample with uneven mates
@@ -358,17 +361,21 @@ window with `--via-window`.
   `mainDB_stats.txt` and `ambiguousKmers.txt` are also there, but the code reads only the chosen
   database). `mainDB_seqs_filtered.txt` is `mainDB_seqs.txt` with the ambiguous k-mers
   (`ambiguousKmers.txt`) and about 4,100 others removed; how the others were chosen isn't recorded.
-  A genotype counts when its k-mers seen more than "minimum number of reads" times are
-  carried by at least the detection threshold of reads, and (#254, `judge_calls`) on enough of its
-  own k-mers: a **k-mer coverage** (those k-mers found / the genotype's k-mers in the database) of at
+  A genotype counts when its k-mers are seen more than "minimum number of reads" times, on enough of
+  its own k-mers (#254, `judge_calls`): a **k-mer coverage** (those k-mers found / the genotype's k-mers in the database) of at
   least `min_kmer_coverage` (0.01; set low so low-proportion variants still show: it keeps every real
   minor of a smoke mixture with PAV11 at 5%, the lowest at 0.017, and 0.02 would not), and at least `min_kmers` (2) of them, or all of a genotype's that
   has fewer (ul73 G4C has 1). Both are `RunSettings` only, not in the window. A dropped call is left
   off the ID card, the kept calls' shares are recomputed over their reads, and the sample's log names
   it (`ul74: GX dropped, k-mer coverage 0.005 (150 of 27650 k-mers), below 0.05`). Before #254 one
   stray k-mer could call a genotype: merlinVar's ul73 was G3B on 1 of its 118 k-mers.
+  Each genotype left must then hold at least `min_share` (0.01, the window's "Minimum genotype share")
+  of their reads (#292); one that doesn't is dropped and named the same way (`ul9: G4 dropped, share
+  0.003, below 0.01`), and the shares are recomputed. Until #292 the setting was a "minimum frequency"
+  (0.02) multiplied by the average depth, so the same share was reported in a shallow sample and
+  hidden in a deep one. `check_inputs` accepts only 0 to 1; 0 reports every share.
 
-**Inputs:** paired-end FASTQ files, a k-mer database, minimum reads, minimum frequency. Since #151
+**Inputs:** paired-end FASTQ files, a k-mer database, minimum reads, minimum genotype share. Since #151
 "Change DB" opens a file dialog in `kmerDB/`: a database there shows as its bare name (typed names work
 as before), any other as its full path, so a user's own database needn't be copied into the install;
 `check_inputs` refuses a database file that doesn't exist, before any sample runs.

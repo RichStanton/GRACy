@@ -1,8 +1,8 @@
 """Genotyping flags a likely mixed infection from the sample's ID card (#237).
 
 A sample with more than one HCMV strain is assembled into one consensus, which can be a blend that
-matches neither. Genotyping's ID card already lists, per gene, every genotype whose reads reach the
-detection threshold, with its share of the gene's matched reads. A sample is **likely mixed** when at
+matches neither. Genotyping's ID card already lists, per gene, every genotype found, with its share of
+the gene's matched reads. A sample is **likely mixed** when at
 least `min_genes` (2) genes each have a second genotype with a share of at least `min_share` (0.10):
 any two genes, since a mixture needn't show in the same genes. A warning only: the ID card, the
 assembly and every other output are unchanged.
@@ -107,10 +107,10 @@ KMERS = {("ul1", "G1"): "AAACCCGGGTTTACGTA", ("ul1", "G2"): "AAAGGGCCCTTTAGCTA",
          ("ul9", "G1"): "ACACACGTGTGTCATGA", ("ul9", "G2"): "AGAGAGCTCTCTGATCA"}
 
 
-class AGenotypedSample(unittest.TestCase):
+class GenotypedSample(unittest.TestCase):
     """A sample through genotype_batch with fake tools: fastuniq writes reads holding the database's
-    k-mers, `n` reads per genotype; jellyfish reports every k-mer as frequent; samtools gives a coverage
-    of 10, so one read reaches the detection threshold."""
+    k-mers, `n` reads per genotype; jellyfish reports every k-mer as frequent; samtools gives an
+    average depth, which plays no part in the calls (#292)."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="mixed237_")
@@ -122,7 +122,7 @@ class AGenotypedSample(unittest.TestCase):
         self.addCleanup(self.inst.cleanup)
         env = lambda tool: toolrunner.TOOLS[tool][0]  # noqa: E731
         self.inst.tool(env("bowtie2"), "bowtie2", ":")
-        self.inst.tool(env("samtools"), "samtools", 'echo "ref\t1\t10"')
+        self.depth(10)
         self.db = os.path.join(self.dir, "db.txt")
         with open(self.db, "w") as fh:
             fh.write("gene\tgenotype\tkmers\n")
@@ -134,7 +134,10 @@ class AGenotypedSample(unittest.TestCase):
         for d in (self.reads, self.scratch):
             os.mkdir(d)
 
-    def run_sample(self, counts, **settings):
+    def depth(self, depth):
+        self.inst.tool(toolrunner.TOOLS["samtools"][0], "samtools", 'echo "ref\t1\t%d"' % depth)
+
+    def run_sample(self, counts, log=lambda *a: None, **settings):
         """counts: (gene, genotype) -> reads holding its k-mer."""
         reads = []
         for key, n in counts.items():
@@ -155,16 +158,19 @@ class AGenotypedSample(unittest.TestCase):
             pair.append(os.path.join(self.reads, "s_%d.fastq" % n))
             with open(pair[-1], "w") as fh:
                 fh.write("@r/%d\nACGT\n+\nIIII\n" % n)
-        values = dict(batch_dir=self.out, db_file=self.db, min_reads=10, detection_threshold=0.02, threads=1,
+        values = dict(batch_dir=self.out, db_file=self.db, min_reads=10, min_share=0.01, threads=1,
                       installation_directory=self.inst.dir, scratch_dir=self.scratch)
         values.update(settings)
-        [result] = gp.genotype_batch([tuple(pair)], gp.RunSettings(**values), log=lambda *a: None)
+        [result] = gp.genotype_batch([tuple(pair)], gp.RunSettings(**values), log=log)
         self.assertTrue(result.ok, result.reason)
         return result
 
     def text(self, name):
         with open(os.path.join(self.out, name)) as fh:
             return fh.read()
+
+
+class AGenotypedSample(GenotypedSample):
 
     # A k-mer with no reads is jellyfish's 0 (no read to look up); KMERS order is the database's.
     MIXED = {("ul1", "G1"): 7, ("ul1", "G2"): 3, ("ul9", "G1"): 6, ("ul9", "G2"): 4}

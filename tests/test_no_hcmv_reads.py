@@ -188,7 +188,7 @@ class Genotyping(WithTools):
 
     def genotype(self, pairs):
         settings = genotypingpipeline.RunSettings(
-            batch_dir=self.out, min_reads=10, detection_threshold=0.02, threads=2, scratch_dir=self.scratch,
+            batch_dir=self.out, min_reads=10, min_share=0.01, threads=2, scratch_dir=self.scratch,
             db_file=os.path.join(REPO, "src/scripts/genotyping/kmerDB/mainDB_seqs_filtered.txt"),
             installation_directory=REPO + "/")
         (result,) = genotypingpipeline.genotype_batch([self.write("s", pairs)], settings, log=self.log)
@@ -229,7 +229,7 @@ class AFileWithNoReads(WithTools):
 
     def test_genotyping(self):
         settings = genotypingpipeline.RunSettings(
-            batch_dir=self.out, db_file="unused", min_reads=10, detection_threshold=0.02, threads=2,
+            batch_dir=self.out, db_file="unused", min_reads=10, min_share=0.01, threads=2,
             installation_directory=REPO + "/", scratch_dir=self.scratch)
         self.assert_refused(genotypingpipeline.genotype_one(self.pair, settings, log=self.log))
 

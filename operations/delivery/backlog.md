@@ -194,6 +194,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#303](https://github.com/RichStanton/GRACy/issues/303) | Annotation: start and stop codons in lowercase sequence are missed on the plus strand, and assembled genomes have a little (found for #271) — `needs-triage` | — | open |
 | [#304](https://github.com/RichStanton/GRACy/issues/304) | Annotation: minus-strand lncRNA sequences are written in the wrong direction in `_cds.fasta` (found for #271) — `needs-triage` | — | open |
 | [#309](https://github.com/RichStanton/GRACy/issues/309) | Assembly: a genome missing 15 kb at its 3' end is only reported as "end not checked" (found for #282) — `needs-triage` | — | open |
+| [#311](https://github.com/RichStanton/GRACy/issues/311) | Annotation: pseudogenes are written to the proteins file, though the code means to leave them out (found for #301) — `needs-triage` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
 ## Status

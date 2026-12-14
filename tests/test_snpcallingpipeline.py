@@ -2,7 +2,7 @@
 
 These run without Qt or the toolchain, so they run in CI. A sample whose reads fail the input check
 (#86) fails before any tool runs; one whose reads pass fails at its first tool (the reference index,
-on a reference that doesn't exist): enough to drive the batch end to end.
+on a reference with nothing in it): enough to drive the batch end to end.
 """
 
 import contextlib
@@ -45,6 +45,8 @@ class Batch(unittest.TestCase):
         os.chdir(self.caller)
         self.addCleanup(os.environ.__setitem__, "PATH", os.environ.get("PATH", ""))
         self.lines = []
+        for name in ("empty_reference.fasta", "ann.gff", "cds.fasta"):   # no genes, so they agree (#330)
+            open(os.path.join(self.dir, name), "w").close()
 
     def pair(self, name, read1=CUT_1, read2=GOOD_2):
         paths = []
@@ -56,7 +58,7 @@ class Batch(unittest.TestCase):
 
     def settings(self, **overrides):
         values = dict(threads=4, base_quality=30, deduplication=True,
-                      reference_fasta=os.path.join(self.dir, "missing_reference.fasta"),
+                      reference_fasta=os.path.join(self.dir, "empty_reference.fasta"),
                       annotation_gff=os.path.join(self.dir, "ann.gff"), cds_fasta=os.path.join(self.dir, "cds.fasta"),
                       batch_dir=self.batch_dir, installation_directory=REPO + "/", scratch_dir=self.scratch)
         values.update(overrides)

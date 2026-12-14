@@ -211,10 +211,14 @@ def check_snp_calling(folder, assembly, annotation):
             problems.append("%s: the VCF's contigs are %s, not its own genome's record %s" % (s, sorted(contigs), record))
         log = sample_dir / (name + "_tools.log")   # every command, with its arguments
         log_text = log.read_text() if log.is_file() else ""
-        for used in (genome, annotation / ("%s_genome.fasta_annotation.gff" % s),
-                     annotation / ("%s_genome.fasta_cds.fasta" % s)):
+        for used in (genome, annotation / ("%s_genome.fasta_annotation.gff" % s)):
             if str(used) not in log_text:
                 problems.append("%s: its tools.log doesn't name %s" % (s, used))
+        # No tool gets the CDS file: the pipeline checks the other two against it and logs that (#330)
+        log = sample_dir / (name + "_logFile.txt")
+        cds = annotation / ("%s_genome.fasta_cds.fasta" % s)
+        if " genes match their sequence in %s" % cds not in (log.read_text() if log.is_file() else ""):
+            problems.append("%s: its logFile.txt doesn't say how many genes match %s" % (s, cds))
         calls = smoke_snpcalling.passing_snvs(vcf)
         unique, repeats = split_by_repeats(calls, smoke_assembly.read_fasta_seq(genome)) if genome.is_file() else (calls, set())
         if repeats:

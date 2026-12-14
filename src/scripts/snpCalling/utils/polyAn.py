@@ -1,101 +1,53 @@
+"""The effect of each SNP on the genes it is in, and every SNP's frequency, for each listed VCF.
+
+Writes <vcf>_snpEffect.txt (a row for each gene a SNP is in) and <vcf>_snpFreq.txt. A gene's codons are the
+reference genome's, at the annotation's positions (#330): they came from the coding sequences file, which
+could differ from the positions in length, and the exons of minus-strand genes were counted backwards.
+"""
+
 import os
 import sys
-from Bio import SeqIO
 
+from Bio.Data.CodonTable import unambiguous_dna_by_id
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils"))
+from genemodels import complement, read_genes, read_genome  # noqa: E402
 
 vcfFileName = sys.argv[1]
-cdsFile = sys.argv[2]
+referenceFile = sys.argv[2]
 gffFile = sys.argv[3] #In the GUI version this comes from input
 
+codon_table = dict(unambiguous_dna_by_id[1].forward_table)
+codon_table.update({stop: "*" for stop in unambiguous_dna_by_id[1].stop_codons})
+
+genome = read_genome(referenceFile)
+# (gene, its bases), without those that lie outside the genome: they have no effects
+genes = [(gene, gene.sequence(genome)) for gene in read_genes(gffFile)]
+genes = [(gene, bases) for gene, bases in genes if bases is not None]
 
 
-#Create codon Table
-bases = "tcag"
-codons = [a + b + c for a in bases for b in bases for c in bases]
-amino_acids = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG'
-codon_tableL = dict(zip(codons, amino_acids))
-
-bases = "TCAG"
-codons = [a + b + c for a in bases for b in bases for c in bases]
-amino_acids = 'FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG'
-codon_tableC = dict(zip(codons, amino_acids))
-
-codon_table = {}
-codon_table =codon_tableC.copy()
-codon_table.update(codon_tableL)
-#print(codon_table)
-
-
-
-#Parse gff file
-infile = open(gffFile)
-cdsCoord = {}
-geneCoord = {}
-strand = {}
-while True:
-    line = infile.readline().rstrip()
-    if not line:
-        break
-    fields = line.split("\t")
-    if len(fields) >3:
-        if fields[2]=="gene":
-            geneName = ((fields[8].split("Name="))[1].split(";"))[0]
-
-            if not geneName in strand:
-                strand[geneName] = fields[6]
-            if not geneName in cdsCoord:
-                cdsCoord[geneName] = []
-                strand[geneName] = fields[6]
-            line2 = infile.readline().rstrip()
-            if not line2:
-                break
-            fields2 = line2.split("\t")
-            if fields2[2] == "CDS":
-                cdsCoord[geneName].append((int(fields2[3]),int(fields2[4])) )
-            filePos = infile.tell()
-            while not fields2[2] == "gene":
-                line2 = infile.readline().rstrip()
-                if not line2:
-                    break
-                fields2 = line2.split("\t")
-                if fields2[2] == "CDS":
-                    cdsCoord[geneName].append((int(fields2[3]),int(fields2[4])) )
-            infile.seek(filePos)
-            if len(cdsCoord[geneName])==0:
-                del cdsCoord[geneName]
-            else:
-                coordinatesSet = []
-                for item in cdsCoord[geneName]:
-                    coordinatesSet.append(item[0])
-                    coordinatesSet.append(item[1])
-                    fiveprimeCoord = min(coordinatesSet)
-                    threeprimeCoord = max(coordinatesSet)
-            if not geneName in geneCoord and  geneName in cdsCoord:
-                geneCoord[geneName] = (fiveprimeCoord,threeprimeCoord)
-
-
-
-#for item in geneCoord:
-#    print item,geneCoord[item]
-#    if item in cdsCoord:
-#        print cdsCoord[item]
-
-
-#Collect cds sequences
-cdsSequences = {}
-for seq_record in SeqIO.parse(cdsFile,"fasta"):
-    locus = str(seq_record.id)
-    if not locus in cdsSequences:
-        cdsSequences[locus] = str(seq_record.seq).upper()   # as the SNPs' bases are (#303)
-
-
-
-
+def effects(position, record, refBase, newBase):
+    """Rows of the effects file, without frequency and coverage: (gene, strand, place in the gene, the two
+    bases and the two codons as the gene reads, their amino acids), for each gene the SNP is in."""
+    for gene, bases in genes:
+        place = gene.place(position)
+        if place is None or (len(genome) > 1 and gene.record != record):
+            continue
+        if gene.strand == "-":
+            ref, new = complement(refBase), complement(newBase)
+        else:
+            ref, new = refBase, newBase
+        first = (place-1)//3*3
+        codon = bases[first:first+3]
+        target = codon[:place-1-first]+new+codon[place-first:]
+        if codon in codon_table and target in codon_table:
+            acids = (codon_table[codon], codon_table[target])
+        else:
+            acids = ("N_containing_codon", "N_containing_codon")
+        yield (gene.name, gene.strand, place, ref, new, codon, target)+acids
 
 
 #Analyze vcf file for each experiment in the list
-
-infile.close()
 
 vcfFileList = open(vcfFileName) #To change in GUI version as user input
 
@@ -122,13 +74,14 @@ while True:
 
     outSEFileName = experiment+"_snpEffect.txt"
     outfileSE = open(outSEFileName,"w")
-    outfileSE.write("Position\tStrand\tRelativePosition\tFrequency\tCoverage\tRefBase\tTargetBase\tRefCodon\tTargetCodon\tRefAA\tTargetAA\n")
+    outfileSE.write("Gene\tPosition\tStrand\tRelativePosition\tFrequency\tCoverage\tRefBase\tTargetBase\tRefCodon\tTargetCodon\tRefAA\tTargetAA\n")
 
 
 
     snpReads = {}
 
     #Read the header
+    line = ""
     while not "#CHROM" in line:
         line = infile.readline().rstrip()
     #Scann the file
@@ -150,108 +103,9 @@ while True:
 
 
 
-        for item in geneCoord:
-            if pos > geneCoord[item][0] and pos < geneCoord[item][1]:
-                exonSNP = 0
-                if len(item)>0:
-                    print("position",pos,"is in gene",item)
-                    if strand[item]=="+":
-                        relativePosition = 0
-                        for ranges in cdsCoord[item]:
-                            if ranges[1] >= pos and ranges[0]<=pos:
-                                relativePosition +=  pos -ranges[0] + 1
-                                exonSNP = 1
-                                break
-                            else:
-                                relativePosition += ranges[1] -ranges[0] +1
-                                print("First exonLenfth",relativePosition)
-                        print(relativePosition)
-
-                    else:
-                        relativePosition = 0
-                        introns = 0
-                        for ranges in cdsCoord[item]:
-                            if ranges[0] <= pos and ranges[1]>=pos:
-                                relativePosition +=  -pos +ranges[1] + 1
-                                exonSNP = 1
-                                break
-                            else:
-                                relativePosition += ranges[1] -ranges[0] +1
-                                print("First exonLenfth",relativePosition)
-                                introns =1
-                        print(relativePosition)
-
-
-
-                    print("The mutated base is on gene",item)
-                    print("The position mutated is at",relativePosition)
-                    if exonSNP==1 and len(fields[3])==1 and len(fields[4])==1: #Only SNPs are considered at this stage
-                        print("Corresponding to the base",cdsSequences[item][relativePosition-1],"in the region",cdsSequences[item][relativePosition-6:relativePosition+4])
-                        if strand[item]=="+":
-                            newBase = fields[4]
-                            refBase = fields[3]
-                            if relativePosition%3 == 0:
-                                referenceCodon = cdsSequences[item][relativePosition-3:relativePosition]
-                                targetCodon = referenceCodon[:2]+fields[4]
-                            if relativePosition%3 == 1:
-                                referenceCodon = cdsSequences[item][relativePosition-1:relativePosition+2]
-                                targetCodon = fields[4]+referenceCodon[1:]
-                            if relativePosition%3 == 2:
-                                referenceCodon = cdsSequences[item][relativePosition-2:relativePosition+1]
-                                targetCodon = referenceCodon[0]+  fields[4] + referenceCodon[2]
-                            print("The snp resides in the codon",referenceCodon)
-
-                            print("Target codon",targetCodon)
-
-
-                        else:
-                            if fields[4] == "A" or fields[4] == "a":
-                                newBase = "T"
-                            if fields[4] == "T" or fields[4] == "t":
-                                newBase = "A"
-                            if fields[4] == "G" or fields[4] == "g":
-                                newBase = "C"
-                            if fields[4] == "C" or fields[4] == "c":
-                                newBase = "G"
-
-
-                            if fields[3] == "A" or fields[3] == "a":
-                                refBase = "T"
-                            if fields[3] == "T" or fields[3] == "t":
-                                refBase = "A"
-                            if fields[3] == "G" or fields[3] == "g":
-                                refBase = "C"
-                            if fields[3] == "C" or fields[3] == "c":
-                                refBase = "G"
-
-
-
-                            if relativePosition%3 == 0:
-                                referenceCodon = cdsSequences[item][relativePosition-3:relativePosition]
-                                targetCodon = referenceCodon[:2]+newBase
-                            if relativePosition%3 == 1:
-                                referenceCodon = cdsSequences[item][relativePosition-1:relativePosition+2]
-                                targetCodon = newBase+referenceCodon[1:]
-                            if relativePosition%3 == 2:
-                                referenceCodon = cdsSequences[item][relativePosition-2:relativePosition+1]
-                                targetCodon = referenceCodon[0]+  newBase + referenceCodon[2]
-                            print("The snp resides in the codon",referenceCodon)
-
-                            print("Target codon",targetCodon)
-
-                        if targetCodon in codon_table and referenceCodon in codon_table:
-                            outfileSE.write(item+"\t"+str(pos)+"\t"+strand[item]+"\t"+str(relativePosition)+"\t"+str(frequency)+"\t"+str(coverage)+"\t"+refBase+"\t"+ newBase +"\t"+referenceCodon+"\t"+targetCodon+"\t"+codon_table[referenceCodon]+"\t"+codon_table[targetCodon]+"\n")
-                        else:
-                            outfileSE.write(item+"\t"+str(pos)+"\t"+strand[item]+"\t"+str(relativePosition)+"\t"+str(frequency)+"\t"+str(coverage)+"\t"+refBase+"\t"+ newBase +"\t"+referenceCodon+"\t"+targetCodon+"\t"+"N_containing_codon"+"\t"+"N_containing_codon"+"\n")
-
-
-
-
-
-
-                    else:
-                        print("This SNPs is probbaly into an intron")
-                    print("The record in the vcf file is",fields[3],fields[4])
+        if len(fields[3])==1 and len(fields[4])==1: #Only SNPs are considered at this stage
+            for name, strand, place, ref, new, codon, target, refAA, targetAA in effects(pos, fields[0], fields[3].upper(), fields[4].upper()):
+                outfileSE.write("\t".join([name, str(pos), strand, str(place), str(frequency), str(coverage), ref, new, codon, target, refAA, targetAA])+"\n")
 
 
     #Calculate frequency of each snp

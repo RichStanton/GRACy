@@ -123,7 +123,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `samtools idxstats`, since its bytes follow the BAM's) and `<sample>_snpTable.txt`. The BAM is the one
   lofreq called from: it must carry read groups and a MarkDuplicates record with deduplication on, and
   neither with it off. The table must have its 7 key columns plus the sample, with one row per distinct
-  coding SNP in `_snpEffect.txt`. **Deduplication = No** has its own golden:
+  coding SNP in `_snpEffect.txt`. Every effect is worked out again from the reference genome and its GFF,
+  apart from the pipeline's code, and must agree (#330). **Deduplication = No** has its own golden:
   `bash tests/harness/smoke_snpcalling.sh --no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest`.
   Before #82 that setting never called SNPs (lofreq had no BAM index); it passes the same sanity
   thresholds as Yes. Since #135 the harness calls `snpcallingpipeline.call_snps_batch` directly, with
@@ -492,6 +493,11 @@ capitals: annotation's copy of the genome (any line ending; the name line and th
 UL53 annotated with the real tools, with the gene, its start, its stop or the whole genome in lowercase, whole
 and with an early stop; `polyAn.py`'s effects for codons wholly or partly in lowercase, on both strands; and
 GapFiller, run for real on a gap it closes by an overlap, writing only capitals.
+
+**SNP effects** (#330). `test_snp_effects.py` runs `polyAn.py` on a made-up genome with one- and three-exon genes on
+both strands: every exon, codons split by an intron, the first and last base, an `N`, lowercase, a gene outside the
+genome. It also checks that files from different genomes fail the sample before any tool runs, and that a few
+genes that differ from the CDS file only give a warning.
 
 **The headless SNP calling pipeline** (#135). `test_snpcallingpipeline.py` runs `call_snps_batch()` with
 no Qt or toolchain, so it runs in CI: samples whose reads fail the input check, or whose reads pass and

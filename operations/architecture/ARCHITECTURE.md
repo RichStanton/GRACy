@@ -466,7 +466,8 @@ it worked in the folder GRACy was started from, where `_deliver`'s `<genome file
 input genome itself (and any file named after it) into the output folder. Every tool gets a copy of the
 genome, `<scratch>/input/genome.fasta` (`_input_copy`; a plain name, as `makeblastdb` can't read a file
 with a space in its name, #284), so the BLAST databases (the pipeline's and the
-lncRNA script's) are written beside the copy, never beside the user's genome; the output names still
+lncRNA script's) are written beside the copy, never beside the user's genome. The copy's sequence is in
+capitals (#303), as codons are compared in capitals; the output names still
 come from the user's file name. The smoke
 harness calls `annotate_batch()` directly, or through the window with `--via-window`. *(Corrected 2026-12-06: there is no `annotation.py`.)*
 
@@ -841,7 +842,8 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   250 cap and logs where coverage reaches it), bwa
   0.7.19 and bowtie2 2.5.5 (#195; `bowtie2-build` is run by this env's Python). Its perl (5.32.1, #200) runs
   every Perl script: this env's bin is first on PATH, so `#!/usr/bin/env perl` tools (trim_galore,
-  prinseq, fastqc) run on it too. GapFiller is given the bwa to run (`-B`).
+  prinseq, fastqc) run on it too. GapFiller is given the bwa to run (`-B`), and writes its output in
+  capitals (#303; it left the bases of an overlap it joined in lowercase).
   #196 added tabix and bgzip (htslib 1.25's), picard 3.5.0 with r-base (the insert-size
   histogram), varscan 2.4.6, and `java` (openjdk 21), which runs picard, varscan's wrapper (bare
   `java`, found on PATH) and ENA submission's webin-cli 4.2.0. Assembly reads picard's mean insert

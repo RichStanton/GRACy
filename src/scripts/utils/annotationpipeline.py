@@ -1085,13 +1085,16 @@ def _input_copy(ctx, file2Annotate):
 	"""The genome every tool gets: a copy in the scratch folder's input/ subfolder, where makeblastdb
 	and the lncRNA step write their BLAST databases, never beside the user's genome, whose folder may be
 	read-only (#160). In a subfolder, so _deliver's <genome file name>* can't see it. Always called
-	genome.fasta, as makeblastdb can't read a file with a space in its name (#284). Stage "gene models",
-	the first to read the genome, as before."""
+	genome.fasta, as makeblastdb can't read a file with a space in its name (#284). Its sequence is in
+	capitals, as codons are compared in capitals: a gene in lowercase had no start or stop (#303). Stage
+	"gene models", the first to read the genome, as before."""
 	ctx.stage = "gene models"
 	remove_all("input")
 	os.mkdir("input")
 	copy = os.path.join("input", "genome.fasta")
-	shutil.copyfile(file2Annotate, copy)
+	with open(file2Annotate, "rb") as source, open(copy, "wb") as fh:   # bytes: any encoding, any line ending
+		for line in source.read().splitlines(keepends=True):
+			fh.write(line if line.startswith(b">") else line.upper())
 	return copy
 
 

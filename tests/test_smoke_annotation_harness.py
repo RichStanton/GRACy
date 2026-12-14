@@ -244,8 +244,8 @@ class StopsAgainstReference(unittest.TestCase):
 
 class PositionsSpellTheCds(unittest.TestCase):
     """#300: a gene on the minus strand with an early stop was written at 4 bases, with ATG as its
-    coding sequence. The bases at a gene's exons in the GFF must be its coding sequence; the GFF may
-    have the stop codon as well, which isn't in the CDS file when the pipeline searched for it."""
+    coding sequence. The bases at a gene's exons in the GFF must be its sequence in the CDS file, the
+    stop codon in both or neither (#324)."""
 
     GENOME = "CC" + "ATGAAAGGG" + "TT" + "CCCTAA" + "CC" + "TTATTTCAT" + "CC"   # PLUS, then MINUS
 
@@ -275,12 +275,11 @@ class PositionsSpellTheCds(unittest.TestCase):
         self.assertEqual(self.problems(self.PLUS + self.MINUS,
                                        {"PLUS": "ATGAAAGGGCCCTAA", "MINUS": "ATGAAATAA"}), [])
 
-    def test_accepts_a_stop_codon_that_only_the_gff_has(self):
-        self.assertEqual(self.problems(self.PLUS + self.MINUS, {"PLUS": "ATGAAAGGGCCC", "MINUS": "ATGAAA"}), [])
+    def test_accepts_a_gene_without_a_stop_codon(self):
+        self.assertEqual(self.problems([("MINUS", 25, 30, "-", "misc_feature")], {"MINUS": "ATGAAA"}), [])
 
-    def test_bases_that_only_the_gff_has_must_be_a_stop_codon(self):
-        self.assertEqual(len(self.problems(self.MINUS, {"MINUS": "ATG"})), 1)      # AAATAA more
-        self.assertEqual(len(self.problems([("PLUS", 3, 11, "+", "CDS")], {"PLUS": "ATGAAA"})), 1)  # GGG more
+    def test_flags_a_stop_codon_that_only_the_gff_has(self):
+        self.assertEqual(len(self.problems(self.PLUS + self.MINUS, {"PLUS": "ATGAAAGGGCCC", "MINUS": "ATGAAA"})), 2)
 
     def test_flags_positions_that_spell_something_else(self):
         for exons, cds in ((self.MINUS, {"MINUS": "ATGAAATAG"}),
@@ -293,11 +292,9 @@ class PositionsSpellTheCds(unittest.TestCase):
         for kind in ("misc_feature", "pseudogene"):
             self.assertEqual(len(self.problems([("MINUS", 22, 30, "-", kind)], {"MINUS": "ATG"})), 1)
 
-    def test_accepts_a_missing_last_codon_only_in_a_pseudogene(self):
-        # #324: the GFF leaves the last 3 bases, normally the stop codon, out of a pseudogene's positions
+    def test_flags_a_last_codon_that_only_the_cds_file_has(self):
         cds = {"MINUS": "ATGAAATAA"}
-        self.assertEqual(self.problems([("MINUS", 25, 30, "-", "pseudogene")], cds), [])
-        for kind in ("CDS", "misc_feature"):   # complete, incomplete
+        for kind in ("CDS", "misc_feature", "pseudogene"):   # #324: a pseudogene's positions lacked it
             self.assertEqual(len(self.problems([("MINUS", 25, 30, "-", kind)], cds)), 1)
 
     def test_checks_the_non_coding_rnas(self):
@@ -307,7 +304,6 @@ class PositionsSpellTheCds(unittest.TestCase):
             self.assertEqual(self.problems(rna, {"RNA2.7": right}), [])
             wrong = "CCCTTTCAT" if strand == "+" else "ATGAAAGGG"
             self.assertEqual(len(self.problems(rna, {"RNA2.7": wrong})), 1)
-        # its last codon may not be missing, as a gene's stop may
         self.assertEqual(len(self.problems([("RNA4.9", 14, 19, "+", "lncRNA")], {"RNA4.9": "CCC"})), 1)
 
     def test_flags_a_gene_that_only_one_file_has(self):

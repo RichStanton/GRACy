@@ -541,7 +541,13 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   when the refinement writes only its outcome. Before, there were three copies: on the minus strand each reused the stop's
   position as its exon counter, leaving a gene 4 bases long with the CDS `ATG`, and on the plus strand
   the end could be a base or more out in a spliced gene. Exons in `_annotate_locus` don't include the
-  stop codon; the GFF writer adds its 3 bases to the last one.
+  stop codon.
+  **Where a gene ends** (#324): `_write_gene` writes every gene, of either pass, to both files from its exons
+  and whether a stop codon was found: the GFF's positions and the CDS record cover the same bases, ending with
+  the stop, or where the alignment ends if none was found. A protein without a final `*` so has no known stop.
+  There were ten copies of this: pseudogenes' positions lacked the stop, the CDS file lacked any stop that
+  had to be searched for, and with none found it had the 3 bases after the alignment. At the genome's edge
+  those positions were outside the genome, which failed it.
   **What the summary reports** (#302): `_check_cds`, shared by both passes, gives each gene's kind
   (`PSEUDOGENE`, `SHORTENED` or none; the refinement adds `INCOMPLETE`), and `_annotate_locus` adds the
   locus to `found` under the kind of the model it writes. `_record_genes` makes one warning for each kind

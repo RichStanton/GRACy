@@ -206,24 +206,20 @@ def genome_sequence(genome):
 
 
 def check_positions(out_dir, genome, sequence):
-    """Genes whose positions in the GFF don't spell their sequence in the CDS file, pseudogenes
-    included (#300: genes with an early stop on the minus strand were written at 4 bases). The GFF may
-    have a stop codon that the CDS file lacks: the pipeline leaves out a stop it had to search for.
-    A non-coding RNA must agree exactly (#304: on the minus strand it wasn't reversed). One known fault
-    is let through: a pseudogene's positions lack its last 3 bases (#324). Problems; [] if all agree."""
+    """Genes and non-coding RNAs whose positions in the GFF don't spell their sequence in the CDS file
+    exactly, pseudogenes included. #300: genes with an early stop on the minus strand were written at 4
+    bases; #304: RNAs on it weren't reversed; #324: the two files disagreed on the stop codon. Problems;
+    [] if all agree."""
     out_dir = Path(out_dir)
-    exons, pseudo, rnas = {}, set(), set()
+    exons = {}
     for line in (out_dir / (genome + "_annotation.gff")).read_text().splitlines():
         cols = line.split("\t")
         if len(cols) > 8 and cols[2] == "lncRNA":
             rna = cols[8].split(";")[0][len("ID="):].rsplit("_mRNA", 1)[0]
-            rnas.add(rna)
             exons[rna] = [(int(cols[3]), int(cols[4]), cols[6])]
         if len(cols) > 8 and cols[2] in ("CDS", "misc_feature"):
             gene = cols[8].split(";")[0][len("ID="):].rsplit("_cds", 1)[0]
             exons.setdefault(gene, []).append((int(cols[3]), int(cols[4]), cols[6]))
-            if "Pseudo" in cols[8]:
-                pseudo.add(gene)
     cds = {name: seq.upper() for name, seq in _fasta(out_dir / (genome + "_cds.fasta")).items()}
     problems = ["%s: %s is in only one of the GFF and the CDS file" % (genome, gene)
                 for gene in sorted(set(exons) ^ set(cds))]
@@ -232,11 +228,7 @@ def check_positions(out_dir, genome, sequence):
         placed = "".join(sequence[start - 1:end] for start, end, _ in parts).upper()
         if parts[0][2] == "-":
             placed = placed.translate(_COMPLEMENT)[::-1]
-        agrees = placed == cds[gene]
-        if gene not in rnas:
-            agrees = (agrees or (placed[:-3] == cds[gene] and placed[-3:] in STOP_CODONS)
-                      or (gene in pseudo and placed == cds[gene][:-3]))
-        if not agrees:
+        if placed != cds[gene]:
             problems.append("%s: %s's positions (%s, %s) hold %d bases that aren't its sequence (%d bases)"
                             % (genome, gene, ", ".join("%d-%d" % p[:2] for p in parts), parts[0][2],
                                len(placed), len(cds[gene])))

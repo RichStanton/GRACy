@@ -124,11 +124,15 @@ Each gene has several lines:
 
 | Type (third column) | What it marks |
 |:---|:---|
-| `gene` | The whole gene, from its start codon to its stop codon, including any introns. |
+| `gene` | The whole gene, from its start codon to the end of its stop codon, including any introns. |
 | `mRNA` | The same stretch. Only complete genes have this line. |
 | `CDS` | One exon's coding sequence. A gene with three exons has three of these lines. |
 | `misc_feature` | Used in place of `CDS` when the gene is a pseudogene or is incomplete. |
 | `lncRNA` | A long non-coding RNA. |
+
+**A gene's positions and its coding sequence always cover the same bases.** This is true of pseudogenes
+and incomplete genes too. Both end with the stop codon. If GRACy found no stop codon, both end where the
+match with the known protein ends.
 
 Columns 4 and 5 are the first and last position, and column 7 is the strand. The last column has the
 gene's name. For a pseudogene, it also has the word `Pseudo`, and the reason.
@@ -144,11 +148,15 @@ RNA on the minus strand is already reversed, so it can be read from start to end
 - **`*` in a protein is a stop codon,** and is always at the end.
 - **`X` in a protein is an unknown amino acid,** from an `N` in the genome. GRACy gives no warning for
   these.
-- **No `*` at the end** usually means nothing. When GRACy had to search for the stop codon, it leaves
-  the codon out of these two files. `UL30A` is always like this.
+- **No `*` at the end** means that GRACy found no stop codon, so the gene is incomplete. Its real end may
+  be further on.
 - `UL30A` starts with `ACG` instead of `ATG`. This is its known start.
 - **In files from older versions of GRACy, RNAs on the minus strand are in the wrong direction.** In most
   genomes these are RNA1.2, RNA2.7 and RNA5.0. Reverse-complement them, or annotate the genome again.
+- **Older versions of GRACy also treated stop codons differently.** Some genes, such as `UL30A`, lack
+  their stop codon in these two files though GRACy had found it, and a pseudogene's positions end 3 bases
+  early. In a gene with no stop codon, the coding sequence has 3 extra bases. [SNP
+  calling](08-snp-calling.md) still accepts these annotations.
 
 **Pseudogenes are left out of the proteins file.** Their coding sequences are in the other file, with
 `Pseudo` in the name line. Incomplete and shortened genes are in both files.

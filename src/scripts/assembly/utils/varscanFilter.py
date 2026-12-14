@@ -10,6 +10,7 @@ parser.add_argument("-1","--read1",required=False,help="First fastq file in read
 parser.add_argument("-2","--read2",required=False,help="Second fastq file in reads, needed for indel validation")
 parser.add_argument("-r","--reference",required=False,help="Reference fasta file, needed for indel validation")
 parser.add_argument("-p","--installationDirectory",required=False,help="Full path to the GRACy directory")
+parser.add_argument("-t","--threads",required=False,default="1",help="Threads for indel validation")
 
 
 args = vars(parser.parse_args())
@@ -27,11 +28,12 @@ installationDirectory = args['installationDirectory']
 kmersInReads = []
 if validate == 1:
 	# Indel validation runs jellyfish through the command runner (#43, ADR-0004), so a failed
-	# count or query stops this script with exit 1. (-s 1G kept as is: ADR-0003.)
+	# count or query stops this script with exit 1. -s is only the starting size: jellyfish doubles it
+	# as it fills, and the counts are the same (ADR-0010, #298; it was 1G, which reserved nearly 9 GB).
 	sys.path.insert(0, installationDirectory + "src/scripts/utils")
 	from toolrunner import ToolRunner
 	runner = ToolRunner(installationDirectory)
-	runner.run("jellyfish", "count", "-m", "50", "-s", "1G", "-t", "8", "-C", "-o", "kmerCount.jf", read1, read2)
+	runner.run("jellyfish", "count", "-m", "50", "-s", "10M", "-t", args['threads'], "-C", "-o", "kmerCount.jf", read1, read2)
 
 	for seq_record in SeqIO.parse(reference,"fasta"):
 		refSeq = str(seq_record.seq)

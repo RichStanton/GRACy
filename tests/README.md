@@ -58,7 +58,7 @@ The exact-match **golden baseline is approved** (2026-11-28, PR #39):
 `tests/expected/smoke_assembly.fingerprint`. Run with
 `--golden tests/expected/smoke_assembly.fingerprint` for full regression checking; it fails if the
 assembled genome changes. The run is reproducible since #37 fixed random read ordering in stage 1. It
-needs ~9 GB of memory ([ADR-0003](../operations/decisions/ADR-0003-keep-jellyfish-1g-require-ram.md))
+needs ~4 GB of memory ([ADR-0010](../operations/decisions/ADR-0010-assembly-memory-is-a-limit.md))
 and isn't run in CI, which runs only the fast `test_*.py` suite. If a change is *meant* to alter the
 genome, re-approve: confirm the new genome and replace the fingerprint file in the same PR.
 
@@ -328,7 +328,7 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   isn't Merlin: the fill reads' SNPs remain at A, and B's Ns spill a few bp past it.
 - **Golden** `tests/expected/smoke_assembly_gap.fingerprint`, from three identical runs: 235,645 bp
   with 1,020 N (B).
-- The run takes ~8 min and ~9 GB, so **run it alone**. It is **required for any change to stage 5,
+- The run takes ~8 min and ~4 GB, so **run it alone**. It is **required for any change to stage 5,
   `maskLowCoverage.py`, the join helpers or what they call**:
   `bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint`.
   It can't be combined with `--variant-reads` or `--with-failing-genome`.
@@ -345,7 +345,7 @@ delivered genome, about 2.5 kb on from stage 5's (#296); the batch summary has o
 carries merlinVar's SNPs in Merlin 1,501–2,500 (where the assembly reads can't correct them), and
 merlinVar's G at 2,514, at the edge where the assembly reads were too thin to rebuild the end. Golden:
 `tests/expected/smoke_assembly_missing_end.fingerprint` (re-recorded in #122: 235,645 bp). ~8 min,
-~9 GB, run it alone; **required for any change to stage 6's end handling (`completeGenome2.py`) or
+~4 GB, run it alone; **required for any change to stage 6's end handling (`completeGenome2.py`) or
 `genomeends.py`**:
 `bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.
 Every other assembly smoke run fails if `logFile.log` reports a missing end: their genomes have both ends.
@@ -365,6 +365,10 @@ duplication: one takes a mixture's full assembly, done by hand on #282's PR.
 warnings:" in `batch_summary.txt`: `1 gap left open; 1,NNN bases (0.N%) covered by fewer than 10 reads`
 for `--coverage-gap` and `--missing-end` (window B), and no warnings at all for the
 plain, variant and `--with-failing-genome` runs, whose summary must read as before #123.
+
+**Threads and memory** (#298). `test_assembly_limits.py` runs the helpers with stand-in tools: the chosen
+threads and limit reach SPAdes, jellyfish and the read normalisation, no assembly script has a fixed thread
+count, and SPAdes runs that fail, with and without running out of memory, are reported.
 
 **Low coverage** (#297). `test_lowcoverage.py` checks which bases count as thin, the two files and the text,
 runs the check with the real tools on a small made-up genome (a hole, one the fill reads cover, duplicates),

@@ -87,7 +87,7 @@ class TestGetBestAssembly(HelperTestCase):
     def best(self, ok_sizes):
         os.environ["OK_SIZES"] = ok_sizes
         self.addCleanup(os.environ.pop, "OK_SIZES", None)
-        return self.helper("getBestAssembly.py", self.r1, self.r2, "stats.txt", self.inst + "/")
+        return self.helper("getBestAssembly.py", self.r1, self.r2, "stats.txt", self.inst + "/", "4", "8")
 
     def test_exits_nonzero_when_every_spades_run_fails(self):
         proc = self.best("")
@@ -121,7 +121,7 @@ class TestStage3Helpers(HelperTestCase):
         ran_after = os.path.join(self.work, "ran_after_failure")
         for later in ("samtools", "lastz"):
             self.tool(env(later), later, "touch %s" % ran_after)
-        proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2")
+        proc = self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "2", "8")
         self.assertNotEqual(proc.returncode, 0, "bowtie2 failed but the helper reported success")
         self.assertIn("reads file is corrupt", proc.stderr)   # bowtie2 ran and failed, not "not installed"
         self.assertFalse(os.path.exists(ran_after),

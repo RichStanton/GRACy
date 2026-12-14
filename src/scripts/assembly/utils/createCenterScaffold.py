@@ -7,11 +7,13 @@ projectName = sys.argv[1]
 installationDirectory = sys.argv[2]
 insertSize = sys.argv[3]
 numThreads = sys.argv[4]
+memoryGb = sys.argv[5]
 
 # This script is copied into 3_scaffoldsOrientation/ and run from there, so find the command
 # runner through the installation directory rather than this file's location (#42, ADR-0004).
 sys.path.insert(0, installationDirectory + "src/scripts/utils")
-from toolrunner import ToolRunner  # noqa: E402
+import assemblylimits  # noqa: E402
+from toolrunner import ToolRunner, ToolError  # noqa: E402
 from bamfastq import bam_to_fastq  # noqa: E402
 runner = ToolRunner(installationDirectory)
 
@@ -30,7 +32,13 @@ runner.run("samtools", "view", "-f", "8", "-F", "4", "-b", "alignment.bam", stdo
 runner.run("samtools", "merge", "all.bam", "botMapped.bam", "oneMapped.bam", "twoMapped.bam")
 bam_to_fastq(runner, "all.bam", "reads")   # reads_1.fastq, reads_2.fastq (#200)
 # SPAdes runs from its own env (src/condaSpades, SPAdes 4.x); see ADR-0002.
-runner.run("spades.py", "-1", "reads_1.fastq", "-2", "reads_2.fastq", "--cov-cutoff", "auto", "--careful", "-k", "51,61,71", "-o", "centerScaffold")
+try:
+    runner.run("spades.py", "-1", "reads_1.fastq", "-2", "reads_2.fastq", "--cov-cutoff", "auto", "--careful", "-k", "51,61,71",
+               *assemblylimits.spades_args(numThreads, memoryGb), "-o", "centerScaffold")
+except ToolError as exc:
+    if assemblylimits.ran_out_of_memory("centerScaffold"):
+        sys.exit(str(exc)+"\n"+assemblylimits.out_of_memory_advice(memoryGb))   # the last line, so FAILED has it (#298)
+    raise
 #Following command replaced by the following
 runner.run("python3", installationDirectory+"src/scripts/assembly/utils/scaffold_builder.py", installationDirectory, "-q", "./centerScaffold/scaffolds.fasta", "-r", "merlinGenome_190000_200000_f.txt", "-p", "sb2")
 #os.system(installationDirectory+"resources/Ragout/bin/ragout --overwrite center_recepie.rcp")

@@ -78,7 +78,8 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   such as AD169 really have. (Not "repeat region" or "repeat".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
   a missing end, an end that could not be checked, a duplicated region, low-coverage stretches, no
-  reads that match HCMV, too little coverage to genotype safely, or intermediate files that could not all be removed. An unwelcome result is a
+  reads that match HCMV, too little coverage to genotype safely, SPAdes runs that failed, or intermediate files that could not all
+  be removed. An unwelcome result is a
   warning; a problem with the user's files is a failure (#289). A sample's warnings are listed in its
   `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
   (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
@@ -154,6 +155,7 @@ GRACy/
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
 │       │   ├── duplicatedregions.py # stage 6: is a region in the delivered genome twice (#282)
+│       │   ├── assemblylimits.py   # what the threads and memory settings allow; failed SPAdes runs (#298)
 │       │   ├── lowcoverage.py      # stage 6: low-coverage stretches of the delivered genome (#297)
 │       │   ├── endrebuild.py       # stage 6: an end's rebuild, retried with the fill reads (#122)
 │       │   ├── intermediates.py    # removes a completed sample's intermediate files (#129)
@@ -737,6 +739,16 @@ if that leaves something thin, since stage 5 may have closed a gap with them. Ea
 the two depths, not the sum: by default the fill reads are the assembly reads before deduplication. A
 stretch under 100 bp at either end isn't listed, as reads always run out there. Best effort: if it can't run,
 the warning is "low coverage not checked" and neither file is left.
+
+**Threads and memory** (#298, [ADR-0010](../decisions/ADR-0010-assembly-memory-is-a-limit.md)): the threads
+setting reaches every assembly step that takes one; `test_assembly_limits.py` fails if a fixed count comes
+back. The memory setting is a limit. `assemblylimits.py` turns the two into SPAdes' `-t` and `-m` (at most 4
+threads per GB, or the threads' buffers don't fit) and `normalize-by-median.py`'s `-M` (at most 4 GB, all of
+which it reserves). The aligners, BLAST, picard and jellyfish aren't limited, nor is stage 1's
+`mergeQualFilteredMates.py`, which holds every read in memory (8.9 GB for 1.4 million pairs of 300 bases); jellyfish starts at 10 million
+entries and doubles as needed. Stage 2 needs only one of its ten SPAdes runs to work, so `getBestAssembly.py`
+lists those that fail in `spadesFailures.txt`, and the pipeline turns that into a **warning** and log lines.
+SPAdes says that it ran out of memory in its `spades.log`, not on stderr, so that is where it is looked for.
 
 `assemblypipeline.py` (#14, [ADR-0007](../decisions/ADR-0007-headless-assembly-pipeline.md)) is the
 assembly pipeline, with no Qt: `assemble_batch(configs, settings, log=print, on_sample=None)` runs a

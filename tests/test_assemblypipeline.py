@@ -211,9 +211,9 @@ class RunSettingsReachTheTools(BatchFolder):
     def test_memory_goes_to_read_normalisation(self):
         self.inst.tool(toolrunner.TOOLS["interleave-reads.py"][0], "interleave-reads.py", "exit 0")
         self.recording_tool("normalize-by-median.py")
-        result = self.run_one(self.conf("s", Reads_quality_filter="no"), memory_gb=12)
+        result = self.run_one(self.conf("s", Reads_quality_filter="no"), memory_gb=4)
         self.assertEqual(result.stage, "2 (de novo assembly)")
-        self.assertEqual(self.recorded()[self.recorded().index("-M") + 1], "12e9")
+        self.assertEqual(self.recorded()[self.recorded().index("-M") + 1], "4e9")   # #298: at most 4, whatever the setting (test_assembly_limits)
 
     def test_threads_go_to_the_aligner(self):
         # Stage 2 off, with its scaffolds already in the sample folder; stage 3 aligns to them.

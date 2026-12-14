@@ -23,11 +23,11 @@ Usage:
     # or directly:
     src/condaApp/bin/python tests/harness/smoke_assembly.py [--run-dir DIR] [--keep] [--golden FILE]
 
-    # Two deliberate gaps (#58): A must be closed by stage 5, B left open and reported (~8 min, ~9 GB; alone):
+    # Two deliberate gaps (#58): A must be closed by stage 5, B left open and reported (~8 min, ~4 GB; alone):
     bash tests/harness/smoke_assembly.sh --coverage-gap [--golden tests/expected/smoke_assembly_gap.fingerprint]
 
     # The coverage-gap reads with Merlin 1,501-2,500 also removed from the assembly reads: stage 6
-    # must report a 5' missing end of ~2.5 kb (#116; ~8 min, ~9 GB; alone):
+    # must report a 5' missing end of ~2.5 kb (#116; ~8 min, ~4 GB; alone):
     bash tests/harness/smoke_assembly.sh --missing-end [--golden tests/expected/smoke_assembly_missing_end.fingerprint]
 
     # The failing-genome batch through the real assembly window, offscreen, on its worker thread:
@@ -754,10 +754,10 @@ def main(argv=None):
                            "with --golden tests/expected/smoke_assembly_var.fingerprint (#44)")
     mode.add_argument("--coverage-gap", action="store_true",
                       help="assemble reads with two deliberate gaps (A closable, B not) and check stage 5 "
-                           "closes A and leaves B open and reported (#58, #99); ~8 min, ~9 GB, run it alone")
+                           "closes A and leaves B open and reported (#58, #99); ~8 min, ~4 GB, run it alone")
     mode.add_argument("--missing-end", action="store_true",
                       help="the coverage-gap reads with Merlin 1,501-2,500 also removed from the assembly "
-                           "reads; check stage 6 reports a 5' missing end of ~2.5 kb (#116); ~8 min, ~9 GB, alone")
+                           "reads; check stage 6 reports a 5' missing end of ~2.5 kb (#116); ~8 min, ~4 GB, alone")
     parser.add_argument("--via-window", action="store_true",
                         help="with --with-failing-genome: run the batch through the real assembly window, "
                              "offscreen, and check its dialog and that it stayed responsive (#126)")

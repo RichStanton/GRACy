@@ -37,8 +37,8 @@ For code-level detail, see [ARCHITECTURE.md](../../operations/architecture/ARCHI
 
 ## Before you start
 
-- **Memory:** assembly needs about 10 GB, counting RAM and swap together. With less, it fails in the
-  last stage ([chapter 2](02-installing.md)).
+- **Memory:** the test samples need 4 GB, and a large clinical sample (1.4 million pairs of 300-base reads)
+  needed 9 GB, counting RAM and swap together.
 - **Time:** the two test samples take 11 minutes together with 8 threads. Real samples can take much
   longer, and each gap adds a few minutes.
 - **Names:** your reads can be in any folder. The output folder and the samples need [plain
@@ -67,8 +67,8 @@ those.
 
 5. Press **Create**. GRACy writes a settings file, or **conf**, for each sample, and lists them in the
    assembly window.
-6. Set **Number of threads** to 8 (or the number of cores your computer has, if fewer) and **Available
-   memory (Gb)** to 8.
+6. Set **Number of threads** to 8 (or the number of cores your computer has, if fewer). Leave
+   **Memory limit (GB)** at 8.
 
 ![The assembly window, ready to run the walkthrough](img/assembly-window.png)
 
@@ -219,11 +219,22 @@ These apply to the whole batch:
 | Setting | Starts as | What it does |
 |:---|:---|:---|
 | **Configuration files** | (empty) | The samples to run. Fill it with **Create samples from reads…**, or with **Select files** if you have confs already. |
-| **Number of threads** | 1 | How many processor cores most steps use. Set it higher, or the run will be slow. SPAdes, in stages 2 and 3, uses up to 16 whatever you choose. |
-| **Available memory (Gb)** | 2 | The memory for *one* step, which evens out very deep coverage before stage 2. It doesn't limit the others: assembly needs about 10 GB even if you choose 2. |
+| **Number of threads** | 4, or the number of cores your computer has if fewer | How many processor cores the steps use. More is faster. On a shared computer or a cluster, don't choose more than your job was given. |
+| **Memory limit (GB)** | 8 | The most memory that SPAdes may use: 4, 8, 16 or 32. With 4 GB, it uses at most 16 threads. The other steps aren't limited. [See below](#threads-and-memory). |
 | **Leave intermediate files** | No | Whether to keep the files that the stages make for their own use. See [below](#the-sample-folder). |
 
 The results go into the folder of the *first* conf in the list.
+
+### Threads and memory
+
+The memory limit is for SPAdes, and for the step before it that evens out very deep coverage, which uses up
+to 4 GB. The read aligners, BLAST and jellyfish have no limit. Nor does stage 1, which holds all the reads in
+memory: with a very large sample it uses more than SPAdes does, up to the 9 GB above, whatever you choose. On a
+shared computer or a cluster, ask for enough memory for that too.
+
+We assembled `merlin` with 1 thread and 4 GB, 4 threads and 8 GB, and 16 threads and 16 GB, and the large
+clinical sample with 4 and 8 GB. Each sample's genome was the same every time. With a low limit, some of
+SPAdes' ten runs can run out of memory. GRACy then uses the best of the others, and [warns you](#warnings).
 
 ## Outputs
 
@@ -314,6 +325,7 @@ short form of each warning, and the sample's `logFile.log` has the details.
 | **5' end not checked** | GRACy couldn't compare that end with Merlin, because it found nothing similar near it. Align the genome to Merlin and look at the end yourself. |
 | **2.5 kb in the genome twice, including UL9 and UL11: possible mixed infection** | The genome holds a region twice, one copy after the other. No virus does. [See below](#mixed-infections). |
 | **duplicated regions not checked** | GRACy couldn't look for regions that are in the genome twice. The log says why. |
+| **3 of 10 SPAdes runs failed (out of memory)** | Stage 2 runs SPAdes ten times, on different numbers of reads, and keeps the best result. Some of those runs failed, so the best of the others was used. `logFile.log` lists them. If they ran out of memory, choose a higher **Memory limit (GB)** and run the sample again. |
 | **intermediate files not all removed** | The genome is fine. Some files couldn't be deleted. |
 
 A line such as `5' end rebuilt from the fill reads` in the log isn't a warning. It tells you which reads
@@ -422,9 +434,10 @@ between the copies. In Merlin, the copies are at about positions 1–1,324 and 1
 
 The summary names the stage and the tool. The rest of the batch carries on. Common causes:
 
-- **Stage 6, and the `FAILED` file mentions jellyfish:** the computer probably ran out of memory.
+- **Stage 2 or 3, and the `FAILED` file says `SPAdes ran out of memory`:** choose a higher **Memory limit
+  (GB)**, if your computer has that much, and run the sample again.
 - **Input check:** a read file is damaged, cut short or compressed.
-- **Stage 2 or 3:** often there are too few HCMV reads. Check the summary table from [reads
+- **Stage 2 or 3, for another reason:** often there are too few HCMV reads. Check the summary table from [reads
   filtering](04-reads-filtering.md#the-summary-table).
 
 [Chapter 10](10-troubleshooting.md) has more.

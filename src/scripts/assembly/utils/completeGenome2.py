@@ -39,7 +39,7 @@ def fuseSequences2(s1, s2):
 
 genomeToComplete = sys.argv[2]
 installationDirectory =  sys.argv[1]
-# The reads and threads stage 6 passes (#122; were `../1_cleanReads/qualityFiltered_*.fq` and "8"):
+# The reads and threads stage 6 passes (#122, #298):
 # the assembly reads for the first attempt, the fill reads ("none" for none) for the retry.
 assemblyReads = (sys.argv[4], sys.argv[5])
 fillReads = None if sys.argv[6] == "none" else (sys.argv[6], sys.argv[7])

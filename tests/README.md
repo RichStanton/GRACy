@@ -86,8 +86,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   ~11 min per genome. It checks plausibility (canonical genes such as UL55/UL83/UL123 annotated,
   150–200 genes, every internal stop in the CDS file explained in the warnings file, a protein for every
   gene but the pseudogenes), that the batch summary names the pseudogenes (#302), that the bases at each gene's
-  positions in the GFF are its coding sequence (#300; pseudogenes may lack the last 3, #324, and the
-  RNAs aren't checked, #304), and the golden. Outputs are
+  and RNA's positions in the GFF are its sequence (#300, #304; pseudogenes may lack the last 3, #324),
+  and the golden. Outputs are
   compared byte for byte (#246): the module runs its loci in sorted order and writes each locus's
   warnings as one paragraph, so the same genome gives the same files on every machine (before, it ran
   them in `os.listdir()` order and the outputs were compared sorted). `--twice` checks determinism; `--record`
@@ -482,6 +482,10 @@ old misspellings, double spaces and trailing whitespace (`assertWordedOneWay`).
 `test_annotation_window.py` drives the window offscreen with `annotate_batch` replaced by fakes,
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
+
+**Long non-coding RNAs** (#304). `test_lncrna.py` runs the lncRNA stage with the real script on made-up genomes:
+each RNA is written as it reads, whichever strand it is on and whichever way round the genome is, and one with
+too little of it found, or no match, is reported in the warnings file and the batch summary.
 
 **Lowercase sequence** (#303). `test_lowercase_sequence.py` checks that small letters give the same results as
 capitals: annotation's copy of the genome (any line ending; the name line and the user's file unchanged);

@@ -1,6 +1,7 @@
 import os
 import sys
 from Bio import SeqIO
+from Bio.Seq import Seq
 import argparse
 
 parser = argparse.ArgumentParser(description="Annotated the lncRNA in gff files")
@@ -29,6 +30,7 @@ for seq_record in SeqIO.parse(inputGenome,"fasta"):
 
 outfile1 = open(outputFile+"_lncrna_seqs.fasta","w")
 outfile2 = open(outputFile+"_lncrna_gff3.gff","w")
+leftOut = open(outputFile+"_lncrna_left_out.txt","w")   # <RNA>\t<why>, for annotationpipeline._lncrna (#304)
 
 for seq_record in SeqIO.parse(lncRNAfile,"fasta"):
     sequence = str(seq_record.seq)
@@ -52,7 +54,7 @@ for seq_record in SeqIO.parse(lncRNAfile,"fasta"):
     blastFile = open("outputBlast.txt")
     line = blastFile.readline().rstrip()
     if not line:
-        pass
+        leftOut.write(seqID+"\tno match was found\n")
     else:
         fields = line.split()
         coverage = (float(abs(int(fields[9])-int(fields[8])))/float(len(sequence)))*100
@@ -68,20 +70,19 @@ for seq_record in SeqIO.parse(lncRNAfile,"fasta"):
                 outfile2.write(genomeID+"\tGRACy\tlncRNA\t"+fields[8]+"\t"+fields[9]+"\t.\t+\t.\tID="+seqID+"_mRNA;Parent="+seqID+"_gene;Name="+seqID+".1;Product="+seqID+"\n")
             else:
                 print(fields[9],fields[8])
-                outfile1.write(">"+seqID+" "+strand+"\n"+genomeSeq[int(fields[9])-1:int(fields[8])]+"\n")
+                # as the RNA reads, not as the genome does (#304)
+                outfile1.write(">"+seqID+" "+strand+"\n"+str(Seq(genomeSeq[int(fields[9])-1:int(fields[8])]).reverse_complement())+"\n")
                 outfile2.write(genomeID+"\tGRACy\tgene\t"+fields[9]+"\t"+fields[8]+"\t.\t-\t.\tID="+seqID+"_gene;Name="+seqID+";Product="+seqID+"\n")
                 outfile2.write(genomeID+"\tGRACy\tlncRNA\t"+fields[9]+"\t"+fields[8]+"\t.\t-\t.\tID="+seqID+"_mRNA;Parent="+seqID+"_gene;Name="+seqID+".1;Product="+seqID+"\n")
         else:
-            pass
-
-       
-
-     
+            found = abs(int(fields[9])-int(fields[8]))+1
+            leftOut.write(seqID+"\tthe longest stretch found is %d%% of it (80%% needed)\n" % (100*found//len(sequence)))
 
     blastFile.close()
 
 
 outfile1.close()
 outfile2.close()
+leftOut.close()
 
 

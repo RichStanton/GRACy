@@ -542,7 +542,10 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs that aren't pseudogenes (#302: the check
   looked for `pseudo`, the name lines say `Pseudo`), then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
-- Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)
+- **lncRNA** (`_lncrna`): annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`),
+  written in `_cds.fasta` as the RNA reads, on either strand. One with no match, or with 80% or less of it
+  in its longest match, is left out: the script lists it with the reason in `<out>_lncrna_left_out.txt`,
+  and `_lncrna` reports it in the warnings file and, after every other phrase, in the batch summary (#304).
 - Produces GFF3 annotation file formatted for ENA submission
 
 **Inputs:** Assembled FASTA genome  

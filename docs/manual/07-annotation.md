@@ -23,7 +23,7 @@ versions of the protein, from many strains. It takes the loci one at a time:
    protein up to that stop is still at least 80% of a closely matching known version.
 
 Last, GRACy looks for four long non-coding RNAs: RNA1.2, RNA2.7, RNA4.9 and RNA5.0. These are matched by
-their DNA sequence, and at least 80% of the RNA must be there.
+their DNA sequence, and at least 80% of the RNA must be found in one stretch.
 
 Annotation only finds genes that are on its list. It doesn't predict new ones.
 
@@ -138,8 +138,8 @@ genes are found, but their effect on the protein isn't.
 
 ### The coding sequences and proteins
 
-In both files, each name line has the gene and its strand, such as `>UL55 -`. The sequence of a gene on
-the minus strand is already reversed, so it can be read from start to stop.
+In both files, each name line has the gene and its strand, such as `>UL55 -`. The sequence of a gene or an
+RNA on the minus strand is already reversed, so it can be read from start to end.
 
 - **`*` in a protein is a stop codon,** and is always at the end.
 - **`X` in a protein is an unknown amino acid,** from an `N` in the genome. GRACy gives no warning for
@@ -147,8 +147,8 @@ the minus strand is already reversed, so it can be read from start to stop.
 - **No `*` at the end** usually means nothing. When GRACy had to search for the stop codon, it leaves
   the codon out of these two files. `UL30A` is always like this.
 - `UL30A` starts with `ACG` instead of `ATG`. This is its known start.
-- **RNA sequences are not reversed.** RNA1.2, RNA2.7 and RNA5.0 are on the minus strand, and are written
-  as they read along the genome. Reverse-complement them to get the RNA's own sequence.
+- **In files from older versions of GRACy, RNAs on the minus strand are in the wrong direction.** In most
+  genomes these are RNA1.2, RNA2.7 and RNA5.0. Reverse-complement them, or annotate the genome again.
 
 **Pseudogenes are left out of the proteins file.** Their coding sequences are in the other file, with
 `Pseudo` in the name line. Incomplete and shortened genes are in both files.
@@ -196,9 +196,17 @@ where it was expected:
 These lines can look alarming, but **only the outcome matters.** In Merlin, the genes `RL5A`, `RL6`,
 `UL30A` and `UL73` all have them, and all four are found correctly.
 
+**RNAs.** An RNA that was found isn't mentioned. One that wasn't annotated has a line at the end of the
+file:
+
+| Line | What it means |
+|:---|:---|
+| `RNA5.0 was left out: the longest stretch found is 29% of it (80% needed)` | Too little of the RNA was found in one stretch. The rest may be nearby, in separate pieces. |
+| `RNA5.0 was left out: no match was found` | Nothing in the genome matches this RNA. |
+
 ### What the batch summary says
 
-The batch summary names every gene that isn't simply intact. For example, this is the published strain
+The batch summary names every gene that isn't simply intact, and every RNA that was left out. For example, this is the published strain
 KP745655:
 
 ```
@@ -212,6 +220,7 @@ KP745655.fasta: 1 pseudogene: RL5A; 1 shortened gene: UL9; 2 loci with frameshif
 | `2 incomplete genes: …` | The start or the stop wasn't found, or the length is unusual. The gene isn't a pseudogene. |
 | `2 shortened genes: …` | The gene is valid, but ends at an early stop. See [below](#shortened-genes). |
 | `2 loci with frameshifts: …` | The reading frame changes inside the gene. See [below](#frameshifts). |
+| `2 RNAs not annotated: …` | Less than 80% of each RNA was found in one stretch. Much of it may still be there: see [the warnings file](#the-warnings-file). |
 
 A gene is in only one of the first four groups. One with a frameshift can be in two, as `RL5A` and `UL9` are
 here.

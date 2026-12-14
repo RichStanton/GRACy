@@ -804,9 +804,10 @@ the warning is "low coverage not checked" and neither file is left.
 setting reaches every assembly step that takes one; `test_assembly_limits.py` fails if a fixed count comes
 back. The memory setting is a limit. `assemblylimits.py` turns the two into SPAdes' `-t` and `-m` (at most 4
 threads per GB, or the threads' buffers don't fit) and `normalize-by-median.py`'s `-M` (at most 4 GB, all of
-which it reserves). The aligners, BLAST, picard and jellyfish aren't limited, nor is stage 1's
-`mergeQualFilteredMates.py`, which holds every read in memory (8.9 GB for 1.4 million pairs of 300 bases); jellyfish starts at 10 million
-entries and doubles as needed. Stage 2 needs only one of its ten SPAdes runs to work, so `getBestAssembly.py`
+which it reserves). The aligners, BLAST, picard and jellyfish aren't limited; jellyfish starts at 10 million
+entries and doubles as needed. Stage 1's `mergeQualFilteredMates.py` re-pairs the filtered reads holding only
+the second file's read names and positions (#323; 0.2 GB for 1.4 million pairs, where holding the reads took
+8.9 GB), so normalisation is the peak, at 4.1 GB. Stage 2 needs only one of its ten SPAdes runs to work, so `getBestAssembly.py`
 lists those that fail in `spadesFailures.txt`, and the pipeline turns that into a **warning** and log lines.
 SPAdes says that it ran out of memory in its `spades.log`, not on stderr, so that is where it is looked for.
 

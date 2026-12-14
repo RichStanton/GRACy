@@ -380,6 +380,8 @@ plain, variant and `--with-failing-genome` runs, whose summary must read as befo
 **Threads and memory** (#298). `test_assembly_limits.py` runs the helpers with stand-in tools: the chosen
 threads and limit reach SPAdes, jellyfish and the read normalisation, no assembly script has a fixed thread
 count, and SPAdes runs that fail, with and without running out of memory, are reported.
+`test_mergemates_deterministic.py` also runs stage 1's mate pairing under a 250 MB cap, which holding its
+60,000 read pairs would exceed (#323).
 
 **Low coverage** (#297). `test_lowcoverage.py` checks which bases count as thin, the two files and the text,
 runs the check with the real tools on a small made-up genome (a hole, one the fill reads cover, duplicates),

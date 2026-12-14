@@ -54,3 +54,10 @@ give the same counts as `-s 1G`, and genotyping's jellyfish was changed the same
   | the same, after | 8, 4 GB | 8.9 GB (stage 1) | 1.9 GB | 8 of 10 |
 
   `merlin`'s three genomes match the golden, and the clinical sample's three are identical.
+
+## Addendum — 2026-12-14: stage 1 no longer holds the reads (#323)
+
+`mergeQualFilteredMates.py` now holds only read names and positions, and its paired files are byte-identical
+to before. The clinical sample above, with 8 threads and 8 GB, now peaks at 4.1 GB (normalisation) instead of
+8.9, with SPAdes still at 3.7 GB, the same four SPAdes runs failing and the same genome. The decision stands:
+the setting still limits only SPAdes and normalisation.

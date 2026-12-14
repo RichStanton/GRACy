@@ -10,9 +10,9 @@ rights, and nothing else on the computer is changed.
 - **A graphical desktop**, or a remote connection that shows windows, for the module windows.
   [Running the whole pipeline](11-running-the-whole-pipeline.md) needs neither.
 - **About 10 GB of disk space.** A fresh install takes 9.1 GB, before any of your data.
-- **5 to 10 GB of memory for assembly**, counting RAM and swap together. The test samples need 4 GB, and a
-  large clinical sample (1.4 million pairs of 300-base reads) needed 9 GB. Under WSL2, raise `memory=` and
-  `swap=` in `.wslconfig` if needed.
+- **At least 5 GB of memory for assembly**, counting RAM and swap together. The test samples and a large
+  clinical sample (1.4 million pairs of 300-base reads) each needed just over 4 GB. Under WSL2, raise
+  `memory=` and `swap=` in `.wslconfig` if needed.
 - **`git` and `wget`**, which most Linux systems already have.
 - **An internet connection** for the install, which downloads about 2 GB. Afterwards only ENA submission
   needs one.

@@ -3,7 +3,7 @@
 Architecture Decision Records — append-only. A decision earns an ADR if it gates work or a future
 reader would otherwise have to reverse-engineer it from code/PRs.
 
-Next free number: **ADR-0011**.
+Next free number: **ADR-0012**.
 
 Use `_template.md` as the starting point for a new record.
 
@@ -19,3 +19,4 @@ Use `_template.md` as the starting point for a new record.
 - [ADR-0008](ADR-0008-miniforge-app-and-tool-envs.md) — Miniforge (conda-forge and bioconda only); GRACy's Python in an app env (`src/condaApp`, 3.12) separate from the tools (`src/condaTools`, unchanged); each env a file and an explicit lock; the path to `current` (accepted, 2026-12-08; #193; supersedes ADR-0001).
 - [ADR-0009](ADR-0009-markdown-user-manual.md) — A Markdown user manual in `docs/manual/`, built to PDF with pandoc and typst from a docs env, scripted offscreen screenshots, kept current in the PR that changes behaviour (accepted, 2026-12-11; #118). Addendum 2026-12-11: the env is `envs/docs.yml`; the Tkinter launcher can't be captured offscreen (#266). Addendum 2026-12-12: it is grabbed from a private Xvfb (#267).
 - [ADR-0010](ADR-0010-assembly-memory-is-a-limit.md) — Assembly's memory setting is a limit, given to SPAdes and the read normalisation; the threads setting reaches every step; jellyfish starts at `-s 10M` (accepted, 2026-12-13; #298; supersedes ADR-0003).
+- [ADR-0011](ADR-0011-resume-from-a-run-record.md) — A stopped whole-pipeline run is resumed by whole stages, from an append-only run record (`run_state.jsonl`); one GRACy version per run by default (accepted, 2026-12-14; #236).

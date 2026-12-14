@@ -15,7 +15,7 @@ src/condaApp/bin/python src/scripts/run_pipeline.py --reads raw/ --out results/ 
 
 - `--reads`: a folder of uncompressed FASTQ pairs (`<sample>_1.fastq`/`_2.fastq`, or
   `<sample>_R1_001.fastq`/`_R2_001.fastq`; `.fq` works too). Each pair is a sample.
-- `--out`: the output folder. It must be new or empty: a run never overwrites anything.
+- `--out`: the output folder. It must be new or empty, unless you are [resuming a run](#resuming-a-run).
 - `--host-index <prefix>` gives the host genome's bowtie2 index, to remove host reads. Give
   `--no-host-removal` to keep the host reads instead. One of the two is required.
 - `--threads` (default 8) applies to every stage. `--memory-gb` (default 16, at least 4) is
@@ -38,7 +38,8 @@ written. Outputs:
 
 ```
 results/run_settings.txt      every value used, the GRACy commit, the conda env locks, the command line
-results/run_summary.tsv       one row as each sample finishes each stage: ok, warnings, FAILED or skipped
+results/run_summary.tsv       one row for each stage a sample has finished: ok, warnings, FAILED or skipped
+results/run_state.jsonl       GRACy's own record of the run, which --resume needs: don't edit or delete it
 results/1_readsFiltering/  2_assembly/  3_genotyping/  4_annotation/  5_snpCalling/<sample>/
 ```
 
@@ -53,3 +54,46 @@ stages are listed as `skipped (no reads match HCMV)`. If filtering leaves no rea
 The exit code is 0 if every sample completed every stage (warnings allowed), not counting those two kinds
 of skipped stage, and 1 otherwise. ENA submission isn't part of the run:
 it publishes data, so it stays a deliberate step.
+
+## Resuming a run
+
+If a run was stopped, by a cluster's time limit for example, or some samples failed, give the same command
+again with `--resume`:
+
+```bash
+src/condaApp/bin/python src/scripts/run_pipeline.py --reads raw/ --out results/ \
+    --host-index /ref/GRCh38/GRCh38 --threads 16 --memory-gb 32 --resume
+```
+
+**First check that the old job has really ended.** GRACy refuses to start if another run is using the folder.
+But some shared filesystems don't show it a run on another node, and a tool can outlive the GRACy that
+started it.
+
+GRACy prints what it kept and what is left, then carries on:
+
+- Stages that finished are kept, with or without warnings.
+- Stages that never finished run first. Those that failed run again after them, with the stages that were
+  waiting for them.
+- A stage always runs from its beginning, so an assembly that was stopped halfway starts again. What the
+  earlier attempt left for that sample and stage is deleted first.
+- If you add samples to the reads folder, they run too.
+
+The summaries and the exit code cover the whole run. With `--resume`, a new or empty folder starts a new run,
+and a finished run only prints its summary. So a job script can always include it.
+
+### When it refuses
+
+It says why, and changes nothing, if:
+
+- **A setting is different**: the host index or `--no-host-removal`, the adapters, the genotyping database
+  or the assembly template. Only `--threads` and `--memory-gb` can change. To use other settings, start a new
+  run in a new folder.
+- **A kept sample's reads have changed size**, or the reads of a sample that still needs filtering are gone.
+  After a sample's filtering, its raw reads are no longer needed.
+- **GRACy has been updated since.** The samples wouldn't all be made by the same version. Go back to the
+  version it names, or add `--allow-version-change` to accept that. `run_settings.txt` lists the version used
+  each time.
+- **The folder has no record of a run**: it was made by a GRACy from before `--resume`, or isn't a run's.
+
+If you deleted a result that a remaining stage needs, the stage that makes it runs again. GRACy doesn't notice
+other deleted results.

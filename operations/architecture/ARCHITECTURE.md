@@ -27,6 +27,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   (its summary still counts them as "samples").
 - **Batch**: the set of samples (in annotation, genomes) selected together in one run of a module,
   processed one after another.
+- **Run**: one use of the whole-pipeline command (`run_pipeline.py`) on a folder of reads, including any
+  resumes. (Not "batch", which is one module's, or "job".)
+- **Run record**: the file in a run's output folder that says which stages of the run have finished
+  (`run_state.jsonl`). `--resume` carries on from it. (Not "checkpoint" or "state file".)
 - **Batch folder**: the folder a batch's results and `batch_summary.txt` go in. Assembly uses the
   folder of the first `.conf` selected, with a sample folder per sample in it; reads filtering uses
   the output folder the user picks. (Not "working folder" or "working directory".)
@@ -157,6 +161,8 @@ GRACy/
 │       │   ├── assemblyconf.py     # assembly .conf loader (#15); confs from reads (#191)
 │       │   ├── assemblypipeline.py # the assembly pipeline, headless (#14, ADR-0007)
 │       │   ├── fullpipeline.py     # every stage in one run, sample by sample (#234; CLI: scripts/run_pipeline.py)
+│       │   ├── runrecord.py        # the whole-pipeline run's record, for --resume (#236)
+│       │   ├── runlock.py          # one whole-pipeline run at a time in an output folder (#236)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
@@ -669,7 +675,13 @@ all five stages, sample by sample, each stage in its own folder in the output fo
 checked first (`check_inputs`). A failure skips only the stages that need it (`NEEDS`). A sample that reads
 filtering left with nothing to work on (no HCMV reads, or no reads) skips the rest, which doesn't count
 against the exit code (#289).
-`run_summary.tsv` gains a row as each stage finishes. Each stage takes the previous one's outputs from
+Each finished stage is added to the **run record** (`run_state.jsonl`, `utils/runrecord.py`), and
+`run_summary.tsv` is rewritten from it. `--resume` (#236,
+[ADR-0011](../decisions/ADR-0011-resume-from-a-run-record.md)) keeps the stages recorded as finished and
+runs the rest in two passes: the stages that never finished, then those that failed and the ones waiting for
+them. Just before a stage runs again, the earlier attempt's files are deleted by name (`stage_files`: **a
+stage that starts to write a new file beside other samples' adds it there**). One run at a time holds the
+folder's lock (`utils/runlock.py`). Each stage takes the previous one's outputs from
 the `Sample` it is handed (`STAGE_FUNCTIONS`). SNP calling has a batch folder per sample, because each
 sample is its own reference. `src/scripts/run_pipeline.py` is the command line over it; there's no
 window (manual chapter 11). Reads filtering's `summaryTable.txt` is written by

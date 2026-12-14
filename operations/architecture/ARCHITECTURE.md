@@ -158,6 +158,7 @@ GRACy/
 │       │   ├── assemblypipeline.py # the assembly pipeline, headless (#14, ADR-0007)
 │       │   ├── fullpipeline.py     # every stage in one run, sample by sample (#234; CLI: scripts/run_pipeline.py)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
+│       │   ├── genemodels.py       # genes from a GFF and its genome, for SNP calling (#330)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
@@ -184,7 +185,7 @@ GRACy/
 │       │   └── utils/
 │       │       ├── buildTable.py
 │       │       ├── plotHeatmap.py
-│       │       ├── polyAn.py
+│       │       ├── polyAn.py             # SNP effects and frequencies
 │       │       └── trimPolyN.py
 │       ├── annotation/
 │       │   ├── annotationQt.py     # PyQt5 GUI (the pipeline is utils/annotationpipeline.py, #136)
@@ -441,8 +442,17 @@ harness calls `call_snps_batch()` directly, or through the window with `--via-wi
 - Aligns reads to final assembly (Bowtie2)
 - Calls variants (Lofreq or VarScan)
 - Filters VCF with `varscanFilter.py`
-- Detects homopolymer runs (`polyAn.py`) and trims poly-N/G/C tails (`trimPolyN.py`)
-- Translates SNPs to codon changes
+- Trims poly-N/G/C tails (`trimPolyN.py`)
+- **Checks that the three files belong together** (#330), for each sample, in stage "input check" before
+  any tool runs: `utils/genemodels.py`'s `check_files()` reads each gene's bases from the reference genome at
+  the GFF's positions and compares them with the CDS file (a missing stop codon is allowed, as annotations made
+  before #324 lack some). Under half the genes matching fails the sample: files from different genomes match
+  almost none. Otherwise the genes that differ are named in the log and the batch summary. The CDS file is
+  used for nothing else.
+- Works out each SNP's effect (`polyAn.py`, despite its name) and its frequency. The codons come from the
+  reference genome at the GFF's positions, a minus-strand gene's exons counted from the highest (#330;
+  they came from the CDS file with the exons counted from the lowest, so every effect in a minus-strand gene
+  with introns was wrong). Pseudogenes and incomplete genes have no `CDS` lines, so no effects.
 - Builds SNP comparison table (`buildTable.py`)
 - Generates heatmap visualizations (`plotHeatmap.py`, Matplotlib)
 

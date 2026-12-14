@@ -25,6 +25,7 @@ from toolpath import ensure_tool_path
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
+from genemodels import check_files
 from alignment import bowtie2_index, align_pe
 from readpairs import get_prefix
 import batch
@@ -60,7 +61,7 @@ class RunSettings:
 	deduplication: bool         # mark duplicates with picard ("Perform deduplication": Yes)
 	reference_fasta: str        # the reference genome the reads are aligned to
 	annotation_gff: str         # its annotation (GFF)
-	cds_fasta: str              # its coding sequences (FASTA)
+	cds_fasta: str              # its coding sequences (FASTA): only to check that the files belong together (#330)
 	batch_dir: str              # the batch folder: every sample's outputs ("Output folder"; made absolute)
 	installation_directory: str
 	scratch_dir: str            # the scratch folder: the pipeline works here, with relative paths
@@ -113,6 +114,16 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	runner = ToolRunner(installationDirectory, log=SampleLog(logFile, toolsLog))
 	ctx.stage = "input check"
 	check_pair(read1, read2)
+	# The files must be one genome's, or every effect is wrong (#330).
+	genes, differ = check_files(referenceFile, settings.annotation_gff, settings.cds_fasta)
+	checked = "%d of %d genes match their sequence in %s" % (genes-len(differ), genes, settings.cds_fasta)
+	log("*  "+checked)
+	logFile.write(checked+"\n")
+	if differ:
+		warning = "%d %s from the coding sequences file: %s" % (
+			len(differ), "gene differs" if len(differ) == 1 else "genes differ", ", ".join(differ))
+		logFile.write(warning+"\n")   # the batch summary points here
+		ctx.warnings.append(warning)
 
 	sampleTempFolder = sampleName+"_4864985345_tempFolder"
 	os.makedirs(sampleTempFolder, exist_ok=True)
@@ -196,7 +207,7 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
 	ctx.stage = "SNP annotation"
 	listFiles(sampleTempFolder+"/*SNPs.vcf", sampleTempFolder+"/vcfFilesToExamine")
-	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", settings.cds_fasta, settings.annotation_gff)
+	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", referenceFile, settings.annotation_gff)
 	listFiles(sampleTempFolder+"/*_snpEffect.txt", sampleTempFolder+"/file2Plot")
 	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", sampleTempFolder+"/file2Plot")
 	ctx.stage = "outputs"

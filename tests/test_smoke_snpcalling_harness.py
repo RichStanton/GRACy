@@ -353,5 +353,42 @@ class ThroughTheWindow(unittest.TestCase):
         self.assertTrue(seen["cwd_kept"])
 
 
+class EveryEffectIsWorkedOutAgain(unittest.TestCase):
+    """#330: the harness's own effects, apart from the pipeline's code."""
+
+    GENOME = "CC" + "ATGGAATAA" + "T" + "TTAGC" + "GTAC" + "CAT" + "C"   # P 3-11; M, read ATG GCT AA: 13-17, 22-24
+
+    def setUp(self):
+        self.h = load()
+        self.out = Path(tempfile.mkdtemp(prefix="snp_eff_"))
+        self.addCleanup(shutil.rmtree, str(self.out))
+        (self.out / "a.gff").write_text("".join(
+            "g\tGRACy\t%s\t%d\t%d\t.\t%s\t.\tID=%s;Name=%s;\n" % (kind, a, b, strand, name, name)
+            for kind, a, b, strand, name in (("gene", 3, 11, "+", "P"), ("CDS", 3, 11, "+", "P"), ("gene", 13, 24, "-", "M"),
+                                             ("CDS", 13, 17, "-", "M"), ("CDS", 22, 24, "-", "M"))))
+        (self.out / "s.vcf").write_text(vcf([(6, "G", "C", "PASS"), (16, "G", "T", "PASS"), (24, "T", "A", "PASS"),
+                                             (20, "A", "C", "PASS")]))
+
+    ROWS = [["P", "6", "+", "4", "99", "20", "G", "C", "GAA", "CAA", "E", "Q"],
+            ["M", "16", "-", "5", "99", "20", "C", "A", "GCT", "GAT", "A", "D"],
+            ["M", "24", "-", "1", "99", "20", "A", "T", "ATG", "TTG", "M", "L"]]
+
+    def problems(self, rows, header=None):
+        (self.out / "e.txt").write_text("".join("\t".join(r) + "\n" for r in [header or self.h.EFFECT_HEADER] + rows))
+        return self.h.check_effects(self.out / "e.txt", self.out / "s.vcf", self.GENOME, self.out / "a.gff")
+
+    def test_accepts_the_right_effects(self):
+        self.assertEqual(self.problems(self.ROWS), [])
+
+    def test_flags_a_wrong_a_missing_and_an_extra_effect(self):
+        wrong = [self.ROWS[0], self.ROWS[1][:3] + ["4"] + self.ROWS[1][4:], self.ROWS[2]]
+        self.assertEqual(len(self.problems(wrong)), 2)                       # one missing, one not expected
+        self.assertIn("missing", self.problems(self.ROWS[:2])[0])            # the gene's first base
+        self.assertIn("not expected", self.problems(self.ROWS + [["P", "20"] + self.ROWS[0][2:]])[0])
+
+    def test_flags_the_old_column_names(self):
+        self.assertIn("header", self.problems(self.ROWS, self.h.EFFECT_HEADER[1:])[0])
+
+
 if __name__ == "__main__":
     unittest.main()

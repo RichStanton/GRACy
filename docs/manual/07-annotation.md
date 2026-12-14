@@ -109,7 +109,7 @@ Each result's name starts with the full name of the genome file, such as
 | `…_tools.log` | Every command run, with what it printed. |
 | `batch_summary.txt` | How each genome ended, with [its missing, broken and unusual genes](#what-the-batch-summary-says). |
 
-[SNP calling](08-snp-calling.md) uses the annotation and the coding sequences. GRACy doesn't make a
+[SNP calling](08-snp-calling.md) needs both the annotation and the coding sequences. GRACy doesn't make a
 GenBank file.
 
 A genome that fails leaves `merlin_genome.fasta_FAILED` ([chapter

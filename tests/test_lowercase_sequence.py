@@ -13,6 +13,8 @@ import sys
 import tempfile
 import unittest
 
+from Bio.Seq import Seq
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "src", "scripts", "utils"))
 import annotationpipeline as ap  # noqa: E402
@@ -118,13 +120,15 @@ class AnnotatingALowercaseGene(Folder):
 
 
 class SnpEffects(Folder):
-    """Gene P is at 101-115 on the plus strand, gene M at 201-215 on the minus; both read ATGGCTTGGAAATAA."""
+    """Gene P is at 101-115 on the plus strand, gene M at 201-215 on the minus; both read ATGGCTTGGAAATAA.
+    Since #330 their codons are read from the reference genome."""
 
     CDS = "ATGGCTTGGAAATAA"
 
     def effects(self, cds, *snps):
         """The effect rows of SNPs (position, reference base, new base), by gene and position."""
-        fasta = self.write("cds.fasta", ">P\n%s\n>M\n%s\n" % (cds, cds))
+        fasta = self.write("ref.fasta", ">g\n%s\n" % ("C" * 100 + cds + "C" * 85 + str(Seq(cds).reverse_complement())
+                                                    + "C" * 20))
         gff = self.write("a.gff", "".join(
             "g\tGRACy\t%s\t%d\t%d\t.\t%s\t.\tID=%s;Name=%s;\n" % (kind, start, start + 14, strand, name, name)
             for name, start, strand in (("P", 101, "+"), ("M", 201, "-")) for kind in ("gene", "CDS")))

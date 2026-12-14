@@ -12,7 +12,8 @@ tests/expected/smoke_snpcalling_nodedup.manifest.
 
 Outputs per sample (#82, #73): VCF, _snpEffect.txt, _snpFreq.txt; <sample>_alignment_sorted.bam, the
 BAM lofreq called from (duplicate-marked, with read groups, when deduplication is on), with its
-.bam.bai index; and <sample>_snpTable.txt, one row per coding SNP in _snpEffect.txt. The index is
+.bam.bai index; and <sample>_snpTable.txt, one row per coding SNP in _snpEffect.txt. Every effect is worked out again from
+the reference genome and its GFF (#330). The index is
 fingerprinted as `samtools idxstats` (its bytes follow the BAM's, whose tied reads vary in order).
 
 Sanity (thresholds fixed before the first real run was examined): merlin has at most 5 passing
@@ -149,6 +150,62 @@ def check_snp_table(table_path, effect_path, sample):
     if len(rows) != len(keys):
         return ["%s has %d rows, %s has %d distinct coding SNPs" % (table_path.name, len(rows), effect_path.name, len(keys))]
     return []
+
+
+EFFECT_HEADER = ["Gene", "Position", "Strand", "RelativePosition", "Frequency", "Coverage", "RefBase", "TargetBase",
+                 "RefCodon", "TargetCodon", "RefAA", "TargetAA"]
+
+
+def expected_effects(vcf_path, genome, gff_path):
+    """{(gene, position, strand, place in the gene, the two bases, the two codons, their amino acids)} of
+    the VCF's SNPs, worked out apart from the pipeline's code (#330): each gene is the list of its bases'
+    genome positions, as it reads."""
+    from Bio.Seq import Seq
+    positions, strands, gene = {}, {}, None
+    for line in Path(gff_path).read_text().splitlines():
+        cols = line.split("\t")
+        if len(cols) > 8 and cols[2] == "gene":
+            gene = cols[8].split("Name=")[1].split(";")[0]
+            strands[gene] = cols[6]
+        elif len(cols) > 8 and cols[2] == "CDS":
+            positions.setdefault(gene, set()).update(range(int(cols[3]), int(cols[4]) + 1))
+    at = {}
+    for gene, places in positions.items():
+        positions[gene] = sorted(places, reverse=strands[gene] == "-")
+        for n, pos in enumerate(positions[gene]):
+            at.setdefault(pos, []).append((gene, n))
+    out = set()
+    for line in Path(vcf_path).read_text().splitlines():
+        if line.startswith("#") or not line.strip():
+            continue
+        cols = line.split("\t")
+        pos, changed = int(cols[1]), genome[:int(cols[1]) - 1] + cols[4] + genome[int(cols[1]):]
+        for gene, n in at.get(pos, ()):
+            codon = positions[gene][n - n % 3:n - n % 3 + 3]
+            before, after = ("".join(g[p - 1] for p in codon).upper() for g in (genome, changed))
+            ref, new = cols[3], cols[4]
+            if strands[gene] == "-":
+                before, after, ref, new = (str(Seq(x).complement()) for x in (before, after, ref, new))
+            acids = tuple(str(Seq(c).translate()) if set(c) <= set("ACGT") else "N_containing_codon" for c in (before, after))
+            out.add((gene, str(pos), strands[gene], str(n + 1), ref, new, before, after) + acids)
+    return out
+
+
+def check_effects(effect_path, vcf_path, genome, gff_path):
+    """Problems with _snpEffect.txt: its column names, and every effect against expected_effects (#330:
+    those in minus-strand genes with introns were wrong, and a gene's first and last base had none)."""
+    name = Path(effect_path).name
+    header, *lines = Path(effect_path).read_text().splitlines()
+    problems = [] if header.split("\t") == EFFECT_HEADER else ["%s header is %s" % (name, header.split("\t"))]
+    seen = {tuple(f[:4] + f[6:]) for f in (line.split("\t") for line in lines)}
+    expected = expected_effects(vcf_path, genome, gff_path)
+    for what, rows in (("missing or different", expected - seen), ("not expected", seen - expected)):
+        if rows:
+            problems.append("%s: %d of %d effects %s, such as %s" % (name, len(rows), len(expected), what,
+                                                                     " ".join(sorted(rows)[0])))
+    return problems
+
+
 REFERENCE = REPO / "data" / "merlinReference" / "hcmv_genome.fasta"
 GENOME = "merlin_reference.fasta"
 
@@ -453,7 +510,12 @@ def main(argv=None):
         var_calls = passing_snvs(outs[0] / "merlinVar_SNPs.vcf")
         truth = load_truth()
         problems = check_reference_sample(ref_calls) + check_variant_sample(var_calls, truth)
+        reference = "".join(line for line in REFERENCE.read_text().splitlines() if not line.startswith(">"))
         for s in SAMPLES:
+            effects = outs[0] / (s + "_SNPs.vcf_snpEffect.txt")
+            problems += ["%s: %s" % (s, p) for p in check_effects(
+                effects, outs[0] / (s + "_SNPs.vcf"), reference, outs[0].parent / "inputs" / (GENOME + "_annotation.gff"))]
+            print("%-9s : %d effects checked" % (s, len(effects.read_text().splitlines()) - 1))
             header = subprocess.run([str(SAMTOOLS), "view", "-H", str(outs[0] / (s + "_alignment_sorted.bam"))],
                                     stdout=subprocess.PIPE, check=True, universal_newlines=True).stdout
             problems += ["%s: %s" % (s, p) for p in check_bam_header(header, dedup)]

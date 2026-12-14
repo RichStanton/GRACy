@@ -84,7 +84,9 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
 - **Annotation** (#67): `bash tests/harness/smoke_annotation.sh --golden tests/expected/smoke_annotation.manifest`.
   It annotates the Merlin reference and the merlinVar golden genome (`tests/fixtures/annotation/`),
   ~11 min per genome. It checks plausibility (canonical genes such as UL55/UL83/UL123 annotated,
-  150–200 genes, every internal stop explained in the warnings file) and the golden. Outputs are
+  150–200 genes, every internal stop explained in the warnings file), that the bases at each gene's
+  positions in the GFF are its coding sequence (#300; pseudogenes may lack the last 3, #324, and the
+  RNAs aren't checked, #304), and the golden. Outputs are
   compared byte for byte (#246): the module runs its loci in sorted order and writes each locus's
   warnings as one paragraph, so the same genome gives the same files on every machine (before, it ran
   them in `os.listdir()` order and the outputs were compared sorted). `--twice` checks determinism; `--record`

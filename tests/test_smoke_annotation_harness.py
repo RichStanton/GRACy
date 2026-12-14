@@ -180,6 +180,73 @@ class StopsAgainstReference(unittest.TestCase):
         self.assertTrue(self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta"))
 
 
+class PositionsSpellTheCds(unittest.TestCase):
+    """#300: a gene on the minus strand with an early stop was written at 4 bases, with ATG as its
+    coding sequence. The bases at a gene's exons in the GFF must be its coding sequence; the GFF may
+    have the stop codon as well, which isn't in the CDS file when the pipeline searched for it."""
+
+    GENOME = "CC" + "ATGAAAGGG" + "TT" + "CCCTAA" + "CC" + "TTATTTCAT" + "CC"   # PLUS, then MINUS
+
+    def setUp(self):
+        self.h = load()
+        self.out = Path(tempfile.mkdtemp(prefix="ann_pos_"))
+        self.addCleanup(shutil.rmtree, str(self.out))
+
+    def problems(self, exons, cds):
+        """`exons`: (gene, start, end, strand, feature), as written in the GFF; a `pseudogene` is a
+        misc_feature with the pipeline's note."""
+        number, lines = {}, []
+        for gene, start, end, strand, kind in exons:
+            number[gene] = number.get(gene, 0) + 1
+            line = "_mRNA" if kind == "lncRNA" else "_cds%d" % number[gene]
+            note = ";Note:note=Stop codon interrupts coding sequence. Pseudo " if kind == "pseudogene" else ""
+            lines.append("g\tGRACy\t%s\t%d\t%d\t.\t%s\t.\tID=%s%s;Parent=%s_mRNA%s\n"
+                         % (kind.replace("pseudogene", "misc_feature"), start, end, strand, gene, line, gene, note))
+        (self.out / "g.fasta_annotation.gff").write_text("".join(lines))
+        (self.out / "g.fasta_cds.fasta").write_text("".join(">%s\n%s\n" % kv for kv in cds.items()))
+        return self.h.check_positions(self.out, "g.fasta", self.GENOME)
+
+    PLUS = [("PLUS", 3, 11, "+", "CDS"), ("PLUS", 14, 19, "+", "CDS")]
+    MINUS = [("MINUS", 22, 30, "-", "CDS")]
+
+    def test_accepts_a_gene_on_each_strand(self):
+        self.assertEqual(self.problems(self.PLUS + self.MINUS,
+                                       {"PLUS": "ATGAAAGGGCCCTAA", "MINUS": "ATGAAATAA"}), [])
+
+    def test_accepts_a_stop_codon_that_only_the_gff_has(self):
+        self.assertEqual(self.problems(self.PLUS + self.MINUS, {"PLUS": "ATGAAAGGGCCC", "MINUS": "ATGAAA"}), [])
+
+    def test_bases_that_only_the_gff_has_must_be_a_stop_codon(self):
+        self.assertEqual(len(self.problems(self.MINUS, {"MINUS": "ATG"})), 1)      # AAATAA more
+        self.assertEqual(len(self.problems([("PLUS", 3, 11, "+", "CDS")], {"PLUS": "ATGAAA"})), 1)  # GGG more
+
+    def test_flags_positions_that_spell_something_else(self):
+        for exons, cds in ((self.MINUS, {"MINUS": "ATGAAATAG"}),
+                           ([("MINUS", 27, 30, "-", "CDS")], {"MINUS": "ATG"})):     # #300's 4 bases
+            problems = self.problems(exons, cds)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("MINUS", problems[0])
+
+    def test_checks_pseudogenes_too(self):
+        for kind in ("misc_feature", "pseudogene"):
+            self.assertEqual(len(self.problems([("MINUS", 22, 30, "-", kind)], {"MINUS": "ATG"})), 1)
+
+    def test_accepts_a_missing_last_codon_only_in_a_pseudogene(self):
+        # #324: the GFF leaves the last 3 bases, normally the stop codon, out of a pseudogene's positions
+        cds = {"MINUS": "ATGAAATAA"}
+        self.assertEqual(self.problems([("MINUS", 25, 30, "-", "pseudogene")], cds), [])
+        for kind in ("CDS", "misc_feature"):   # complete, incomplete
+            self.assertEqual(len(self.problems([("MINUS", 25, 30, "-", kind)], cds)), 1)
+
+    def test_leaves_out_the_non_coding_rnas(self):
+        # #304: those on the minus strand are written in the wrong direction
+        self.assertEqual(self.problems([("RNA2.7", 3, 11, "-", "lncRNA")], {"RNA2.7": "ATGAAAGGG"}), [])
+
+    def test_flags_a_gene_that_only_one_file_has(self):
+        self.assertIn("PLUS", self.problems(self.PLUS, {})[0])
+        self.assertIn("MINUS", self.problems([], {"MINUS": "ATGAAATAA"})[0])
+
+
 class Export(unittest.TestCase):
 
     def test_snp_fixture_is_gzipped_and_byte_stable(self):

@@ -178,6 +178,7 @@ the paragraphs that say something more than "A valid ORF has been found".
 
 | Line | What it means |
 |:---|:---|
+| `Ends at an early stop codon: 702 aa, where the best-matching known version (…) has 847` | The gene is shorter than usual. The lengths are in amino acids (aa). See [below](#shortened-genes). |
 | `The coding sequence is interrupted by a stop codon` | **The gene is a pseudogene,** even though the line above says that its ORF is valid. |
 | `The coding sequence length is not multiple of 3` | Bases have been gained or lost, so the reading frame shifts. The gene is also marked as a pseudogene. |
 | `Frameshift in exon 10139-11333 (1 frameshift, from exonerate)` | The reading frame changes inside this exon. See [below](#frameshifts). |
@@ -207,12 +208,13 @@ The batch summary only reports missing genes and frameshifts:
 sampleA_genome.fasta: 2 loci missing: UL15A, UL55; 1 locus with frameshifts: UL54
 ```
 
-**It doesn't report pseudogenes or incomplete genes, so "completed" doesn't mean that every gene is
-intact.** To list those, run this in the output folder:
+**It doesn't report pseudogenes, incomplete genes or [shortened genes](#shortened-genes), so "completed"
+doesn't mean that every gene is intact.** To list those, run this in the output folder:
 
 ```bash
 grep -E ">.*Pseudo" *_proteins.fasta
 grep "incomplete" *_annotationWarnings.txt
+grep -B1 "early stop codon" *_annotationWarnings.txt
 ```
 
 ### Missing genes
@@ -256,25 +258,23 @@ gene](#shortened-genes). So check the protein of every gene that the summary lis
 
 When a gene has an early stop, GRACy compares the protein up to that stop with the known versions. If it
 matches at least 80% of any of them, the gene is kept, ends at the new stop, and is called valid. This
-is useful for genes whose length differs between strains. But it has two pitfalls:
+is useful for genes whose length differs between strains. If it matches none of them, the gene is a
+pseudogene.
 
-**A badly shortened gene can be called valid.** For 29 of the 170 genes, some of the known versions are
-themselves only parts of the protein. We put a stop codon halfway along `UL97`, and it was reported as a
-valid ORF with half its length, with no warning. If a gene matters to you, compare the length of its
-protein with Merlin's.
+The warnings file says which genes were shortened, and by how much. For example, this is `UL55` in
+`merlinVar`:
 
-**On the minus strand, the gene is cut down to 4 bases.** This is a fault in GRACy. The shortened gene
-is reported as valid, but its position is wrong, its coding sequence is just `ATG`, and its protein is
-just `M`. It happens in real strains: it affected one gene in three of the eight that we tried (`RL5A`
-twice and `US9` once), and it affects seven genes of `merlinVar`. This command lists the genes, with
-their positions:
-
-```bash
-awk -F'\t' '$3 == "gene" && $5 - $4 < 60' *_annotation.gff
+```
+A valid ORF has been found for gene UL55!
+- Ends at an early stop codon: 390 aa, where the best-matching known version (UL55_tr|A0A2H4GGP7|A0A2H4GGP7_HCMV) has 907
 ```
 
-**Run it on every annotation.** No real gene is that short, so each gene it lists has an early stop, and
-its true end isn't known. To find it, look at the same place in the genome yourself.
+**A badly shortened gene can be called valid,** as `UL55` is here, with less than half its length. For 29
+of the 170 genes, some of the known versions are themselves only parts of the protein, and the shortened
+gene matches one of those. **So compare the two lengths on every such line.** A gene that has lost a
+large part of its length probably doesn't work, whatever the line above it says. A small difference is
+often normal, but the best-matching version can itself be unusually long, so check the gene's length in
+Merlin too.
 
 ### What to expect
 
@@ -288,7 +288,10 @@ strain had:
 | Pseudogenes | 0 to 2 |
 | Incomplete | 0 to 3, most often `RL5A` or `RL6` |
 | With a frameshift | 0 to 2 |
-| Cut down to 4 bases | 0 or 1 |
+| Ending at an early stop | 0 to 2 |
+
+The genes ending at an early stop were `RL5A` (twice), `UL1`, `UL9` and `US9`. The shortest was a `UL1` of
+41 amino acids, where the best-matching known version has 218.
 
 `RL5A` and `RL6` differ greatly between strains, so they are often hard to find exactly. If your genome
 has many more problems than this, suspect the assembly: check its coverage and its

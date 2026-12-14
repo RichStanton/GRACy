@@ -196,7 +196,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
 | [#309](https://github.com/RichStanton/GRACy/issues/309) | Assembly: a genome missing 15 kb at its 3' end is only reported as "end not checked" (found for #282) — grilled 2026-12-13: when nothing is found within 10 kb of an end, look in to 50 kb on both strands and give the size of the loss; an end that still can't be measured says why; middle losses not reported — `ready-for-agent` | — | open |
 | [#311](https://github.com/RichStanton/GRACy/issues/311) | Annotation: pseudogenes are written to the proteins file, though the code means to leave them out (found for #301) — duplicate of #302 | — | closed |
 | [#321](https://github.com/RichStanton/GRACy/issues/321) | Assembly: at low coverage the consensus keeps bases that its own reads contradict; varscan skips a base with fewer than 8 usable reads (found for #297) — `needs-triage` | — | open |
-| [#323](https://github.com/RichStanton/GRACy/issues/323) | Assembly: stage 1 holds every read in memory (`mergeQualFilteredMates.py`), about 9 GB for a large sample whatever the memory limit (found for #298) — `needs-triage` | — | open |
+| [#323](https://github.com/RichStanton/GRACy/issues/323) | Assembly: stage 1 holds every read in memory (`mergeQualFilteredMates.py`), about 9 GB for a large sample whatever the memory limit (found for #298) — grilled 2026-12-14: keep only the read names and copy the pairs across; paired output byte-identical in any order, unpaired reads file dropped; a prototype used 0.3 GB — `ready-for-agent` | — | open |
 | [#324](https://github.com/RichStanton/GRACy/issues/324) | Annotation: a pseudogene's positions in the GFF leave out its last 3 bases, normally the stop codon (found for #300) — `needs-triage` | — | open |
 | [#119](https://github.com/RichStanton/GRACy/issues/119) | Use the tool's name, "Genome Reconstruction and Annotation of Cytomegalovirus" (README, CLAUDE.md, ARCHITECTURE.md; historical copies left) — `ready-for-agent` | — | ✅ closed (PR #120) |
 
@@ -489,6 +489,7 @@ Issues: <https://github.com/RichStanton/GRACy/issues>
   - **#288** (a single or too-short adapter is refused; the host index message names `.rev.1.bt2`): merged (PR #314). Goldens unchanged.
   - **#287** (reads filtering never replaces a reads file): merged (PR #313); also fixed there: a failed sample's deduplicated reads could be delivered by the next sample. Goldens unchanged.
   - **#282** (a duplicated region in the delivered genome is reported, `utils/duplicatedregions.py`): merged (PR #312); assembly unchanged, all goldens unchanged. #309 is no longer blocked.
+  - **#323** grilled (2026-12-14): `ready-for-agent`, decisions on the issue. Can be built at any time. ADR-0010 gets a dated note in its PR; no new ADR.
   - **#309** grilled (2026-12-13): `ready-for-agent`, decisions on the issue. Build after #282, which changes `genomeends.py` too. No ADR.
   - **#304** grilled (2026-12-13): `ready-for-agent`, decisions on the issue. Can be built at any time. No glossary change, no ADR.
   - **#303** grilled (2026-12-13): `ready-for-agent`, decisions on the issue. Can be built at any time. No glossary change, no ADR.

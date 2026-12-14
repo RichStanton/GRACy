@@ -1241,8 +1241,9 @@ class TheGenomeIsUsedAsACopy(Batch):
         record = 'echo "$(basename "$0") $*" >> %s' % self.calls
         for tool in ("makeblastdb", "tblastn", "exonerate"):   # in whichever env runs them (#199)
             self.inst.tool(toolrunner.TOOLS[tool][0], tool, record)
-        # The lncRNA step (python3 lncRNA_annotation.py) writes its two outputs where it runs.
-        self.inst.tool("condaApp", "python", record + "\ntouch lncRNA140875_lncrna_seqs.fasta lncRNA140875_lncrna_gff3.gff")
+        # The lncRNA step (python3 lncRNA_annotation.py) writes its three outputs where it runs.
+        self.inst.tool("condaApp", "python", record + "\ntouch lncRNA140875_lncrna_seqs.fasta lncRNA140875_lncrna_gff3.gff"
+                       " lncRNA140875_lncrna_left_out.txt")
         db = os.path.join(self.inst.root, "src", "scripts", "annotation", "proteinDB")
         os.makedirs(db)
         for name in self.LOCI + ("lncRNAs.fasta",):

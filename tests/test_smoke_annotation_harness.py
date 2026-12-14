@@ -300,9 +300,15 @@ class PositionsSpellTheCds(unittest.TestCase):
         for kind in ("CDS", "misc_feature"):   # complete, incomplete
             self.assertEqual(len(self.problems([("MINUS", 25, 30, "-", kind)], cds)), 1)
 
-    def test_leaves_out_the_non_coding_rnas(self):
-        # #304: those on the minus strand are written in the wrong direction
-        self.assertEqual(self.problems([("RNA2.7", 3, 11, "-", "lncRNA")], {"RNA2.7": "ATGAAAGGG"}), [])
+    def test_checks_the_non_coding_rnas(self):
+        # #304: those on the minus strand were written in the wrong direction
+        for strand, right in (("+", "ATGAAAGGG"), ("-", "CCCTTTCAT")):
+            rna = [("RNA2.7", 3, 11, strand, "lncRNA")]
+            self.assertEqual(self.problems(rna, {"RNA2.7": right}), [])
+            wrong = "CCCTTTCAT" if strand == "+" else "ATGAAAGGG"
+            self.assertEqual(len(self.problems(rna, {"RNA2.7": wrong})), 1)
+        # its last codon may not be missing, as a gene's stop may
+        self.assertEqual(len(self.problems([("RNA4.9", 14, 19, "+", "lncRNA")], {"RNA4.9": "CCC"})), 1)
 
     def test_flags_a_gene_that_only_one_file_has(self):
         self.assertIn("PLUS", self.problems(self.PLUS, {})[0])

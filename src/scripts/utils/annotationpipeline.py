@@ -1295,7 +1295,8 @@ def _refine_gff(suffixName):
 
 
 def _lncrna(ctx, genomeName, suffixName, runner, installationDirectory):
-	"""Stage "lncRNA": lncRNA_annotation.py, appended to the CDS and GFF files."""
+	"""Stage "lncRNA": lncRNA_annotation.py, appended to the CDS and GFF files. An RNA that it left out is
+	reported in the warnings file, after the genes, and in the batch summary (#304)."""
 	ctx.stage = "lncRNA"
 	runner.run("python3", installationDirectory+"src/scripts/annotation/lncRNA_annotation.py",
 			   "-f", installationDirectory+"src/scripts/annotation/proteinDB/lncRNAs.fasta",
@@ -1305,6 +1306,15 @@ def _lncrna(ctx, genomeName, suffixName, runner, installationDirectory):
 	os.replace("temp_cds.fasta", suffixName+"_cds.fasta")
 
 	os.replace("temp_gff.gff", suffixName+"_annotation.gff")
+
+	with open("lncRNA140875_lncrna_left_out.txt") as fh:
+		leftOut = sorted(line.rstrip("\n").split("\t") for line in fh)
+	with open(suffixName+"_annotationWarnings.txt", "a") as warnFile:
+		for rna, why in leftOut:
+			_write_paragraph(warnFile, rna+" was left out: "+why)
+	if leftOut:
+		ctx.warnings.append("%d %s not annotated: %s" % (len(leftOut), "RNA" if len(leftOut) == 1 else "RNAs",
+		                                                 ", ".join(rna for rna, _ in leftOut)))
 
 	remove_all("lncRNA140875*", "outputBlast.txt", "tempFasta.fasta")
 

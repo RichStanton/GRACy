@@ -78,10 +78,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   such as AD169 really have. (Not "repeat region" or "repeat".)
 - **Warning**: something in a sample that completed which a person should check: a gap left open,
   a missing end, an end that could not be checked, a duplicated region, low-coverage stretches, no
-  reads that match HCMV, too little coverage to genotype safely, SPAdes runs that failed, or intermediate files that could not all
-  be removed. An unwelcome result is a
+  reads that match HCMV, too little coverage to genotype safely, SPAdes runs that failed, intermediate files that could not all
+  be removed, or genes that are missing, pseudogenes, incomplete, shortened or frameshifted. An unwelcome result is a
   warning; a problem with the user's files is a failure (#289). A sample's warnings are listed in its
-  `logFile.log` and summed up in the batch summary; a sample with warnings still counts as completed.
+  `logFile.log` (annotation's in its warnings file) and summed up in the batch summary; a sample with warnings still counts as completed.
   (Not "error" or "issue"; a failed sample has a FAILED marker, not warnings.)
 - **Flank**: the 1 kb of genome on each side of a gap, 500 bp out from it, that the joiners work
   from: they grow a joined piece from the left flank until it reaches the right flank. A joined piece
@@ -106,6 +106,13 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
   which genotyping looks for in a sample's reads. GRACy ships two (filtered, the default, and
   unfiltered); a user may choose their own.
+- **Pseudogene**: in annotation, a gene whose coding sequence is interrupted by an early stop codon, or
+  isn't a multiple of 3 bases long, even if it is also incomplete (#302). It is in the GFF and CDS files,
+  marked `Pseudo`, and not in the proteins file. (Not "broken gene" or "interrupted gene".)
+- **Incomplete gene**: in annotation, a gene whose start or stop codon wasn't found, or whose length is
+  unusual, and that isn't a pseudogene. (Not "partial gene".)
+- **Shortened gene**: in annotation, a gene that ends at an early stop codon and is still valid: at least 80%
+  of a closely matching known version is left (#301). (Not "truncated gene" or "cut gene".)
 - **Accession**: the identifier ENA gives an object it accepts: a project (`PRJEB…`), a sample
   (`ERS…`), a run (`ERR…`) or an experiment (`ERX…`). ENA submission lists each sample's in
   `accessionNumbersTable.txt`.
@@ -524,7 +531,15 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   position as its exon counter, leaving a gene 4 bases long with the CDS `ATG`, and on the plus strand
   the end could be a base or more out in a spliced gene. Exons in `_annotate_locus` don't include the
   stop codon; the GFF writer adds its 3 bases to the last one.
-- **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
+  **What the summary reports** (#302): `_check_cds`, shared by both passes, gives each gene's kind
+  (`PSEUDOGENE`, `SHORTENED` or none; the refinement adds `INCOMPLETE`), and `_annotate_locus` adds the
+  locus to `found` under the kind of the model it writes. `_record_genes` makes one warning for each kind
+  (`3 pseudogenes: RL1, UL111A, UL9`), after the missing genes and before the frameshifts. They point to
+  `_annotationWarnings.txt` (`SampleContext.details`), not the log. A pseudogene's outcome line is `Gene
+  UL128 is a pseudogene!`; it was "A valid ORF has been found", and the summary reported only missing genes
+  and frameshifts.
+- **proteins** (`_proteins`, `_refine_gff`): translates the CDSs that aren't pseudogenes (#302: the check
+  looked for `pseudo`, the name lines say `Pseudo`), then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)
 - Produces GFF3 annotation file formatted for ENA submission

@@ -682,7 +682,7 @@ class TheNegativeStrandsDownstreamStartSearch(AMissingGene):
         self.assertNotIn("A valid ORF has been found for gene A!", read["warn"])
         self.assertIn("- Found a stop codon while searching for start codon downstream!\n"
                       "Start codon could not be found downstream\n", read["warn"])
-        self.assertIn("incomplete ORF for gene A after prediction refinement!", read["warn"])
+        self.assertIn("Gene A is a pseudogene!", read["warn"])   # after the refinement: that stop interrupts it
         self.assertIn("ID=A_gene", read["gff"])
 
     def test_a_window_with_no_atg_ending_on_a_stop_skips_nothing(self):
@@ -988,13 +988,13 @@ class AFrameshiftedModel(AMissingGene):
         ctx, read = self.annotate("found", a_model_length=50, attributes={("A", False): [FRAMESHIFT]})
         self.assertIn("after prediction refinement", read["warn"])
         self.assertNotIn("Frameshift", read["warn"])
-        self.assertEqual(ctx.warnings, [])
+        self.assertEqual(ctx.warnings, ["1 incomplete gene: A"])
 
     def test_a_frameshift_in_the_refined_model(self):
         ctx, read = self.annotate("found", a_model_length=50,
                                   attributes={("A", True): ["insertions 0 ; deletions 0 ; frameshifts 2"]})
         self.assertIn("Frameshift in exon 43-72 (2 frameshifts, from exonerate)\n", read["warn"])
-        self.assertEqual(ctx.warnings, ["1 locus with frameshifts: A"])
+        self.assertEqual(ctx.warnings, ["1 incomplete gene: A", "1 locus with frameshifts: A"])
 
     def test_two_exons_with_frameshifts(self):
         ctx, read = self.annotate("found", attributes={("B", False): [FRAMESHIFT, FRAMESHIFT]})
@@ -1086,7 +1086,7 @@ class OneParagraphPerLocus(AMissingGene):
         genome, span = strand_genome("+", self.FAILED_CDS, a_length=33)
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
         self.assertEqual(read["warn"], self.REFINED_SEARCH +
-                         "An incomplete ORF for gene A after prediction refinement!\n"
+                         "Gene A is a pseudogene!\n"
                          "- The coding sequence is interrupted by an early stop codon: 5 aa, where the best-matching known "
                          "version (A1) has 50\n\n"
                          "A valid ORF has been found for gene B!\n\n")
@@ -1096,12 +1096,12 @@ class OneParagraphPerLocus(AMissingGene):
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span,
                                   attributes={("A", True): [FRAMESHIFT]})
         self.assertEqual(read["warn"], self.REFINED_SEARCH +
-                         "An incomplete ORF for gene A after prediction refinement!\n"
+                         "Gene A is a pseudogene!\n"
                          "- The coding sequence is interrupted by an early stop codon: 5 aa, where the best-matching known "
                          "version (A1) has 50\n"
                          "Frameshift in exon 40-72 (1 frameshift, from exonerate)\n\n"
                          "A valid ORF has been found for gene B!\n\n")
-        self.assertEqual(ctx.warnings, ["1 locus with frameshifts: A"])
+        self.assertEqual(ctx.warnings, ["1 pseudogene: A", "1 locus with frameshifts: A"])
 
     def test_a_refined_locus_that_didnt_search_whose_cds_fails(self):
         # The span ends at the stop, so neither pass searches. Only the outcome line was written, then the
@@ -1110,7 +1110,7 @@ class OneParagraphPerLocus(AMissingGene):
         genome, span = strand_genome("+", self.FAILED_CDS, a_length=30)
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
         self.assertEqual(read["warn"], "The prediction was not successful! Now attempting a refinement....\n"
-                                       "An incomplete ORF for gene A after prediction refinement!\n"
+                                       "Gene A is a pseudogene!\n"
                                        "- The coding sequence is interrupted by an early stop codon: 5 aa, where the best-matching known "
                          "version (A1) has 50\n\n"
                                        "A valid ORF has been found for gene B!\n\n")
@@ -1275,6 +1275,16 @@ class TheGenomeIsUsedAsACopy(Batch):
         for c in calls:
             self.assertNotIn(self.genome, c)
         self.assertEqual(os.listdir(self.genomes), ["g.fasta"])
+
+    def test_the_summarys_warnings_point_to_the_warnings_file(self):
+        # #302: it pointed to the log, which explains none of them
+        def locus(f, *args):
+            args[-1][ap.PSEUDOGENE].append(f.replace("_models.fasta", ""))
+        ap._annotate_locus = locus
+        self.run_it()
+        with open(os.path.join(self.batch_dir, batch.SUMMARY_NAME)) as fh:
+            self.assertIn("  g.fasta: 2 pseudogenes: UL1, UL2 (see %s)\n"
+                          % os.path.join(self.batch_dir, "g.fasta_annotationWarnings.txt"), fh.read())
 
     def test_the_outputs_are_named_after_the_users_file(self):
         self.run_it()

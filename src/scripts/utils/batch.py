@@ -31,7 +31,7 @@ class SampleResult:
         self.reason = reason
         self.marker = marker   # path of the FAILED marker, or None if none could be written
         self.warnings = list(warnings or [])   # a completed sample's warnings, one phrase each (#123)
-        self.log = log         # path of the sample's log file, where its warnings are detailed
+        self.log = log         # path of the file that explains its warnings: the sample's log, or (#302) another
         self.genome = genome   # path of the genome this run delivered, or None (stage 6 off, #14)
         self.no_reads = no_reads   # NO_HCMV_READS or NO_READS_LEFT (#289), or None
 
@@ -45,6 +45,7 @@ class SampleContext:
         self.sample_dir = None     # the sample's output folder, once created
         self.marker_name = MARKER_NAME   # <sample>_FAILED where samples share one folder (#47)
         self.logFile = None        # the sample's open logFile.log
+        self.details = None        # the file in sample_dir that explains the warnings, if not the log (#302)
         self.files = []            # files to close when the sample ends, however it ends
         self.warnings = []         # phrases for the batch summary, added as the log records them (#123)
         self.genome = None         # the genome delivered to the batch folder, once stage 6 has (#14)
@@ -59,11 +60,11 @@ class SampleContext:
 
 
 def record_success(ctx):
-    """The result of a sample that completed: its warnings, the full path of its log (#123), and the
-    genome it delivered (#14)."""
+    """The result of a sample that completed: its warnings, the full path of the file that explains them
+    (#123: its log, or the one the module names in `details`, #302), and the genome it delivered (#14)."""
     log = None
-    if ctx.sample_dir is not None and ctx.logFile is not None:
-        log = os.path.join(ctx.sample_dir, os.path.basename(ctx.logFile.name))
+    if ctx.sample_dir is not None and (ctx.details or ctx.logFile is not None):
+        log = os.path.join(ctx.sample_dir, ctx.details or os.path.basename(ctx.logFile.name))
     return SampleResult(ctx.name, ok=True, warnings=ctx.warnings, log=log, genome=ctx.genome,
                         no_reads=ctx.no_reads)
 

@@ -3,9 +3,15 @@
 Three copies of the cutting code gave a minus-strand gene 4 bases (its loop over the exons overwrote the
 stop's position), and a plus-strand gene of several exons a GFF one base too long for each exon before the
 cut. One of them also went on past a rejected stop, to a later one it could accept.
+
+#301: the shortened protein is compared only with the models among the locus's tblastn hits. Compared with
+every model, a gene cut in half could match one that is itself only part of the protein.
 """
+import io
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
@@ -13,6 +19,9 @@ sys.path.insert(0, TESTS)
 sys.path.insert(0, os.path.join(os.path.dirname(TESTS), "src", "scripts", "utils"))
 import annotationpipeline as ap  # noqa: E402
 import test_annotationpipeline as t  # noqa: E402
+import toolrunner  # noqa: E402
+
+REPO = os.path.dirname(TESTS)
 
 
 def features(exons):
@@ -88,6 +97,11 @@ class CuttingTheExons(unittest.TestCase):
         self.assertEqual(exons, self.exons("-"))
 
 
+class QuietLog:
+    def record(self, *args, **kwargs):
+        pass
+
+
 class FakeRecord:
     def __init__(self, seq):
         self.seq = seq
@@ -98,26 +112,31 @@ class TheCheck(unittest.TestCase):
 
     EXONS = [(101, 190, "+")]
 
+    INTERRUPTED = "- The coding sequence is interrupted by an early stop codon: 6 aa, where the best-matching " \
+                  "known version (0) has 30\n"
+
     def check(self, cds, *models):
-        return ap._check_early_stop(cds, self.EXONS, "X", {str(i): FakeRecord(m) for i, m in enumerate(models)})
+        return ap._check_early_stop(cds, self.EXONS, "X", {str(i): FakeRecord(m) for i, m in enumerate(models)},
+                                    "0", models[0])
 
     def test_no_early_stop(self):
         cds = "ATG" + "GCT" * 29 + "TAA"
-        self.assertEqual(self.check(cds, "M" + "A" * 29), (cds, self.EXONS, None))
+        self.assertEqual(self.check(cds, "M" + "A" * 29), (cds, self.EXONS, None, ""))
 
     def test_accepted(self):
         cds = "ATG" + "GCT" * 25 + "TGA" + "GCT" * 3 + "TAA"
         self.assertEqual(self.check(cds, "M" + "A" * 29),
-                         ("ATG" + "GCT" * 25 + "TGA", [(101, 178, "+")], ap.CUT))
+                         ("ATG" + "GCT" * 25 + "TGA", [(101, 178, "+")], ap.CUT,
+                          "- Ends at an early stop codon: 26 aa, where the best-matching known version (0) has 30\n"))
 
     def test_rejected(self):
         cds = "ATG" + "GCT" * 5 + "TGA" + "GCT" * 23 + "TAA"
-        self.assertEqual(self.check(cds, "M" + "A" * 29), (cds, self.EXONS, ap.INTERRUPTED))
+        self.assertEqual(self.check(cds, "M" + "A" * 29), (cds, self.EXONS, ap.INTERRUPTED, self.INTERRUPTED))
 
     def test_the_search_never_goes_past_a_rejected_stop(self):
         # the second stop would be accepted: 25 of the model's 29 residues before it
         cds = "ATG" + "GCT" * 5 + "TGA" + "GCT" * 19 + "TAG" + "GCT" * 3 + "TAA"
-        self.assertEqual(self.check(cds, "M" + "A" * 29), (cds, self.EXONS, ap.INTERRUPTED))
+        self.assertEqual(self.check(cds, "M" + "A" * 29), (cds, self.EXONS, ap.INTERRUPTED, self.INTERRUPTED))
 
 
 # A gene of 10 codons whose ninth is a stop, as read: 8 of the model's 10 residues are enough (80%).
@@ -127,8 +146,8 @@ EARLY = "ATG" + "GCT" * 7 + "TAG" + "GCT" + "TAA"
 class TheWholeGeneStep(t.AMissingGene):
     LINE = "- Ends at an early stop codon: 8 aa, where the best-matching known version (A1) has 10"
 
-    def annotated(self, strand, a_read=EARLY, **tools):
-        sequence, span = t.strand_genome(strand, a_read)
+    def annotated(self, strand, a_read=EARLY, a_length=30, **tools):
+        sequence, span = t.strand_genome(strand, a_read, a_length)
         ctx, read = self.annotate("found", sequence=sequence, span=span, strand=strand, **tools)
         self.assertEqual(ctx.warnings, [])   # the batch summary is #302's
         return sequence, read
@@ -184,14 +203,14 @@ class TheWholeGeneStep(t.AMissingGene):
                 self.assertNotIn("Searching nearby", read["warn"])
 
     def test_an_incomplete_gene_is_cut_too(self):
-        # The only model with a hit has 40 residues, so the gene is incomplete; A2, without one, has 10
+        # The gene has 30 codons, 20 more than the model, so it is incomplete
         for strand in "+-":
             with self.subTest(strand=strand):
                 self.setUp()
-                sequence, read = self.annotated(strand, a_model_length=40, a_models={"A2": 10})
+                sequence, read = self.annotated(strand, EARLY[:27] + "GCT" * 20 + "TAA", a_length=87)
                 self.assertCut(strand, sequence, read)
-                self.assertIn("An incomplete ORF for gene A after prediction refinement!\n"
-                              + self.LINE.replace("has 10", "has 40") + "\n\n", read["warn"])
+                self.assertIn("An incomplete ORF for gene A after prediction refinement!\n" + self.LINE + "\n\n",
+                              read["warn"])
 
     def test_a_normal_gene_has_no_line(self):
         for strand in "+-":
@@ -200,18 +219,98 @@ class TheWholeGeneStep(t.AMissingGene):
                 _, read = self.annotated(strand, "ATG" + "GCT" * 9 + "TAA")
                 self.assertNotIn("early stop", read["warn"])
 
-    def test_a_rejected_stop_has_the_old_line_only(self):
+    # A gene of 10 codons cut to 4, and what its line says when that is rejected.
+    HALF = "ATG" + "GCT" * 3 + "TAG" + "GCT" * 5 + "TAA"
+    REJECTED = "- The coding sequence is interrupted by an early stop codon: 4 aa, where the best-matching known " \
+               "version (A1) has 10"
+
+    def assertPseudogene(self, read, a_read=HALF):
+        self.assertIn(">A %s Note: note=Stop codon interrupts coding sequence. Pseudo \n%s\n"
+                      % (self.strand, a_read), read["cds"])
+        self.assertIn("\tmisc_feature\t", read["gff"])
+        self.assertNotIn("- Ends at", read["warn"])
+
+    def test_a_rejected_stop(self):
+        for self.strand in "+-":
+            with self.subTest(strand=self.strand):
+                self.setUp()
+                _, read = self.annotated(self.strand, self.HALF)
+                self.assertPseudogene(read)
+                self.assertIn("A valid ORF has been found for gene A!\n" + self.REJECTED + "\n\n", read["warn"])
+
+    def test_a_short_model_without_a_hit_cant_make_the_gene_valid(self):
+        # #301: A2 is a fragment of 4 residues, which the shortened protein matches in full
+        for self.strand in "+-":
+            with self.subTest(strand=self.strand):
+                self.setUp()
+                _, read = self.annotated(self.strand, self.HALF, a_models={"A2": 4})
+                self.assertPseudogene(read)
+                self.assertIn(self.REJECTED, read["warn"])
+
+    def test_nor_in_an_incomplete_gene(self):
+        for self.strand in "+-":
+            with self.subTest(strand=self.strand):
+                self.setUp()
+                a_read = self.HALF[:15] + "GCT" * 24 + "TAA"
+                _, read = self.annotated(self.strand, a_read, a_length=87, a_models={"A2": 4})
+                self.assertPseudogene(read, a_read)
+                self.assertIn("An incomplete ORF for gene A after prediction refinement!\n" + self.REJECTED + "\n\n",
+                              read["warn"])
+
+    def test_a_short_model_with_a_hit_still_can(self):
         for strand in "+-":
             with self.subTest(strand=strand):
                 self.setUp()
-                _, read = self.annotated(strand, "ATG" + "GCT" * 3 + "TAG" + "GCT" * 5 + "TAA")
-                self.assertIn("- The coding sequence is interrupted by a stop codon\n", read["warn"])
-                self.assertNotIn("early stop", read["warn"])
+                _, read = self.annotated(strand, self.HALF, a_models={"A2": 4}, a_hits=("A2",))
+                self.assertIn(self.HALF[:15] + "\n", read["cds"])
+                self.assertIn("- Ends at an early stop codon: 4 aa, where the best-matching known version (A1) has 10\n",
+                              read["warn"])
 
 
 # Only this file's tests: AMissingGene's own run in test_annotationpipeline.
 for _name in [n for n in dir(t.AMissingGene) if n.startswith("test_")]:
     setattr(TheWholeGeneStep, _name, None)
+
+
+@unittest.skipUnless(os.path.exists(os.path.join(REPO, "src", "condaCurrent", "bin", "tblastn")),
+                     "toolchain not installed (src/condaCurrent)")
+class MerlinsGenesWithAStop(unittest.TestCase):
+    """Real models and tools: a Merlin gene with a stop put into it, its locus annotated alone."""
+
+    def annotate(self, locus, strand, start, codon):
+        """The locus's warnings and CDS record; codon `codon` of the gene at `start` (its first base, as
+        read) is made a stop."""
+        folder = tempfile.mkdtemp(prefix="early_stop_")
+        self.addCleanup(shutil.rmtree, folder)
+        self.addCleanup(os.chdir, os.getcwd())
+        with open(os.path.join(REPO, "data", "merlinReference", "hcmv_genome.fasta")) as fh:
+            genome = "".join(line.strip() for line in fh if not line.startswith(">"))
+        offset = 3 * (codon - 1)
+        at = start - 1 + offset if strand == "+" else start - offset - 3
+        genome = genome[:at] + ("TAA" if strand == "+" else "TTA") + genome[at + 3:]
+        os.chdir(folder)
+        with open("genome.fasta", "w") as fh:
+            fh.write(">g\n%s\n" % genome)
+        runner = toolrunner.ToolRunner(REPO + "/", log=QuietLog())
+        runner.run("makeblastdb", "-dbtype", "nucl", "-in", "genome.fasta")
+        gff, warn, cds, log = (io.StringIO() for _ in range(4))
+        ap._annotate_locus(locus + "_models.fasta", "genome.fasta", genome, "g", "genome.fasta", gff, warn, cds, log,
+                           runner, REPO + "/", lambda *_: None, [])
+        return warn.getvalue(), cds.getvalue()
+
+    def test_ul97_cut_in_half_is_a_pseudogene(self):
+        warn, cds = self.annotate("UL97", "+", 141798, 350)   # called valid: one UL97 model has 27 aa
+        self.assertRegex(warn, r"- The coding sequence is interrupted by an early stop codon: 349 aa, "
+                               r"where the best-matching known version \(UL97_\S+\) has 707\n")
+        self.assertIn("Pseudo", cds)
+
+    def test_us9_without_its_last_21_aa_stays_valid(self):
+        # as in strain KP745645
+        warn, cds = self.annotate("US9", "-", 204910, 227)
+        self.assertRegex(warn, r"A valid ORF has been found for gene US9!\n- Ends at an early stop codon: 226 aa, "
+                               r"where the best-matching known version \(US9_\S+\) has 247\n")
+        self.assertEqual(len("".join(cds.splitlines()[1:])), 3 * 227)
+        self.assertNotIn("Pseudo", cds)
 
 
 if __name__ == "__main__":

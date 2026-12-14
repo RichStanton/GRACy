@@ -154,10 +154,11 @@ def _best_evalue(path):
 	return min(values) if values else None
 
 
-def _hit_model_lengths(path, protSeqs):
-	"""The lengths of the distinct models among the hits in a tblastn outfmt 6 file (#221)."""
+def _hit_models(path, protSeqs):
+	"""The distinct models among the hits in a tblastn outfmt 6 file, {name: record}: the ones a gene's
+	length (#221) and a protein cut at an early stop (#301) are compared with."""
 	names = {line.split("\t")[0] for line in open(path).read().splitlines() if line.strip()}
-	return {len(protSeqs[name].seq) for name in names if name in protSeqs}
+	return {name: protSeqs[name] for name in names if name in protSeqs}
 
 
 def _fits_a_model(cdsSeq, modelLengths):
@@ -223,24 +224,22 @@ def _cut_exons(exons, length):
 	return [(start, end, strand) for start, end in kept]
 
 
-def _check_early_stop(cdsSeq, exons, locus, protSeqs):
-	"""(cdsSeq, exons, outcome) for a gene's first early stop codon (#300): None without one. If the protein
-	it leaves matches 80% of any of the locus's models, the gene ends there: the CDS and exons come back
-	cut. If not, the stop interrupts the gene, and nothing after it is looked at."""
+def _check_early_stop(cdsSeq, exons, locus, hitModels, picked, pickedSeq):
+	"""(cdsSeq, exons, outcome, line) for a gene's first early stop codon (#300): None and "" without one.
+	If the protein it leaves matches 80% of any of `hitModels` (#301: not of every model of the locus, as
+	some are only parts of the protein), the gene ends there: the CDS and exons come back cut. If not, the
+	stop interrupts the gene, and nothing after it is looked at. `line`, for the warnings file, compares
+	the protein's length with the picked model's."""
 	for a in range(0, len(cdsSeq)-3, 3):
 		if cdsSeq[a:a+3] in ("TAA", "TGA", "TAG"):
 			protein = translate_cds(cdsSeq[:a+3], locus)
+			lengths = (" an early stop codon: %d aa, where the best-matching known version (%s) has %d\n"
+			           % (a//3, picked, len(pickedSeq)))
 			if any(_local_identity_score(protein, model.seq) / float(len(model.seq)) >= 0.8
-			       for model in protSeqs.values()):
-				return cdsSeq[:a+3], _cut_exons(exons, a+3), CUT
-			return cdsSeq, exons, INTERRUPTED
-	return cdsSeq, exons, None
-
-
-def _early_stop_note(cdsSeq, model, modelSeq):
-	"""The warnings file's line for a gene cut at an early stop (#300); `cdsSeq` ends with that stop."""
-	return ("- Ends at an early stop codon: %d aa, where the best-matching known version (%s) has %d\n"
-	        % (len(cdsSeq)//3-1, model, len(modelSeq)))
+			       for model in hitModels.values()):
+				return cdsSeq[:a+3], _cut_exons(exons, a+3), CUT, "- Ends at"+lengths
+			return cdsSeq, exons, INTERRUPTED, "- The coding sequence is interrupted by"+lengths
+	return cdsSeq, exons, None, ""
 
 
 class _CheckedGff:
@@ -326,7 +325,8 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		blastFile.close()
 		raise MissingLocus(locus)
 	bestEvalue = _best_evalue("outputBlast.txt")
-	modelLengths = _hit_model_lengths("outputBlast.txt", protSeqs)   # the length check's models (#221)
+	hitModels = _hit_models("outputBlast.txt", protSeqs)   # the early stop check's models (#301)
+	modelLengths = {len(model.seq) for model in hitModels.values()}   # and the length check's (#221)
 	if bestEvalue > MAX_EVALUE:   # noise, not the gene: it was annotated wherever the hit landed (#212)
 		blastFile.close()
 		raise MissingLocus(locus, "Missing gene: locus %s's best tblastn hit is too weak (e-value %s, above %s)"
@@ -610,13 +610,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		gffNote = ""
 		#  ******************* Check CDS integrity
 		cdsGood = True
-		cdsSeq, exon[locus], early = _check_early_stop(cdsSeq, exon[locus], locus, protSeqs)   # #300
+		cdsSeq, exon[locus], early, line = _check_early_stop(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
+		notes += line
 		if early == INTERRUPTED:
 			cdsGood = False
 			gffNote = "note=Stop codon interrupts coding sequence. "
-			notes += "- The coding sequence is interrupted by a stop codon\n"
-		elif early == CUT:
-			notes += _early_stop_note(cdsSeq, bestProt, sequence)
 
 		if not len(cdsSeq)%3 == 0:
 			cdsGood = False
@@ -959,15 +957,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			gffNote = ""
 			#  ******************* Check CDS integrity
 			cdsGood = True
-			cdsSeq, exon[locus], early = _check_early_stop(cdsSeq, exon[locus], locus, protSeqs)   # #300
+			cdsSeq, exon[locus], early, line = _check_early_stop(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
+			notes += line
+			outcome += line   # written alone if nothing was searched for
 			if early == INTERRUPTED:
 				cdsGood = False
 				gffNote = "note=Stop codon interrupts coding sequence. "
-				notes += "- The coding sequence is interrupted by a stop codon\n"
-			elif early == CUT:
-				line = _early_stop_note(cdsSeq, bestProt, sequence)
-				notes += line
-				outcome += line   # written alone if nothing was searched for
 
 			if not len(cdsSeq) % 3 == 0:
 				cdsGood = False
@@ -1030,15 +1025,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			gffNote = ""
 			#  ******************* Check CDS integrity
 			cdsGood = True
-			cdsSeq, exon[locus], early = _check_early_stop(cdsSeq, exon[locus], locus, protSeqs)   # #300
+			cdsSeq, exon[locus], early, line = _check_early_stop(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
+			notes += line
+			outcome += line   # written alone if nothing was searched for
 			if early == INTERRUPTED:
 				cdsGood = False
 				gffNote = "note=Stop codon interrupts coding sequence. "
-				notes += "- The coding sequence is interrupted by a stop codon\n"
-			elif early == CUT:
-				line = _early_stop_note(cdsSeq, bestProt, sequence)
-				notes += line
-				outcome += line   # written alone if nothing was searched for
 
 			if not len(cdsSeq) % 3 == 0:
 				cdsGood = False

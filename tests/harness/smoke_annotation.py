@@ -66,7 +66,7 @@ DEFAULT_RESULTS = REPO / "tests" / "_results"
 # gene count (the Merlin reference gives 174 gene features).
 CANONICAL_GENES = ("UL54", "UL55", "UL75", "UL83", "UL97", "UL123", "US28")
 MIN_GENES, MAX_GENES = 150, 200
-STOP_EXPLAINED = "interrupted by a stop codon"
+STOP_EXPLAINED = "interrupted by an early stop codon"
 # Genomes whose internal-stop genes are known exactly. Maintainer, 2026-12-05: a stop in UL128 is
 # expected for the Merlin reference genome. Other genomes (merlinVar) only need every stop explained
 # in the warnings file, since their SNPs could legitimately create others.

@@ -67,13 +67,13 @@ class SanityChecks(unittest.TestCase):
         self.write(genes, prot, "A valid ORF has been found for gene UL128!\n\n", name=name)
         self.assertTrue(any("UL128" in p for p in self.h.check_annotation(self.out, name)))
         self.write(genes, prot, "A valid ORF has been found for gene UL128!\n"
-                                "- The coding sequence is interrupted by a stop codon\n\n", name=name)
+                                "- The coding sequence is interrupted by an early stop codon: 3 aa, where the best-matching known version (X) has 6\n\n", name=name)
         self.assertEqual(self.h.check_annotation(self.out, name), [])
 
     def test_merlin_reference_must_have_exactly_the_expected_internal_stops(self):
         # Maintainer, 2026-12-05: a stop in UL128 is expected for the Merlin reference genome.
         genes, prot = self.plausible()
-        stop_ok = "- The coding sequence is interrupted by a stop codon\n\n"
+        stop_ok = "- The coding sequence is interrupted by an early stop codon: 3 aa, where the best-matching known version (X) has 6\n\n"
         name = "merlin_reference.fasta"
         self.write(genes, prot, "", name=name)                         # UL128 has no stop
         self.assertTrue(any("UL128" in p for p in self.h.check_annotation(self.out, name)))

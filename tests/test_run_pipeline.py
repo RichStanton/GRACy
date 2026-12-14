@@ -21,8 +21,9 @@ class Main(unittest.TestCase):
     def main(self, *argv, result=None):
         self.runs = []
 
-        def run_all(settings, log):
+        def run_all(settings, log, **options):
             self.runs.append(settings)
+            self.options = options
             return result or fp.RunResult([], [], 0)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
@@ -67,6 +68,21 @@ class Main(unittest.TestCase):
         code = self.main("--reads", "raw", "--out", "results", "--no-host-removal",
                          result=fp.RunResult([], [("a", fp.FILTERING, "FAILED (x)")], 1))
         self.assertEqual(code, 1)
+
+    def test_resuming(self):
+        command = ("--reads", "raw", "--out", "results", "--no-host-removal")
+        self.main(*command)
+        self.assertEqual(self.options, dict(resume=False, allow_version_change=False))
+        self.main(*command, "--resume")
+        self.assertEqual(self.options, dict(resume=True, allow_version_change=False))
+        self.main(*command, "--resume", "--allow-version-change")
+        self.assertEqual(self.options, dict(resume=True, allow_version_change=True))
+
+    def test_allowing_a_version_change_is_for_a_resume(self):
+        code = self.main("--reads", "raw", "--out", "results", "--no-host-removal", "--allow-version-change")
+        self.assertEqual(code, 2)
+        self.assertIn("--allow-version-change only applies with --resume", self.err)
+        self.assertEqual(self.runs, [])
 
     def test_threads_and_memory_must_be_whole_numbers_of_at_least_1(self):
         for flag in ("--threads", "--memory-gb"):

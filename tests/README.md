@@ -287,6 +287,13 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   none. merlinVar's SNPs were simulated independently in each repeat copy, and the consensus doesn't keep
   differing copies apart (#278; ARCHITECTURE, Module 2), so these calls are expected. Not byte-compared
   with the stage goldens: the settings differ (no recoding, host removal on, a per-sample SNP reference). `--outputs <results>` re-checks an earlier run.
+  Every file in a stage folder must also be one `fullpipeline.stage_files` names, or `--resume` would leave
+  an earlier attempt's behind. `--resume` (#236, CI's mode) then starts a second run, kills it and its tools
+  with `SIGKILL` while the first sample's SPAdes runs, and resumes it with the same command. The resumed run
+  must pass the same checks, have kept the finished filtering, and deliver the same files as the first run:
+  reads, genomes, ID cards, annotation and SNP tables. Logs, plots, BAMs and VCF `##` headers are left out,
+  because they hold times and paths. The trimmed reads are compared as sorted read pairs, as host removal's
+  multi-threaded bowtie2 reorders them. It takes twice as long.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs

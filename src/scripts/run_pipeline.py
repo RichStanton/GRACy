@@ -2,10 +2,11 @@
 """Run a folder of FASTQ pairs through the whole GRACy suite in one command (#234): reads filtering,
 assembly, genotyping, annotation and SNP calling, sample by sample.
 
-Every input is checked before anything runs; the output folder must be new or empty. Each stage's
-outputs go to its own folder in --out, with run_summary.tsv (a row as each sample finishes each stage)
-and run_settings.txt (every value used). Exit code 0 if every sample completed every stage (warnings
-allowed), 1 otherwise.
+Every input is checked before anything runs. The output folder must be new or empty, or hold a run to
+carry on with --resume (#236): the same command again, after the run was killed or had failures. Each
+stage's outputs go to its own folder in --out, with run_summary.tsv (a row as each sample finishes each
+stage), run_settings.txt (every value used) and run_state.jsonl (what a resume needs). Exit code 0 if
+every sample completed every stage (warnings allowed), 1 otherwise.
 
   src/condaApp/bin/python src/scripts/run_pipeline.py --reads raw/ --out results/ \\
       --host-index /ref/GRCh38/GRCh38 --threads 16 --memory-gb 32
@@ -46,7 +47,7 @@ def main(argv=None, run_all=fullpipeline.run_all):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--reads", required=True, help="the folder of FASTQ pairs (uncompressed)")
-    parser.add_argument("--out", required=True, help="the output folder: new or empty")
+    parser.add_argument("--out", required=True, help="the output folder: new or empty, or with --resume a run's")
     host = parser.add_mutually_exclusive_group(required=True)
     host.add_argument("--host-index", help="the host genome's bowtie2 index prefix (<prefix>.1.bt2 ...)")
     host.add_argument("--no-host-removal", action="store_true", help="keep the host reads")
@@ -60,14 +61,22 @@ def main(argv=None, run_all=fullpipeline.run_all):
                         help="the conf whose assembly settings every sample uses (default: the bundled assembly.conf)")
     parser.add_argument("--genotyping-db", default=None,
                         help="the genotyping k-mer database (default: the bundled mainDB_seqs_filtered.txt)")
+    parser.add_argument("--resume", action="store_true",
+                        help="carry on the run in --out: keep the stages that finished, run the rest, then retry the "
+                             "failed ones. In a new or empty folder, start one")
+    parser.add_argument("--allow-version-change", action="store_true",
+                        help="with --resume: carry on even if GRACy has changed since the run was started")
     args = parser.parse_args(argv)
+    if args.allow_version_change and not args.resume:
+        parser.error("--allow-version-change only applies with --resume")
 
     settings = fullpipeline.RunSettings(
         reads_dir=args.reads, out_dir=args.out, host_index=args.host_index,
         installation_directory=INSTALLATION_DIRECTORY, threads=args.threads, memory_gb=args.memory_gb,
         adapter1=args.adapter1, adapter2=args.adapter2, assembly_template=args.assembly_template,
         genotyping_db=args.genotyping_db)
-    result = run_all(settings, log=lambda text: print(text, end="", flush=True))
+    result = run_all(settings, log=lambda text: print(text, end="", flush=True), resume=args.resume,
+                     allow_version_change=args.allow_version_change)
     if result.problems:
         sys.stderr.write("Nothing was run:\n" + "".join("  %s\n" % p for p in result.problems))
     return result.exit_code

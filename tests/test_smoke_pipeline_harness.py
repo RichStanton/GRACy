@@ -5,7 +5,9 @@ genome, on either strand, is a repeat copy's difference, not the sample's)."""
 import os
 import random
 import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(REPO, "tests", "harness"))
@@ -44,6 +46,31 @@ class InRepeat(unittest.TestCase):
         calls = {(250, "A", "G"), (600, "C", "T")}
         unique, repeats = sp.split_by_repeats(calls, self.genome)
         self.assertEqual((unique, repeats), ({(250, "A", "G")}, {(600, "C", "T")}))
+
+
+class TrimmedReadsCompared(unittest.TestCase):
+    """--resume's comparison (#236): host removal reorders the pairs, and nothing else may differ."""
+
+    PAIRS = [("AAAA", "CCCC"), ("GGGG", "TTTT"), ("ACGT", "TGCA")]
+
+    def delivered(self, pairs):
+        with tempfile.TemporaryDirectory() as out:
+            folder = Path(out) / "1_readsFiltering"
+            folder.mkdir()
+            for mate in (0, 1):
+                (folder / ("s1_nh_tr_%d.fastq" % (mate + 1))).write_text(
+                    "".join("@r\n%s\n+\nIIII\n" % pair[mate] for pair in pairs))
+            return sp.deliverables(Path(out))
+
+    def test_another_order_is_the_same(self):
+        self.assertEqual(self.delivered(self.PAIRS), self.delivered(self.PAIRS[::-1]))
+
+    def test_a_lost_pair_differs(self):
+        self.assertNotEqual(self.delivered(self.PAIRS), self.delivered(self.PAIRS[:2]))
+
+    def test_mates_swapped_between_pairs_differ(self):
+        swapped = [("AAAA", "TTTT"), ("GGGG", "CCCC"), ("ACGT", "TGCA")]
+        self.assertNotEqual(self.delivered(self.PAIRS), self.delivered(swapped))
 
 
 if __name__ == "__main__":

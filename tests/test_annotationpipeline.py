@@ -1087,7 +1087,8 @@ class OneParagraphPerLocus(AMissingGene):
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
         self.assertEqual(read["warn"], self.REFINED_SEARCH +
                          "An incomplete ORF for gene A after prediction refinement!\n"
-                         "- The coding sequence is interrupted by a stop codon\n\n"
+                         "- The coding sequence is interrupted by an early stop codon: 5 aa, where the best-matching known "
+                         "version (A1) has 50\n\n"
                          "A valid ORF has been found for gene B!\n\n")
 
     def test_a_refined_locus_whose_cds_fails_with_a_frameshift(self):
@@ -1096,7 +1097,8 @@ class OneParagraphPerLocus(AMissingGene):
                                   attributes={("A", True): [FRAMESHIFT]})
         self.assertEqual(read["warn"], self.REFINED_SEARCH +
                          "An incomplete ORF for gene A after prediction refinement!\n"
-                         "- The coding sequence is interrupted by a stop codon\n"
+                         "- The coding sequence is interrupted by an early stop codon: 5 aa, where the best-matching known "
+                         "version (A1) has 50\n"
                          "Frameshift in exon 40-72 (1 frameshift, from exonerate)\n\n"
                          "A valid ORF has been found for gene B!\n\n")
         self.assertEqual(ctx.warnings, ["1 locus with frameshifts: A"])
@@ -1109,7 +1111,8 @@ class OneParagraphPerLocus(AMissingGene):
         ctx, read = self.annotate("found", a_model_length=50, sequence=genome, span=span)
         self.assertEqual(read["warn"], "The prediction was not successful! Now attempting a refinement....\n"
                                        "An incomplete ORF for gene A after prediction refinement!\n"
-                                       "- The coding sequence is interrupted by a stop codon\n\n"
+                                       "- The coding sequence is interrupted by an early stop codon: 5 aa, where the best-matching known "
+                         "version (A1) has 50\n\n"
                                        "A valid ORF has been found for gene B!\n\n")
 
 

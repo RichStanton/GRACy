@@ -291,7 +291,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   with `SIGKILL` while the first sample's SPAdes runs, and resumes it with the same command. The resumed run
   must pass the same checks, have kept the finished filtering, and deliver the same files as the first run:
   reads, genomes, ID cards, annotation and SNP tables. Logs, plots, BAMs and VCF `##` headers are left out,
-  because they hold times and paths. It takes twice as long.
+  because they hold times and paths. The trimmed reads are compared as sorted read pairs, as host removal's
+  multi-threaded bowtie2 reorders them. It takes twice as long.
 
 `tests/harness/compare_scaffold_builder.sh` (#17) runs the Python 3 port of `scaffold_builder.py`
 against the Python 2 original (from git) with real nucmer on three real stage-3 inputs

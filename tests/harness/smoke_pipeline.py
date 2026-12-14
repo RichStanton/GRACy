@@ -119,9 +119,19 @@ def kill_during_assembly(command, out):
     return [] if (out / "run_state.jsonl").is_file() else ["the killed run left no run_state.jsonl"]
 
 
+def read_pairs(read1, read2):
+    """A FASTQ pair's read pairs, sorted: host removal's multi-threaded bowtie2 reorders them between runs
+    of the same command. Each read stays with its mate, so one lost, changed or wrongly paired shows."""
+    files = []
+    for path in (read1, read2):
+        lines = path.read_text().splitlines()
+        files.append(["\n".join(lines[i:i + 4]) for i in range(0, len(lines), 4)])
+    return len(files[0]), len(files[1]), sorted(zip(*files))
+
+
 def deliverables(out):
     """Every result file of a run, with its text: {out} for the output folder, VCF headers left out (they
-    hold commands and dates)."""
+    hold commands and dates). The trimmed reads are compared as read pairs, in any order."""
     found = {}
     for path in sorted(out.rglob("*")):
         name = str(path.relative_to(out))
@@ -129,6 +139,11 @@ def deliverables(out):
             continue
         # The sample folders of assembly hold its logs and working files; the rest of the logs say when.
         if name.startswith("2_assembly/") and name.count("/") > 1 or path.name.endswith("_logFile.txt") or name == "run_settings.txt":
+            continue
+        if name.endswith("_nh_tr_2.fastq"):
+            continue   # compared with its read 1 file
+        if name.endswith("_nh_tr_1.fastq"):
+            found[name] = read_pairs(path, path.with_name(path.name[:-len("1.fastq")] + "2.fastq"))
             continue
         text = path.read_text().replace(str(out), "{out}")
         if path.suffix == ".vcf":

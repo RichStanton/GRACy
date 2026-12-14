@@ -198,6 +198,51 @@ def translate_cds(cds, locus):
 	return protein
 
 
+CUT, INTERRUPTED = "cut", "interrupted"   # what _check_early_stop did with a gene's early stop
+
+
+def _cut_exons(exons, length):
+	"""`exons` ((start, end, strand), in genome order, without the gene's stop codon) cut to the first
+	`length` coding bases from the gene's start, whose last three are an early stop codon (#300). The stop
+	isn't included, as the GFF writer adds 3 bases to the last exon: one that holds only part of the stop
+	comes back with its end before its start."""
+	strand = exons[0][2]
+	kept, left = [], length
+	for start, end, _ in (exons if strand == "+" else reversed(exons)):   # as the gene is read
+		start, end = int(start), int(end)
+		take = min(left, end-start+1)
+		kept.append([start, start+take-1] if strand == "+" else [end-take+1, end])
+		left -= take
+		if left == 0:
+			break
+	if strand == "+":
+		kept[-1][1] -= 3
+	else:
+		kept[-1][0] += 3
+		kept.reverse()
+	return [(start, end, strand) for start, end in kept]
+
+
+def _check_early_stop(cdsSeq, exons, locus, protSeqs):
+	"""(cdsSeq, exons, outcome) for a gene's first early stop codon (#300): None without one. If the protein
+	it leaves matches 80% of any of the locus's models, the gene ends there: the CDS and exons come back
+	cut. If not, the stop interrupts the gene, and nothing after it is looked at."""
+	for a in range(0, len(cdsSeq)-3, 3):
+		if cdsSeq[a:a+3] in ("TAA", "TGA", "TAG"):
+			protein = translate_cds(cdsSeq[:a+3], locus)
+			if any(_local_identity_score(protein, model.seq) / float(len(model.seq)) >= 0.8
+			       for model in protSeqs.values()):
+				return cdsSeq[:a+3], _cut_exons(exons, a+3), CUT
+			return cdsSeq, exons, INTERRUPTED
+	return cdsSeq, exons, None
+
+
+def _early_stop_note(cdsSeq, model, modelSeq):
+	"""The warnings file's line for a gene cut at an early stop (#300); `cdsSeq` ends with that stop."""
+	return ("- Ends at an early stop codon: %d aa, where the best-matching known version (%s) has %d\n"
+	        % (len(cdsSeq)//3-1, model, len(modelSeq)))
+
+
 class _CheckedGff:
 	"""The GFF file, refusing a feature outside 1..genome length (#212): after the bounded searches only
 	a bug can write one, so it fails the genome loudly (ADR-0004) rather than write invalid GFF."""
@@ -565,59 +610,13 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		gffNote = ""
 		#  ******************* Check CDS integrity
 		cdsGood = True
-		plausablePrediction = True
-		for a in range(0,len(cdsSeq)-3,+3):
-			if cdsSeq[a:a+3] == "TAA" or cdsSeq[a:a+3] == "TGA" or cdsSeq[a:a+3] == "TAG":
-				# Check if the shorter sequence is compatible with one of the models
-				newProtLen = float(a)/3.0
-				plausablePrediction = False
-				newProt = translate_cds(cdsSeq[:a+3], locus)
-				for protein in protSeqs:
-					score = _local_identity_score(newProt, protSeqs[protein].seq)
-					if score / float(len(protSeqs[protein].seq)) >= 0.8:
-						plausablePrediction = True
-						if exon[locus][0][2]=="+":  #Check it if the strand is positive
-							newmRNALength = 0
-							newExonSet = {}
-							if not locus in newExonSet:
-								newExonSet[locus] = []
-							for item in exon[locus]:
-								if int(item[1])-int(item[0]) + newmRNALength > a+3:
-									newExonSet[locus].append((int(item[0]),int(item[0]) + a - newmRNALength -1 ,item[2]))
-									exon[locus] = newExonSet[locus]
-									gene[locus] = (int(gene[locus][0]),int(item[0]) + a - newmRNALength -1 ,gene[locus][2])
-									break
-								else:
-									newmRNALength += int(item[1]) - int(item[0])
-									newExonSet[locus].append((int(item[0]),int(item[1]),item[2]))
-							cdsSeq = cdsSeq[:a+3]
-						else:  #Check it if the strand is negative
-							newmRNALength = 0
-							newExonSet = {}
-							if not locus in newExonSet:
-								newExonSet[locus] = []
-							for a in range(len(exon[locus])-1,-1,-1):
-								if int(exon[locus][a][1])-int(exon[locus][a][0]) + newmRNALength > a+3:
-									newExonSet[locus].append((int(exon[locus][a][1]) - a  + newmRNALength, int(exon[locus][a][1]),exon[locus][a][2]))
-									exon[locus] = newExonSet[locus]
-									break
-
-								else:
-									newmRNALength = int(exon[locus][a][1]) - int(exon[locus][a][0])
-									newExonSet[locus].append((int(exon[locus][a][0]),int(exon[locus][a][1]),exon[locus][a][2]))
-							cdsSeq = cdsSeq[:a+3]
-							exon[locus][0] = (exon[locus][0][0], exon[locus][0][1]-6,exon[locus][0][2])
-						break
-					else:
-						plausablePrediction = False
-
-				if plausablePrediction == False:
-					break
-
-		if plausablePrediction == False:
+		cdsSeq, exon[locus], early = _check_early_stop(cdsSeq, exon[locus], locus, protSeqs)   # #300
+		if early == INTERRUPTED:
 			cdsGood = False
 			gffNote = "note=Stop codon interrupts coding sequence. "
 			notes += "- The coding sequence is interrupted by a stop codon\n"
+		elif early == CUT:
+			notes += _early_stop_note(cdsSeq, bestProt, sequence)
 
 		if not len(cdsSeq)%3 == 0:
 			cdsGood = False
@@ -960,71 +959,15 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			gffNote = ""
 			#  ******************* Check CDS integrity
 			cdsGood = True
-			plausablePrediction = True
-
-			for a in range(0, len(cdsSeq)-3, +3):
-				plausablePrediction = True
-				if cdsSeq[a:a+3] == "TAA" or cdsSeq[a:a+3] == "TGA" or cdsSeq[a:a+3] == "TAG":
-					# Check if the shorter sequence is compatible with one of the models
-					newProtLen = float(a)/3.0
-					plausablePrediction = False
-					newProt = translate_cds(cdsSeq[:a+3], locus)
-					for protein in protSeqs:
-						score = _local_identity_score(newProt, protSeqs[protein].seq)
-						if score / float(len(protSeqs[protein].seq)) >= 0.8:
-							plausablePrediction = True
-							# Check it if the strand is positive
-							if exon[locus][0][2] == "+":
-								newmRNALength = 0
-								newExonSet = {}
-								if not locus in newExonSet:
-									newExonSet[locus] = []
-								for item in exon[locus]:
-									if int(item[1])-int(item[0]) + newmRNALength > a+3:
-										newExonSet[locus].append(
-											(int(item[0]), int(item[0]) + a - newmRNALength - 1, item[2]))
-										exon[locus] = newExonSet[locus]
-										gene[locus] = (int(gene[locus][0]), int(
-											item[0]) + a - newmRNALength - 1, gene[locus][2])
-										break
-									else:
-										newmRNALength += int(
-											item[1]) - int(item[0])
-										newExonSet[locus].append(
-											(int(item[0]), int(item[1]), item[2]))
-								cdsSeq = cdsSeq[:a+3]
-							else:  # Check it if the strand is negative
-								newmRNALength = 0
-								newExonSet = {}
-								if not locus in newExonSet:
-									newExonSet[locus] = []
-								for a in range(len(exon[locus])-1, -1, -1):
-									if int(exon[locus][a][1])-int(exon[locus][a][0]) + newmRNALength > a+3:
-										newExonSet[locus].append(
-											(int(exon[locus][a][1]) - a + newmRNALength, int(exon[locus][a][1]), exon[locus][a][2]))
-										exon[locus] = newExonSet[locus]
-										break
-
-									else:
-										newmRNALength = int(
-											exon[locus][a][1]) - int(exon[locus][a][0])
-										newExonSet[locus].append(
-											(int(exon[locus][a][0]), int(exon[locus][a][1]), exon[locus][a][2]))
-								cdsSeq = cdsSeq[:a+3]
-								exon[locus][0] = (
-									exon[locus][0][0], exon[locus][0][1]-6, exon[locus][0][2])
-							break
-						else:
-							plausablePrediction = False
-
-					if plausablePrediction == False:
-						break
-
-			if plausablePrediction==False:
-
+			cdsSeq, exon[locus], early = _check_early_stop(cdsSeq, exon[locus], locus, protSeqs)   # #300
+			if early == INTERRUPTED:
 				cdsGood = False
 				gffNote = "note=Stop codon interrupts coding sequence. "
 				notes += "- The coding sequence is interrupted by a stop codon\n"
+			elif early == CUT:
+				line = _early_stop_note(cdsSeq, bestProt, sequence)
+				notes += line
+				outcome += line   # written alone if nothing was searched for
 
 			if not len(cdsSeq) % 3 == 0:
 				cdsGood = False
@@ -1087,62 +1030,15 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 			gffNote = ""
 			#  ******************* Check CDS integrity
 			cdsGood = True
-			plausablePrediction = True
-			for a in range(0, len(cdsSeq)-3, +3):
-				if cdsSeq[a:a+3] == "TAA" or cdsSeq[a:a+3] == "TGA" or cdsSeq[a:a+3] == "TAG":
-					# Check if the shorter sequence is compatible with one of the models
-					newProtLen = float(a)/3.0
-					plausablePrediction = False
-					newProt = translate_cds(cdsSeq[:a+3], locus)
-					for protein in protSeqs:
-						score = _local_identity_score(newProt, protSeqs[protein].seq)
-						if score / float(len(protSeqs[protein].seq)) >= 0.8:
-							plausablePrediction = True
-							# Check it if the strand is positive
-							if exon[locus][0][2] == "+":
-								newmRNALength = 0
-								newExonSet = {}
-								if not locus in newExonSet:
-									newExonSet[locus] = []
-								for item in exon[locus]:
-									if int(item[1])-int(item[0]) + newmRNALength > a+3:
-										newExonSet[locus].append(
-											(int(item[0]), int(item[0]) + a - newmRNALength - 1, item[2]))
-										exon[locus] = newExonSet[locus]
-										gene[locus] = (int(gene[locus][0]), int(
-											item[0]) + a - newmRNALength - 1, gene[locus][2])
-										break
-									else:
-										newmRNALength += int(
-											item[1]) - int(item[0])
-										newExonSet[locus].append(
-											(int(item[0]), int(item[1]), item[2]))
-								cdsSeq = cdsSeq[:a+3]
-							else:  # Check it if the strand is negative
-								newmRNALength = 0
-								newExonSet = {}
-								if not locus in newExonSet:
-									newExonSet[locus] = []
-								for a in range(len(exon[locus])-1, -1, -1):
-									if int(exon[locus][a][1])-int(exon[locus][a][0]) + newmRNALength > a+3:
-										newExonSet[locus].append(
-											(int(exon[locus][a][1]) - a + newmRNALength, int(exon[locus][a][1]), exon[locus][a][2]))
-										exon[locus] = newExonSet[locus]
-										break
-
-									else:
-										newmRNALength = int(
-											exon[locus][a][1]) - int(exon[locus][a][0])
-										newExonSet[locus].append(
-											(int(exon[locus][a][0]), int(exon[locus][a][1]), exon[locus][a][2]))
-								cdsSeq = cdsSeq[:a+3]
-								exon[locus][0] = (
-									exon[locus][0][0], exon[locus][0][1]-6, exon[locus][0][2])
-							break
-			if plausablePrediction==False:
+			cdsSeq, exon[locus], early = _check_early_stop(cdsSeq, exon[locus], locus, protSeqs)   # #300
+			if early == INTERRUPTED:
 				cdsGood = False
 				gffNote = "note=Stop codon interrupts coding sequence. "
 				notes += "- The coding sequence is interrupted by a stop codon\n"
+			elif early == CUT:
+				line = _early_stop_note(cdsSeq, bestProt, sequence)
+				notes += line
+				outcome += line   # written alone if nothing was searched for
 
 			if not len(cdsSeq) % 3 == 0:
 				cdsGood = False

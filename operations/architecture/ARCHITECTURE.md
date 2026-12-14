@@ -511,6 +511,15 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   moved 5 codons or more; pass 2 doesn't. Both passes' searches behave alike on both strands (#223:
   pass 2's positive-strand downstream start search read empty codons, so it never found a start; the
   positive-strand stop search moved the first exon's end, not the last's, stretching spliced genes).
+  **Early stops** (#300): `_check_early_stop` looks at the CDS's first in-frame stop before the end. If
+  the protein up to it matches 80% of any distinct model, the gene ends there; if not, the stop
+  interrupts the gene (a pseudogene), and no later stop is tried. `_cut_exons` shortens the exons, the
+  same way for both strands, to the bases the CDS keeps. Both passes use the two functions, and write a
+  line giving the shortened and the picked model's lengths (`_early_stop_note`), also when the refinement
+  writes only its outcome. Before, there were three copies: on the minus strand each reused the stop's
+  position as its exon counter, leaving a gene 4 bases long with the CDS `ATG`, and on the plus strand
+  the end could be a base or more out in a spliced gene. Exons in `_annotate_locus` don't include the
+  stop codon; the GFF writer adds its 3 bases to the last one.
 - **proteins** (`_proteins`, `_refine_gff`): translates the CDSs, then rewrites the GFF with one gene
   and mRNA line per locus spanning its exons.
 - Annotates long non-coding RNAs (`lncRNA_annotation.py` vs `lncRNAs.fasta`)

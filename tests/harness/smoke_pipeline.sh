@@ -1,7 +1,7 @@
 #!/bin/bash
 # smoke_pipeline.sh — end-to-end smoke test of the one-command pipeline (#234). Thin wrapper around
 # smoke_pipeline.py: bundled interpreter, outer time budget. Memory-heavy (assembly): run it alone.
-# Usage: bash tests/harness/smoke_pipeline.sh [--run-dir DIR] [--threads N] [--memory-gb N] [--outputs DIR]
+# Usage: bash tests/harness/smoke_pipeline.sh [--resume] [--run-dir DIR] [--threads N] [--memory-gb N] [--outputs DIR]
 set -u
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$REPO/src/condaApp/bin/python"   # GRACy's own Python (#193)

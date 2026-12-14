@@ -46,6 +46,7 @@ and a run started from the genomes' folder moved the genome and the decoys into 
 
 import argparse
 import gzip
+import re
 import shutil
 import sys
 import tempfile
@@ -66,11 +67,14 @@ DEFAULT_RESULTS = REPO / "tests" / "_results"
 # gene count (the Merlin reference gives 174 gene features).
 CANONICAL_GENES = ("UL54", "UL55", "UL75", "UL83", "UL97", "UL123", "US28")
 MIN_GENES, MAX_GENES = 150, 200
+PSEUDOGENE_LINE = "Gene %s is a pseudogene!\n"          # a pseudogene's outcome (#302), then why
 STOP_EXPLAINED = "interrupted by an early stop codon"
 # Genomes whose internal-stop genes are known exactly. Maintainer, 2026-12-05: a stop in UL128 is
 # expected for the Merlin reference genome. Other genomes (merlinVar) only need every stop explained
 # in the warnings file, since their SNPs could legitimately create others.
 EXPECTED_INTERNAL_STOPS = {"merlin_reference.fasta": {"UL128"}}
+# What the batch summary says about a genome whose annotation is known exactly (#302).
+EXPECTED_WARNINGS = {"merlin_reference.fasta": "1 pseudogene: UL128"}
 
 
 # --- Pure parts ---------------------------------------------------------------------------------
@@ -96,6 +100,23 @@ def _fasta(path):
     return records
 
 
+def _genes(out_dir, genome):
+    """({gene: coding sequence}, the pseudogenes) from the CDS file, without its non-coding RNAs. The
+    proteins file leaves pseudogenes out (#302), so internal stops are looked for here."""
+    out_dir = Path(out_dir)
+    gff = out_dir / (genome + "_annotation.gff")
+    rnas = {line.split("\tID=")[1].split("_mRNA;")[0] for line in (gff.read_text().splitlines() if gff.is_file() else ())
+            if "\tlncRNA\t" in line}
+    cds = out_dir / (genome + "_cds.fasta")
+    pseudo = {line[1:].split()[0] for line in cds.read_text().splitlines() if line.startswith(">") and "Pseudo" in line}
+    return {name: seq for name, seq in _fasta(cds).items() if name not in rnas}, pseudo
+
+
+def _translate(cds):
+    from Bio.Seq import Seq
+    return str(Seq(cds[:len(cds) - len(cds) % 3]).translate())
+
+
 def check_annotation(out_dir, genome):
     """Problems with one genome's annotation; [] if plausible."""
     out_dir = Path(out_dir)
@@ -119,42 +140,58 @@ def check_annotation(out_dir, genome):
     paragraphs = ms.canonical_paragraphs(files["_annotationWarnings.txt"].read_text()).split("\n\n")
     stopped = set()
     expected = EXPECTED_INTERNAL_STOPS.get(Path(genome).name)
-    for name, seq in _fasta(files["_proteins.fasta"]).items():
-        if "*" in seq.rstrip("*"):
-            gene = name.split("_")[0]
+    coding, pseudo = _genes(out_dir, genome)
+    for gene, seq in coding.items():
+        if "*" in _translate(seq).rstrip("*"):
             stopped.add(gene)
-            # For the reference, every stop must also be reported in the warnings. Other genomes are
-            # checked against the reference instead (check_stops_against_reference): the module
-            # doesn't word every warning the same way for genes whose model it refined.
-            explained = any(("gene %s!" % gene) in p and STOP_EXPLAINED in p for p in paragraphs)
-            if expected is not None and not explained:
-                problems.append("%s: protein %s has an internal stop that the warnings don't explain" % (genome, name))
+            if not any(PSEUDOGENE_LINE % gene in p and STOP_EXPLAINED in p for p in paragraphs):
+                problems.append("%s: gene %s has an internal stop that the warnings don't explain" % (genome, gene))
+    proteins = set(_fasta(files["_proteins.fasta"]))
+    if proteins != set(coding) - pseudo:   # #302: pseudogenes have no protein, every other gene has one
+        problems.append("%s: the proteins file should have every gene but the pseudogenes; it differs in %s"
+                        % (genome, ", ".join(sorted(proteins ^ (set(coding) - pseudo)))))
     if expected is not None and stopped != expected:
         problems.append("%s: genes with an internal stop are %s; expected exactly %s"
                         % (genome, sorted(stopped) or "none", sorted(expected)))
     return problems
 
 
+FLANK = 5               # codons either side of an internal stop that are compared with the reference's
+MIN_FLANK_IDENTITY = 0.8
+
+
+def _codons(cds):
+    return [cds[i:i + 3] for i in range(0, len(cds) - 2, 3)]
+
+
 def check_stops_against_reference(out_dir, genome, reference):
-    """Each internal stop in `genome` must be inherited from `reference` (same stop there) or sit at
-    a codon that differs from the reference's, i.e. a SNP made it. Problems; [] if all explained."""
-    out_dir = Path(out_dir)
-    prot, cds = _fasta(out_dir / (genome + "_proteins.fasta")), _fasta(out_dir / (genome + "_cds.fasta"))
-    ref_prot, ref_cds = _fasta(out_dir / (reference + "_proteins.fasta")), _fasta(out_dir / (reference + "_cds.fasta"))
+    """Each internal stop in `genome` must be one a SNP made, or that `reference` has too: the codons
+    around it must be the reference gene's, in its reading frame. A stop anywhere else comes from a
+    misplaced or out-of-frame model. Problems; [] if all explained. (#302: the pipeline's proteins were
+    compared with its codons, but they no longer include the genes with stops.)"""
+    genes, ref_genes = _genes(out_dir, genome)[0], _genes(out_dir, reference)[0]
     problems = []
-    for name, seq in sorted(prot.items()):
-        core = seq.rstrip("*")
-        for i, aa in enumerate(core):
-            if aa != "*":
-                continue
-            if name not in ref_prot:
-                problems.append("%s: %s has an internal stop (aa %d) but %s has no %s" % (genome, name, i + 1, reference, name))
-                break
-            inherited = i < len(ref_prot[name]) and ref_prot[name][i] == "*"
-            codon, ref_codon = cds.get(name, "")[3 * i:3 * i + 3], ref_cds.get(name, "")[3 * i:3 * i + 3]
-            if not inherited and (not codon or codon == ref_codon):
-                problems.append("%s: %s has an internal stop at aa %d where its codon (%s) matches %s's (%s): not a SNP"
-                                % (genome, name, i + 1, codon or "?", reference, ref_codon or "?"))
+    for name, cds in sorted(genes.items()):
+        codons = _codons(cds.upper())
+        if codons and codons[-1] in STOP_CODONS:
+            codons.pop()
+        stops = [i for i, codon in enumerate(codons) if codon in STOP_CODONS]
+        if stops and name not in ref_genes:
+            problems.append("%s: %s has an internal stop (aa %d) but %s has no %s" % (genome, name, stops[0] + 1, reference, name))
+            continue
+        ref = _codons(ref_genes.get(name, "").upper())
+        for i in stops:
+            around = [j for j in range(max(0, i - FLANK), min(len(codons), i + FLANK + 1)) if j != i]
+            seen = "".join(codons[j] for j in around)
+
+            def identity(shift):   # with `genome`'s codon j at the reference's j + shift: the start may have moved
+                if min(around) + shift < 0 or max(around) + shift >= len(ref):
+                    return 0
+                there = "".join(ref[j + shift] for j in around)
+                return sum(a == b for a, b in zip(seen, there)) / float(len(seen))
+            if not around or max(identity(k) for k in range(-len(codons), len(ref) + 1)) < MIN_FLANK_IDENTITY:
+                problems.append("%s: %s has an internal stop at aa %d where its codons aren't %s's: not a SNP"
+                                % (genome, name, i + 1, reference))
     return problems
 
 
@@ -380,15 +417,30 @@ def write_broken_genome(folder):
 
 
 def check_batch(out_dir, ok, failed):
-    """Problems with the batch outcome: the summary's count, a FAILED marker naming the stage and the
-    input check's GenomeFileError, and no annotation for each failed genome, no marker for the others. [] if as expected."""
+    """Problems with the batch outcome: the summary's counts, and its warnings (#302: every pseudogene
+    named, pointing to the warnings file); a FAILED marker naming the stage and the input check's
+    GenomeFileError, and no annotation for each failed genome, no marker for the others. [] if as expected."""
     out_dir = Path(out_dir)
     problems = []
     summary = out_dir / "batch_summary.txt"
-    want = "%d of %d samples completed." % (len(ok), len(ok) + len(failed))
-    first = summary.read_text().splitlines()[0] if summary.is_file() else "(no batch_summary.txt)"
-    if first != want:
-        problems.append("batch summary says %r, expected %r" % (first, want))
+    text = summary.read_text() if summary.is_file() else "(no batch_summary.txt)"
+    warned = {line.split(": ", 1)[0].strip(): line.split(": ", 1)[1]
+              for line in text.partition("Completed with warnings:\n")[2].splitlines()}
+    want = "%d of %d samples completed" % (len(ok), len(ok) + len(failed))
+    want += ", %d with warnings." % len(warned) if warned else "."
+    if text.splitlines()[0] != want:
+        problems.append("batch summary says %r, expected %r" % (text.splitlines()[0], want))
+    for g in ok:
+        pseudo = _genes(out_dir, g)[1]
+        warnings, _, where = warned.get(g, "").rpartition(" (see ")
+        listed = [w.split(": ")[1].split(", ") for w in warnings.split("; ") if re.match(r"\d+ pseudogenes?: ", w)]
+        if sorted(sum(listed, [])) != sorted(pseudo):
+            problems.append("%s: the batch summary's pseudogenes are %s, the CDS file's %s"
+                            % (g, listed or "none", sorted(pseudo) or "none"))
+        if g in EXPECTED_WARNINGS and warnings != EXPECTED_WARNINGS[g]:
+            problems.append("%s: the batch summary says %r, expected %r" % (g, warnings, EXPECTED_WARNINGS[g]))
+        if warnings and not where.endswith("/" + g + "_annotationWarnings.txt)"):
+            problems.append("%s: the batch summary points to %r, not the warnings file" % (g, where))
     for g in failed:
         marker = out_dir / (g + "_FAILED")
         text = marker.read_text() if marker.is_file() else ""

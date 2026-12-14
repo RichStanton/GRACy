@@ -41,29 +41,27 @@ walkthrough](06-de-novo-assembly.md#walkthrough). It takes about 10 minutes.
 
 ![The annotation window, ready to run the walkthrough](img/annotation-window.png)
 
-4. Press **Run**, and wait for the message **2 of 2 samples completed**.
+4. Press **Run**, and wait for the message **2 of 2 samples completed, 2 with warnings**. The warnings are
+   expected, and are explained below.
 
 The output folder now has six files for each genome, and the batch summary. Both genomes have all 170
 protein-coding genes and all 4 RNAs.
 
-Open `merlin_genome.fasta_annotationWarnings.txt`. Nearly every line says that a valid ORF (open reading
+The batch summary has one warning for `merlin_genome.fasta`: `1 pseudogene: UL128`. To see why, open
+`merlin_genome.fasta_annotationWarnings.txt`. Nearly every line says that a valid ORF (open reading
 frame) has been found, which is what you want. `UL128` is the exception:
 
 ```
-A valid ORF has been found for gene UL128!
+Gene UL128 is a pseudogene!
 - The coding sequence is interrupted by an early stop codon: 130 aa, where the best-matching known version (UL128_tr|Q6SX08|Q6SX08_HCMV) has 171
 ```
 
-This is correct. The Merlin reference genome has a known mutation that breaks `UL128`, so `UL128` is a
-pseudogene here.
+This is correct. The Merlin reference genome has a known mutation that breaks `UL128`.
 
-Now open the same file for `merlinVar`. It has 72 pseudogenes. This is because `merlinVar` isn't a real
+Now look at the summary for `merlinVar`. It has 72 pseudogenes. This is because `merlinVar` isn't a real
 virus: it was made by changing about 4,000 bases of Merlin at random, and many of the changes broke a
 gene. **A real strain never looks like this.** In the eight published strains we tried, there were never
 more than two pseudogenes.
-
-The batch summary mentions none of these pseudogenes. It only reports [missing genes and
-frameshifts](#what-the-batch-summary-leaves-out), so always look at the warnings file as well.
 
 ## Inputs and settings
 
@@ -107,11 +105,11 @@ Each result's name starts with the full name of the genome file, such as
 |:---|:---|
 | `…_annotation.gff` | **The annotation:** the position of every gene. |
 | `…_cds.fasta` | The coding sequence of each gene, with its introns removed, and the sequences of the four RNAs. |
-| `…_proteins.fasta` | The protein of each gene. |
+| `…_proteins.fasta` | The protein of each gene, except pseudogenes. |
 | `…_annotationWarnings.txt` | **The warnings file:** how the search for each gene went. |
 | `…_logFile.txt` | The log: when each step ran, and any missing genes. |
 | `…_tools.log` | Every command run, with what it printed. |
-| `batch_summary.txt` | How each genome ended, with any missing genes and frameshifts. |
+| `batch_summary.txt` | How each genome ended, with [its missing, broken and unusual genes](#what-the-batch-summary-says). |
 
 [SNP calling](08-snp-calling.md) uses the annotation and the coding sequences. GRACy doesn't make a
 GenBank file.
@@ -145,8 +143,7 @@ genes are found, but their effect on the protein isn't.
 In both files, each name line has the gene and its strand, such as `>UL55 -`. The sequence of a gene on
 the minus strand is already reversed, so it can be read from start to stop.
 
-- **`*` in a protein is a stop codon.** One at the end is normal. One in the middle means that the gene
-  is a pseudogene.
+- **`*` in a protein is a stop codon,** and is always at the end.
 - **`X` in a protein is an unknown amino acid,** from an `N` in the genome. GRACy gives no warning for
   these.
 - **No `*` at the end** usually means nothing. When GRACy had to search for the stop codon, it leaves
@@ -155,8 +152,8 @@ the minus strand is already reversed, so it can be read from start to stop.
 - **RNA sequences are not reversed.** RNA1.2, RNA2.7 and RNA5.0 are on the minus strand, and are written
   as they read along the genome. Reverse-complement them to get the RNA's own sequence.
 
-Pseudogenes are in both files, with `Pseudo` in their name line. Leave them out if you compare proteins
-between strains.
+**Pseudogenes are left out of the proteins file.** Their coding sequences are in the other file, with
+`Pseudo` in the name line. Incomplete and shortened genes are in both files.
 
 ## Reading the results
 
@@ -169,9 +166,10 @@ the paragraphs that say something more than "A valid ORF has been found".
 
 | Outcome | What it means |
 |:---|:---|
-| `A valid ORF has been found for gene …` | The gene has a start, a stop and a normal length. Check that no line about the coding sequence follows. |
+| `A valid ORF has been found for gene …` | The gene has a start, a stop and a normal length. If a line about an early stop follows, the gene is [shortened](#shortened-genes). |
 | `A valid ORF for gene … after prediction refinement!` | The same, but it took the second, slower try. This is as good as the first. |
 | `An incomplete ORF for gene … after prediction refinement!` | The start or the stop wasn't found, or the length is unusual. The position is the best that GRACy could find. Look at this gene yourself. |
+| `Gene … is a pseudogene!` | The gene is broken. The next lines say why. |
 | `Missing gene: …` | The gene wasn't found. See [below](#missing-genes). |
 
 **Problems with the gene.** These follow the outcome:
@@ -179,8 +177,8 @@ the paragraphs that say something more than "A valid ORF has been found".
 | Line | What it means |
 |:---|:---|
 | `Ends at an early stop codon: 226 aa, where the best-matching known version (…) has 247` | The gene is shorter than usual, but still counts as valid. The lengths are in amino acids (aa). See [below](#shortened-genes). |
-| `The coding sequence is interrupted by an early stop codon: 130 aa, where the best-matching known version (…) has 171` | **The gene is a pseudogene,** even though the line above says that its ORF is valid. The first length is up to the early stop. |
-| `The coding sequence length is not multiple of 3` | Bases have been gained or lost, so the reading frame shifts. The gene is also marked as a pseudogene. |
+| `The coding sequence is interrupted by an early stop codon: 130 aa, where the best-matching known version (…) has 171` | This makes the gene a pseudogene. The first length is up to the early stop. |
+| `The coding sequence length is not multiple of 3` | Bases have been gained or lost, so the reading frame shifts. This also makes the gene a pseudogene. |
 | `Frameshift in exon 10139-11333 (1 frameshift, from exonerate)` | The reading frame changes inside this exon. See [below](#frameshifts). |
 
 **How the search went.** These come before the outcome, and only for genes whose start or stop wasn't
@@ -200,22 +198,29 @@ where it was expected:
 These lines can look alarming, but **only the outcome matters.** In Merlin, the genes `RL5A`, `RL6`,
 `UL30A` and `UL73` all have them, and all four are found correctly.
 
-### What the batch summary leaves out
+### What the batch summary says
 
-The batch summary only reports missing genes and frameshifts:
+The batch summary names every gene that isn't simply intact. For example, this is the published strain
+KP745655:
 
 ```
-sampleA_genome.fasta: 2 loci missing: UL15A, UL55; 1 locus with frameshifts: UL54
+KP745655.fasta: 1 pseudogene: RL5A; 1 shortened gene: UL9; 2 loci with frameshifts: RL5A, UL9
 ```
 
-**It doesn't report pseudogenes, incomplete genes or [shortened genes](#shortened-genes), so "completed"
-doesn't mean that every gene is intact.** To list those, run this in the output folder:
+| Phrase | What it means |
+|:---|:---|
+| `2 loci missing: …` | The genes weren't found. See [below](#missing-genes). |
+| `2 pseudogenes: …` | A stop codon interrupts the gene, or its length isn't a multiple of 3. |
+| `2 incomplete genes: …` | The start or the stop wasn't found, or the length is unusual. The gene isn't a pseudogene. |
+| `2 shortened genes: …` | The gene is valid, but ends at an early stop. See [below](#shortened-genes). |
+| `2 loci with frameshifts: …` | The reading frame changes inside the gene. See [below](#frameshifts). |
 
-```bash
-grep -E ">.*Pseudo" *_proteins.fasta
-grep "incomplete" *_annotationWarnings.txt
-grep -B1 "early stop codon" *_annotationWarnings.txt
-```
+A gene is in only one of the first four groups. One with a frameshift can be in two, as `RL5A` and `UL9` are
+here.
+
+The line ends with the place of the warnings file, which explains each gene. **Expect some warnings:** all
+eight strains in [What to expect](#what-to-expect) had at least one. They are about the genes, and don't mean
+that the run went wrong.
 
 ### Missing genes
 
@@ -252,7 +257,8 @@ says which files to open).
 
 **A gene with a frameshift can still be listed as valid.** The wrong frame soon runs into a stop codon.
 If enough of the protein is left, GRACy accepts it, as with any [shortened
-gene](#shortened-genes). So check the protein of every gene that the summary lists with a frameshift.
+gene](#shortened-genes). So check the protein of every gene that the summary lists with a frameshift, unless
+it is also a pseudogene.
 
 ### Shortened genes
 
@@ -275,7 +281,7 @@ A valid ORF has been found for gene US9!
 ```
 
 **A valid gene can still have lost up to about a fifth of its protein,** and GRACy can't tell whether what is
-left works. So look at every `Ends at an early stop codon` line, above all for the genes that matter to you.
+left works. So look at the genes that the batch summary calls shortened, above all those that matter to you.
 The best-matching version can itself be unusually long, so check the gene's length in Merlin too.
 
 ### What to expect
@@ -290,9 +296,9 @@ strain had:
 | Pseudogenes | 0 to 2 |
 | Incomplete | 0 to 3, most often `RL5A` or `RL6` |
 | With a frameshift | 0 to 2 |
-| Valid, but ending at an early stop | 0 or 1 |
+| Shortened | 0 or 1 |
 
-The genes that were valid but ended at an early stop were `UL9` (194 amino acids, where the best-matching
+The shortened genes were `UL9` (194 amino acids, where the best-matching
 known version has 229) and `US9` (226 of 247).
 
 `RL5A` and `RL6` differ greatly between strains, so they are often hard to find exactly. If your genome

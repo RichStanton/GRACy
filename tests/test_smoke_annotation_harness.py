@@ -23,6 +23,13 @@ def load():
     return mod
 
 
+CODONS = {"M": "ATG", "A": "GCT", "K": "AAA", "S": "TCG", "W": "TGG", "*": "TAA"}
+
+
+def coding(protein):
+    return "".join(CODONS[aa] for aa in protein)
+
+
 def gff_line(gene, kind="gene"):
     return "merlinGenome\tGRACy\t%s\t1\t300\t.\t+\t.\tID=%s_%s;Name=%s\n" % (kind, gene, kind, gene)
 
@@ -34,10 +41,15 @@ class SanityChecks(unittest.TestCase):
         self.out = Path(tempfile.mkdtemp(prefix="ann_sanity_"))
         self.addCleanup(shutil.rmtree, str(self.out))
 
-    def write(self, genes, proteins, warnings, name="g.fasta"):
+    def write(self, genes, proteins, warnings, name="g.fasta", leave_out=True):
+        """`proteins`: every gene's; one with a stop inside is a pseudogene, left out of the proteins file
+        unless `leave_out` is False."""
+        pseudo = {g for g, p in proteins.items() if "*" in p[:-1]}
         (self.out / (name + "_annotation.gff")).write_text("".join(gff_line(g) for g in genes))
-        (self.out / (name + "_proteins.fasta")).write_text("".join(">%s\n%s\n" % kv for kv in proteins.items()))
-        (self.out / (name + "_cds.fasta")).write_text("".join(">%s\nATG\n" % g for g in proteins))
+        (self.out / (name + "_proteins.fasta")).write_text("".join(
+            ">%s +\n%s\n" % (g, p) for g, p in proteins.items() if not (leave_out and g in pseudo)))
+        (self.out / (name + "_cds.fasta")).write_text("".join(
+            ">%s +%s\n%s\n" % (g, " Note: Pseudo " if g in pseudo else "", coding(p)) for g, p in proteins.items()))
         (self.out / (name + "_annotationWarnings.txt")).write_text(warnings)
 
     def plausible(self, n=170):
@@ -66,7 +78,7 @@ class SanityChecks(unittest.TestCase):
         name = "merlin_reference.fasta"
         self.write(genes, prot, "A valid ORF has been found for gene UL128!\n\n", name=name)
         self.assertTrue(any("UL128" in p for p in self.h.check_annotation(self.out, name)))
-        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n"
+        self.write(genes, prot, "Gene UL128 is a pseudogene!\n"
                                 "- The coding sequence is interrupted by an early stop codon: 3 aa, where the best-matching known version (X) has 6\n\n", name=name)
         self.assertEqual(self.h.check_annotation(self.out, name), [])
 
@@ -78,12 +90,43 @@ class SanityChecks(unittest.TestCase):
         self.write(genes, prot, "", name=name)                         # UL128 has no stop
         self.assertTrue(any("UL128" in p for p in self.h.check_annotation(self.out, name)))
         prot["UL128"] = "MAA*KK*"
-        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n" + stop_ok, name=name)
+        self.write(genes, prot, "Gene UL128 is a pseudogene!\n" + stop_ok, name=name)
         self.assertEqual(self.h.check_annotation(self.out, name), [])
         prot["UL97"] = "MAA*KK*"                                       # a new, unexpected stop
-        self.write(genes, prot, "A valid ORF has been found for gene UL128!\n" + stop_ok +
-                   "A valid ORF has been found for gene UL97!\n" + stop_ok, name=name)
+        self.write(genes, prot, "Gene UL128 is a pseudogene!\n" + stop_ok +
+                   "Gene UL97 is a pseudogene!\n" + stop_ok, name=name)
         self.assertTrue(any("UL97" in p for p in self.h.check_annotation(self.out, name)))
+
+    def test_an_internal_stop_must_be_explained_in_any_genome(self):
+        genes, prot = self.plausible()
+        prot["UL97"] = "MAA*KK*"
+        reason = "- The coding sequence is interrupted by an early stop codon: 3 aa, where ...\n\n"
+        self.write(genes, prot, "A valid ORF has been found for gene UL97!\n" + reason)   # its wording before #302
+        self.assertTrue(any("UL97" in p for p in self.h.check_annotation(self.out, "g.fasta")))
+        self.write(genes, prot, "Gene UL97 is a pseudogene!\n" + reason)
+        self.assertEqual(self.h.check_annotation(self.out, "g.fasta"), [])
+
+    def test_the_proteins_file_has_every_gene_but_the_pseudogenes(self):
+        genes, prot = self.plausible()
+        prot["UL97"] = "MAA*KK*"
+        warnings = "Gene UL97 is a pseudogene!\n- ... interrupted by an early stop codon: 3 aa, ...\n\n"
+        self.write(genes, prot, warnings, leave_out=False)
+        self.assertTrue(any("UL97" in p for p in self.h.check_annotation(self.out, "g.fasta")))
+        self.write(genes, prot, warnings)
+        proteins = self.out / "g.fasta_proteins.fasta"
+        proteins.write_text(proteins.read_text().replace(">UL55 +\nMAAAK*\n", ""))
+        problems = self.h.check_annotation(self.out, "g.fasta")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("UL55", problems[0])
+
+    def test_the_non_coding_rnas_are_not_translated(self):
+        genes, prot = self.plausible()
+        self.write(genes, prot, "")
+        with open(self.out / "g.fasta_cds.fasta", "a") as fh:
+            fh.write(">RNA2.7 -\nTAATAATAA\n")
+        with open(self.out / "g.fasta_annotation.gff", "a") as fh:
+            fh.write("g\tGRACy\tlncRNA\t1\t9\t.\t-\t.\tID=RNA2.7_mRNA;Parent=RNA2.7_gene;Name=RNA2.7.1\n")
+        self.assertEqual(self.h.check_annotation(self.out, "g.fasta"), [])
 
     def test_missing_output_file_is_a_problem(self):
         genes, prot = self.plausible()
@@ -149,35 +192,54 @@ class Inputs(unittest.TestCase):
 
 
 class StopsAgainstReference(unittest.TestCase):
-    """merlinVar (Merlin + ~3,900 SNPs) gains ~64 nonsense mutations; the module doesn't warn about
-    all of them. Independent check: each internal stop is inherited from Merlin or sits at a codon
-    that differs from Merlin's (i.e. a SNP made it)."""
+    """merlinVar (Merlin + ~3,900 SNPs) gains ~72 pseudogenes. Independent check: around each internal
+    stop, the codons are those of Merlin's gene, in its reading frame, so a SNP made the stop or Merlin has
+    it too; a misplaced or out-of-frame model gives stops anywhere else."""
+
+    REF = "ATGTCGAAACGTGGATCCCATTTGACCGTACAGAATGGCTTCTGGCACTATTAA"   # 17 codons and a stop
 
     def setUp(self):
         self.h = load()
         self.out = Path(tempfile.mkdtemp(prefix="ann_ref_"))
         self.addCleanup(shutil.rmtree, str(self.out))
 
-    def write(self, genome, proteins, cds):
-        (self.out / (genome + "_proteins.fasta")).write_text("".join(">%s\n%s\n" % kv for kv in proteins.items()))
-        (self.out / (genome + "_cds.fasta")).write_text("".join(">%s\n%s\n" % kv for kv in cds.items()))
+    def problems(self, cds, ref=REF):
+        for genome, seq in (("ref.fasta", ref), ("var.fasta", cds)):
+            (self.out / (genome + "_cds.fasta")).write_text(">G1 +\n%s\n" % seq if seq else "")
+        return self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta")
 
-    def test_snp_made_and_inherited_stops_are_accepted(self):
-        self.write("ref.fasta", {"G1": "MSK*", "UL128": "MW*K*"}, {"G1": "ATGTCGAAATAA", "UL128": "ATGTGGTGAAAATAA"})
-        self.write("var.fasta", {"G1": "M*K*", "UL128": "MW*K*"}, {"G1": "ATGTAGAAATAA", "UL128": "ATGTGGTGAAAATAA"})
-        self.assertEqual(self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta"), [])
+    def stop(self, codon, cds=REF):
+        return cds[:3 * codon - 3] + "TAA" + cds[3 * codon:]
 
-    def test_a_stop_at_an_unchanged_codon_is_flagged(self):
-        # same codon as the reference yet a stop: a translation/model error, not a SNP
-        self.write("ref.fasta", {"G1": "MSK*"}, {"G1": "ATGTCGAAATAA"})
-        self.write("var.fasta", {"G1": "M*K*"}, {"G1": "ATGTCGAAATAA"})
-        problems = self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta")
-        self.assertTrue(any("G1" in p for p in problems), problems)
+    def test_no_internal_stop(self):
+        self.assertEqual(self.problems(self.REF), [])
+
+    def test_a_snp_made_stop_is_accepted(self):
+        for codon in (2, 8, 17):
+            self.assertEqual(self.problems(self.stop(codon)), [], codon)
+
+    def test_an_inherited_stop_is_accepted(self):
+        self.assertEqual(self.problems(self.stop(8), self.stop(8)), [])
+
+    def test_other_snps_nearby_are_accepted(self):
+        cds = self.stop(8)
+        self.assertEqual(self.problems(cds[:15] + "T" + cds[16:30] + "G" + cds[31:]), [])
+
+    def test_a_moved_start_is_accepted(self):
+        self.assertEqual(self.problems(self.stop(8)[9:]), [])
+        self.assertEqual(self.problems("ATGGCTGCT" + self.stop(8)), [])
+
+    def test_a_stop_in_an_out_of_frame_model_is_flagged(self):
+        shifted = self.REF[1:]   # TGT CGA AAC ... with the stop it reads into
+        self.assertEqual(len(self.problems(self.stop(8, shifted))), 1)
+
+    def test_a_stop_in_another_sequence_is_flagged(self):
+        problems = self.problems("ATG" + "GCAGTT" * 4 + "TAG" + "GCAGTT" * 4 + "TAA")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("G1 has an internal stop at aa 10", problems[0])
 
     def test_a_stop_in_a_gene_the_reference_lacks_is_flagged(self):
-        self.write("ref.fasta", {}, {})
-        self.write("var.fasta", {"G9": "M*K*"}, {"G9": "ATGTAGAAATAA"})
-        self.assertTrue(self.h.check_stops_against_reference(self.out, "var.fasta", "ref.fasta"))
+        self.assertEqual(len(self.problems(self.stop(8), ref="")), 1)
 
 
 class PositionsSpellTheCds(unittest.TestCase):
@@ -291,14 +353,35 @@ class RunnerFilesAndFailover(unittest.TestCase):
         self.assertNotIn(">", path.read_text())
         self.assertTrue(path.read_text().strip())
 
-    def write(self, ok, failed):
-        for g in ok:
+    MERLIN, VAR = "1 pseudogene: UL128", "2 pseudogenes: UL9, UL55; 1 incomplete gene: US12"
+
+    def write(self, ok, failed, merlin=MERLIN, var=VAR, see="_annotationWarnings.txt", pseudo=(("UL128",), ("UL55", "UL9"))):
+        for g, genes in zip(ok, pseudo):
             (self.d / (g + "_annotation.gff")).write_text("x\n")
+            (self.d / (g + "_cds.fasta")).write_text(">UL83 -\nATG\n" + "".join(
+                ">%s - Note: Pseudo \nATG\n" % gene for gene in genes))
         for g in failed:
             (self.d / (g + "_FAILED")).write_text(
                 "GRACy: this sample FAILED (now)\nstage: gene models\nerror: GenomeFileError: %s is not a FASTA "
                 "file: its first line doesn't start with '>'\n" % g)
-        (self.d / "batch_summary.txt").write_text("%d of %d samples completed.\n" % (len(ok), len(ok) + len(failed)))
+        warned = [(g, w) for g, w in zip(ok, (merlin, var)) if w]
+        (self.d / "batch_summary.txt").write_text(
+            "%d of %d samples completed%s.\n" % (len(ok), len(ok) + len(failed),
+                                                 ", %d with warnings" % len(warned) if warned else "")
+            + "".join("Failed:\n  %s: GenomeFileError: no in stage gene models (see /o/x)\n" % g for g in failed)
+            + ("Completed with warnings:\n" if warned else "")
+            + "".join("  %s: %s (see /o/%s%s)\n" % (g, w, g, see) for g, w in warned))
+
+    def test_the_summarys_warnings(self):
+        good = list(self.h.GENOMES)
+        self.write(good, [])
+        self.assertEqual(self.h.check_batch(self.d, good, []), [])
+        for change in ({"merlin": None}, {"var": None}, {"var": "1 pseudogene: UL9"}, {"see": "_logFile.txt"},
+                       {"merlin": "1 pseudogene: UL128; 1 incomplete gene: RL6"},
+                       {"pseudo": (("UL128",), ("UL9",))}):
+            with self.subTest(change=change):
+                self.write(good, [], **change)
+                self.assertTrue(self.h.check_batch(self.d, good, []))
 
     def test_batch_outcome(self):
         good = list(self.h.GENOMES)

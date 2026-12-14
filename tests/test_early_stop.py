@@ -13,6 +13,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from collections import defaultdict
 
 TESTS = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, TESTS)
@@ -149,7 +150,6 @@ class TheWholeGeneStep(t.AMissingGene):
     def annotated(self, strand, a_read=EARLY, a_length=30, **tools):
         sequence, span = t.strand_genome(strand, a_read, a_length)
         ctx, read = self.annotate("found", sequence=sequence, span=span, strand=strand, **tools)
-        self.assertEqual(ctx.warnings, [])   # the batch summary is #302's
         return sequence, read
 
     def assertCut(self, strand, sequence, read):
@@ -236,7 +236,7 @@ class TheWholeGeneStep(t.AMissingGene):
                 self.setUp()
                 _, read = self.annotated(self.strand, self.HALF)
                 self.assertPseudogene(read)
-                self.assertIn("A valid ORF has been found for gene A!\n" + self.REJECTED + "\n\n", read["warn"])
+                self.assertIn("Gene A is a pseudogene!\n" + self.REJECTED + "\n\n", read["warn"])
 
     def test_a_short_model_without_a_hit_cant_make_the_gene_valid(self):
         # #301: A2 is a fragment of 4 residues, which the shortened protein matches in full
@@ -254,8 +254,8 @@ class TheWholeGeneStep(t.AMissingGene):
                 a_read = self.HALF[:15] + "GCT" * 24 + "TAA"
                 _, read = self.annotated(self.strand, a_read, a_length=87, a_models={"A2": 4})
                 self.assertPseudogene(read, a_read)
-                self.assertIn("An incomplete ORF for gene A after prediction refinement!\n" + self.REJECTED + "\n\n",
-                              read["warn"])
+                self.assertIn("The prediction was not successful! Now attempting a refinement....\n"
+                              "Gene A is a pseudogene!\n" + self.REJECTED + "\n\n", read["warn"])
 
     def test_a_short_model_with_a_hit_still_can(self):
         for strand in "+-":
@@ -292,10 +292,11 @@ class MerlinsGenesWithAStop(unittest.TestCase):
         with open("genome.fasta", "w") as fh:
             fh.write(">g\n%s\n" % genome)
         runner = toolrunner.ToolRunner(REPO + "/", log=QuietLog())
+        self.found = defaultdict(list)   # what the batch summary would say (#302)
         runner.run("makeblastdb", "-dbtype", "nucl", "-in", "genome.fasta")
         gff, warn, cds, log = (io.StringIO() for _ in range(4))
         ap._annotate_locus(locus + "_models.fasta", "genome.fasta", genome, "g", "genome.fasta", gff, warn, cds, log,
-                           runner, REPO + "/", lambda *_: None, [])
+                           runner, REPO + "/", lambda *_: None, self.found)
         return warn.getvalue(), cds.getvalue()
 
     def test_ul97_cut_in_half_is_a_pseudogene(self):
@@ -303,6 +304,7 @@ class MerlinsGenesWithAStop(unittest.TestCase):
         self.assertRegex(warn, r"- The coding sequence is interrupted by an early stop codon: 349 aa, "
                                r"where the best-matching known version \(UL97_\S+\) has 707\n")
         self.assertIn("Pseudo", cds)
+        self.assertEqual(self.found, {ap.PSEUDOGENE: ["UL97"]})
 
     def test_us9_without_its_last_21_aa_stays_valid(self):
         # as in strain KP745645
@@ -311,6 +313,7 @@ class MerlinsGenesWithAStop(unittest.TestCase):
                                r"where the best-matching known version \(US9_\S+\) has 247\n")
         self.assertEqual(len("".join(cds.splitlines()[1:])), 3 * 227)
         self.assertNotIn("Pseudo", cds)
+        self.assertEqual(self.found, {ap.SHORTENED: ["US9"]})
 
 
 if __name__ == "__main__":

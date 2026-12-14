@@ -19,7 +19,7 @@ import os
 import re
 import shutil
 import traceback
-from collections import namedtuple
+from collections import defaultdict, namedtuple
 from dataclasses import dataclass
 from os import listdir
 from os.path import isfile, join
@@ -287,18 +287,48 @@ def _frameshift_notes(exons):
 	               for start, end, n in exons)
 
 
-def _record_frameshifts(ctx, loci):
-	"""The genome's one warning for its loci with frameshifts, in the batch summary (#190)."""
-	if loci:
-		ctx.warnings.append("%d %s with frameshifts: %s" % (len(loci), "locus" if len(loci) == 1 else "loci",
-		                                                    ", ".join(loci)))
+# What the batch summary says about a genome's genes (#302), in its order: a kind's phrase for one gene
+# and for several. A gene is at most one of the first three; a frameshift is reported as well (#190).
+PSEUDOGENE = ("pseudogene", "pseudogenes")                  # interrupted by a stop, or not a multiple of 3
+INCOMPLETE = ("incomplete gene", "incomplete genes")        # no start or stop, or an unusual length
+SHORTENED = ("shortened gene", "shortened genes")           # valid, but cut at an early stop (#300)
+FRAMESHIFTS = ("locus with frameshifts", "loci with frameshifts")
+
+
+def _record_genes(ctx, found):
+	"""The genome's warnings for the kinds of gene in `found`, {kind: loci}: one for each kind that has
+	any, naming every gene (#302)."""
+	for kind in (PSEUDOGENE, INCOMPLETE, SHORTENED, FRAMESHIFTS):
+		loci = found.get(kind)
+		if loci:
+			ctx.warnings.append("%d %s: %s" % (len(loci), kind[len(loci) > 1], ", ".join(loci)))
+
+
+def _check_cds(cdsSeq, exons, locus, hitModels, picked, pickedSeq):
+	"""Whether a gene's CDS is intact: (cdsSeq, exons, kind, gffNote, lines). `kind` is PSEUDOGENE if a
+	stop interrupts it or its length isn't a multiple of 3 (`gffNote` says why), SHORTENED if it is cut at
+	an early stop (the CDS and exons come back cut), else None. `lines` are for the warnings file."""
+	cdsSeq, exons, early, lines = _check_early_stop(cdsSeq, exons, locus, hitModels, picked, pickedSeq)
+	kind = {INTERRUPTED: PSEUDOGENE, CUT: SHORTENED, None: None}[early]
+	gffNote = "note=Stop codon interrupts coding sequence. " if early == INTERRUPTED else ""
+	if len(cdsSeq) % 3 != 0:
+		kind = PSEUDOGENE
+		lines += "- The coding sequence length is not multiple of 3\n"
+		gffNote = ("note= " if gffNote else ". ")+"The coding sequence length is not multiple of 3"
+	return cdsSeq, exons, kind, gffNote, lines
+
+
+def _outcome(locus, kind, orf):
+	"""The gene's outcome line in the warnings file: `orf`, or that it's a pseudogene (#302)."""
+	return "Gene "+locus+" is a pseudogene!\n" if kind == PSEUDOGENE else orf
 
 
 def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile, logFile,
-                    runner, installationDirectory, log, frameshifted):
+                    runner, installationDirectory, log, found):
 	"""One locus (proteinDB/<locus>_models.fasta) on one genome: the best model, its structure, start and
 	stop codons, and its lines in the GFF, CDS and warnings files. Was the body of the per-locus loop.
-	A locus whose written model has frameshifts is added to `frameshifted` (#190)."""
+	The locus is added to `found` ({kind: loci}) under what its written model is (#302) and, if it has
+	frameshifts, under FRAMESHIFTS (#190); a first pass that's thrown away adds nothing."""
 	numCodonRefines = 0
 	#Find the best model for the gene *********************************************************
 	locus = f.replace("_models.fasta","")
@@ -603,26 +633,10 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					notes += "- No stop codon within "+_codons(_window(sequence, cdsSeq))+" downstream!\n"
 
 	if foundStartCodon == True and foundStopCodon == True and numCodonRefines <5 and _fits_a_model(cdsSeq, modelLengths) : # Write gff and cds file ********************
-		if  notes == "":
-			notes = "A valid ORF has been found for gene "+locus+"!\n"
-		else:
-			notes += "A valid ORF has been found for gene "+locus+"!\n"
-		gffNote = ""
 		#  ******************* Check CDS integrity
-		cdsGood = True
-		cdsSeq, exon[locus], early, line = _check_early_stop(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
-		notes += line
-		if early == INTERRUPTED:
-			cdsGood = False
-			gffNote = "note=Stop codon interrupts coding sequence. "
-
-		if not len(cdsSeq)%3 == 0:
-			cdsGood = False
-			notes += "- The coding sequence length is not multiple of 3\n"
-			if not gffNote == "" :
-				gffNote = "note= The coding sequence length is not multiple of 3"
-			else:
-				gffNote +=". The coding sequence length is not multiple of 3"
+		cdsSeq, exon[locus], kind, gffNote, lines = _check_cds(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
+		cdsGood = kind != PSEUDOGENE
+		notes += _outcome(locus, kind, "A valid ORF has been found for gene "+locus+"!\n")+lines
 
 		if cdsGood == True:  # CDS passed quality check
 			if exon[locus][0][2]=="+":   #************* Positive strand
@@ -670,8 +684,6 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 				cdsFile.write(">"+locus+" - Note: "+gffNote+"\n"+cdsSeq+"\n")
 
 		warnFile.write(notes+_frameshift_notes(warnings)+"\n")
-		if warnings:
-			frameshifted.append(locus)
 
 	else:
 		notes += "The prediction was not successful! Now attempting a refinement....\n"
@@ -952,25 +964,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 			# The block is written once, at the end (#246): it was written here, then again in full when
 			# the CDS failed its check, with a second wording of this line.
-			outcome = "A valid ORF for gene "+locus+" after prediction refinement!\n"
-			notes += outcome
-			gffNote = ""
 			#  ******************* Check CDS integrity
-			cdsGood = True
-			cdsSeq, exon[locus], early, line = _check_early_stop(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
-			notes += line
-			outcome += line   # written alone if nothing was searched for
-			if early == INTERRUPTED:
-				cdsGood = False
-				gffNote = "note=Stop codon interrupts coding sequence. "
-
-			if not len(cdsSeq) % 3 == 0:
-				cdsGood = False
-				notes += "- The coding sequence length is not multiple of 3\n"
-				if not gffNote == "":
-					gffNote = "note= The coding sequence length is not multiple of 3"
-				else:
-					gffNote += ". The coding sequence length is not multiple of 3"
+			cdsSeq, exon[locus], kind, gffNote, lines = _check_cds(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
+			cdsGood = kind != PSEUDOGENE
+			outcome = _outcome(locus, kind, "A valid ORF for gene "+locus+" after prediction refinement!\n")+lines
+			notes += outcome
 
 			if cdsGood == True:  # CDS passed quality check
 				if exon[locus][0][2]=="+":   #************* Positive strand
@@ -1020,25 +1018,12 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 					cdsFile.write(">"+locus+" - Note: " +gffNote+"\n"+cdsSeq+"\n")
 
 		else:
-			outcome = "An incomplete ORF for gene "+locus+" after prediction refinement!\n"
-			notes += outcome
-			gffNote = ""
 			#  ******************* Check CDS integrity
-			cdsGood = True
-			cdsSeq, exon[locus], early, line = _check_early_stop(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
-			notes += line
-			outcome += line   # written alone if nothing was searched for
-			if early == INTERRUPTED:
-				cdsGood = False
-				gffNote = "note=Stop codon interrupts coding sequence. "
-
-			if not len(cdsSeq) % 3 == 0:
-				cdsGood = False
-				notes += "- The coding sequence length is not multiple of 3\n"
-				if not gffNote == "":
-					gffNote = "note= The coding sequence length is not multiple of 3"
-				else:
-					gffNote += ". The coding sequence length is not multiple of 3"
+			cdsSeq, exon[locus], kind, gffNote, lines = _check_cds(cdsSeq, exon[locus], locus, hitModels, bestProt, sequence)
+			kind = kind if kind == PSEUDOGENE else INCOMPLETE
+			cdsGood = kind != PSEUDOGENE
+			outcome = _outcome(locus, kind, "An incomplete ORF for gene "+locus+" after prediction refinement!\n")+lines
+			notes += outcome
 
 			if cdsGood == True:  # CDS passed quality check
 				if exon[locus][0][2]=="+":   #************* Positive strand
@@ -1088,8 +1073,11 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 
 		if cdsGood:   # a failed CDS's block was written above, frameshifts included (#190)
 			warnFile.write((notes if searched else outcome)+_frameshift_notes(warnings))
-		if warnings:
-			frameshifted.append(locus)
+
+	if kind is not None:   # what was written, by either pass (#302)
+		found[kind].append(locus)
+	if warnings:
+		found[FRAMESHIFTS].append(locus)
 
 
 
@@ -1139,12 +1127,12 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 	gffFile = _CheckedGff(gffFile, len(genomeSeq or ""))   # no feature outside the genome (#212)
 	# The BLAST database every locus's tblastn searches: built once per genome, beside the copy (#160).
 	runner.run("makeblastdb", "-dbtype", "nucl", "-in", genomeName)
-	missing, frameshifted = [], []
+	missing, found = [], defaultdict(list)
 	for f in prot2map:   # every locus: none ends the loop (#167)
 		paragraph = io.StringIO()   # the locus's warnings, written as one paragraph (#246)
 		try:
 			_annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, paragraph, cdsFile,
-			                logFile, runner, installationDirectory, log, frameshifted)
+			                logFile, runner, installationDirectory, log, found)
 		except MissingLocus as gone:   # a missing gene: skipped, the others annotated (#186)
 			message = gone.message
 			paragraph.write(message+"\n")
@@ -1153,13 +1141,14 @@ def _gene_models(ctx, genomeName, prot2map, file2AnnotateName, gffFile, warnFile
 			missing.append(gone.locus)
 		_write_paragraph(warnFile, paragraph.getvalue())
 	_record_missing(ctx, missing)
-	_record_frameshifts(ctx, frameshifted)
+	_record_genes(ctx, found)
 	remove_files("tempFasta.fasta", "outputExonerate", "outputBlast.txt")
 
 
 
 def _proteins(ctx, suffixName, gffFile, warnFile, cdsFile, protFile):
-	"""Stage "proteins": close the gene-model files and translate the CDSs that aren't pseudogenes."""
+	"""Stage "proteins": close the gene-model files and translate the CDSs that aren't pseudogenes: their
+	name lines say "Pseudo" (#302: the check was for "pseudo", so every pseudogene had a protein here)."""
 	ctx.stage = "proteins"
 
 	#Annotate lncRNA
@@ -1173,7 +1162,7 @@ def _proteins(ctx, suffixName, gffFile, warnFile, cdsFile, protFile):
 	sequences = SeqIO.to_dict(SeqIO.parse(suffixName+"_cds.fasta","fasta"))
 
 	for seq in sequences:
-		if not "pseudo" in str(sequences[seq].description):
+		if not "Pseudo" in str(sequences[seq].description):
 			protSeq = translate_cds(str(sequences[seq].seq), sequences[seq].id)   # Met for a known alternative start (#216)
 			protFile.write(">"+str(sequences[seq].description)+"\n"+str(protSeq)+"\n")
 
@@ -1348,6 +1337,7 @@ def _annotate_genome(file2Annotate, ctx, settings, log, outputFolder, on_sample=
 	# there only when the genome succeeds.
 	ctx.name = suffixName
 	ctx.sample_dir = outputFolder
+	ctx.details = suffixName+"_annotationWarnings.txt"   # what the batch summary's warnings point to (#302)
 	ctx.marker_name = suffixName+"_FAILED"
 	remove_files(glob.escape(os.path.join(outputFolder, ctx.marker_name)))   # a re-run starts without the old marker
 	logFile = open(os.path.join(outputFolder, suffixName+"_logFile.txt"), "w")

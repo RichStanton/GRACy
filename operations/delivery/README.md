@@ -66,7 +66,7 @@ consensus; run both for any change to the assembly pipeline. The third (#58: two
 closed, one left open) is the only run that exercises stage 5's gap closing; it is **required for any
 change to stage 5, `maskLowCoverage.py`, the join helpers or what they call**. The fourth (#116: a
 missing 5' end) is the only run that exercises the missing-end report; it is **required for any change
-to stage 6's end handling (`completeGenome2.py`) or `genomeends.py`**. Each run takes ~9 GB, so run
+to stage 6's end handling (`completeGenome2.py`) or `genomeends.py`**. Each run takes ~4 GB, so run
 them one at a time.
 
 Other modules have their own smoke tests as they're added (#66–#70); run a module's smoke test for

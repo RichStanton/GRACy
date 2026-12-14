@@ -1,78 +1,63 @@
-#takes in input two fastq files that has been filtered using NGS QC Toolkit each as single end
-#and create two fastq files with the mates written in the same order and a third fastq file with the 
-#sigletons
+"""Re-pair two FASTQ files whose reads were quality filtered one file at a time: only the reads in both are
+kept, and record n of each file is the same pair.
 
+Pairs are written in the first file's order, whatever the second file's: the order decides which reads
+normalisation keeps, so it decides the genome (#37). Both files are replaced.
 
-import sys
-import os
+Only the second file's read names and positions are held in memory. The reads are copied straight from file
+to file, as holding them took 9 GB for a large sample (#323).
+"""
+
 import shutil
-from Bio import SeqIO
-
-filename1 = sys.argv[1]
-filename2 = sys.argv[2]
-
-outfileName1 = filename1+"_hq"
-outfileName2 = filename2+"_hq"
-outfileName3 = filename1+"_singletons.fastq"
+import sys
 
 
+def read_record(handle):
+    """The next record's four lines without their line ends, or None at the end of the file."""
+    header = handle.readline().rstrip()
+    if not header:
+        return None
+    sequence, _, quality = (handle.readline().rstrip() for _ in range(3))
+    if not header.startswith(b"@") or len(sequence) != len(quality):
+        raise ValueError("%s: damaged record %s" % (handle.name, header.decode(errors="replace")))
+    return header, sequence, b"+", quality
 
 
-
-loci1 = {}
-loci2 = {}
-
-loci1Set = set()
-loci2Set = set()
+def read_name(record):
+    """The name the two mates share: the header's first word, up to any `/`."""
+    return record[0][1:].split()[0].split(b"/")[0]
 
 
-#Load in memory sequences from first fastq file
-print("Reading file ",filename1," for sorting")
-for seq_record in SeqIO.parse(filename1,"fastq"):
-    locus = ((str(seq_record.id)).split("/"))[0]
-    if not locus in loci1:
-        loci1[locus] = seq_record
-        loci1Set.add(locus)
-#Load in memory sequences from second fastq file
-print("Reading file ",filename2," for sorting")
-for seq_record in SeqIO.parse(filename2,"fastq"):
-    locus = ((str(seq_record.id)).split("/"))[0]
-    if not locus in loci2:
-        loci2[locus] = seq_record
-        loci2Set.add(locus)
-
-#Calculate common and non common loci, in input-file order (dicts keep insertion order).
-#Iterating the sets directly gave a hash-seed-dependent order, so every run wrote the reads
-#in a different order and the downstream assembly differed between runs (#37).
-lociCommon = [locus for locus in loci1 if locus in loci2Set]
-peculiar1 = [locus for locus in loci1 if locus not in loci2Set]
-peculiar2 = [locus for locus in loci2 if locus not in loci1Set]
-
-#Write the sorted first fastq file
-print("Writing file ",outfileName1)
-with open(outfileName1,"w") as handle :
-    for locus in lociCommon:
-        SeqIO.write(loci1[locus],handle,"fastq")
-
-#Write the sorted second fastq file
-print("Writing file ",outfileName2)
-with open(outfileName2,"w") as handle :
-    for locus in lociCommon:
-        SeqIO.write(loci2[locus],handle,"fastq")
-
-#write singletons
-print("Writing file ",outfileName3)
-with open(outfileName3,"w") as handle :
-    for locus in peculiar1:
-        SeqIO.write(loci1[locus],handle,"fastq")
-    for locus in peculiar2:
-        SeqIO.write(loci2[locus],handle,"fastq")
-
-#Rename temporary files with original file names (raises, so this script exits 1, on failure: #12)
-shutil.move(outfileName1, filename1)
-shutil.move(outfileName2, filename2)
-    
+def write_record(handle, record):
+    handle.write(b"\n".join(record) + b"\n")
 
 
+def positions(filename):
+    """{read name: where its record starts}; a repeated name's first record counts."""
+    found = {}
+    with open(filename, "rb") as handle:
+        start = 0
+        while record := read_record(handle):
+            found.setdefault(read_name(record), start)
+            start = handle.tell()
+    return found
 
 
+def merge(filename1, filename2):
+    paired1, paired2 = filename1 + "_hq", filename2 + "_hq"
+    mates = positions(filename2)
+    with open(filename1, "rb") as reads1, open(filename2, "rb") as reads2, \
+            open(paired1, "wb") as out1, open(paired2, "wb") as out2:
+        while record := read_record(reads1):
+            start = mates.pop(read_name(record), None)   # gone once used, so a repeated name pairs once
+            if start is not None:
+                reads2.seek(start)
+                write_record(out1, record)
+                write_record(out2, read_record(reads2))
+    # Raises, so this script exits 1, on failure (#12).
+    shutil.move(paired1, filename1)
+    shutil.move(paired2, filename2)
+
+
+if __name__ == "__main__":
+    merge(sys.argv[1], sys.argv[2])

@@ -37,8 +37,8 @@ For code-level detail, see [ARCHITECTURE.md](../../operations/architecture/ARCHI
 
 ## Before you start
 
-- **Memory:** the test samples need 4 GB, and a large clinical sample (1.4 million pairs of 300-base reads)
-  needed 9 GB, counting RAM and swap together.
+- **Memory:** the test samples and a large clinical sample (1.4 million pairs of 300-base reads) each needed
+  just over 4 GB, counting RAM and swap together.
 - **Time:** the two test samples take 11 minutes together with 8 threads. Real samples can take much
   longer, and each gap adds a few minutes.
 - **Names:** your reads can be in any folder. The output folder and the samples need [plain
@@ -228,9 +228,9 @@ The results go into the folder of the *first* conf in the list.
 ### Threads and memory
 
 The memory limit is for SPAdes, and for the step before it that evens out very deep coverage, which uses up
-to 4 GB. The read aligners, BLAST and jellyfish have no limit. Nor does stage 1, which holds all the reads in
-memory: with a very large sample it uses more than SPAdes does, up to the 9 GB above, whatever you choose. On a
-shared computer or a cluster, ask for enough memory for that too.
+to 4 GB. The read aligners, BLAST and jellyfish have no limit, but they used less than that in our runs. With a
+limit of 8 GB, the large clinical sample's whole run never used more than 4.1 GB. On a shared computer or a
+cluster, ask for a little more memory than the limit you choose.
 
 We assembled `merlin` with 1 thread and 4 GB, 4 threads and 8 GB, and 16 threads and 16 GB, and the large
 clinical sample with 4 and 8 GB. Each sample's genome was the same every time. With a low limit, some of

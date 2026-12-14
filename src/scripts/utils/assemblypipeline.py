@@ -188,7 +188,7 @@ def _clean_reads(s):
 
 		now = datetime.datetime.now()
 		logFile.write("Quality filtering ended at "+now.strftime("%H:%M")+"\n\n")
-		remove_files("badReads1.fastq", "badReads2.fastq", "*filterStats.txt", "*singletons.fastq", "paired_normalized.fq", "paired.fq")
+		remove_files("badReads1.fastq", "badReads2.fastq", "*filterStats.txt", "paired_normalized.fq", "paired.fq")
 
 		log("Filtering completed for sample "+projectName+"!!")
 

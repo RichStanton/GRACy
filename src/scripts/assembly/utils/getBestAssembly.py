@@ -5,6 +5,7 @@ import shutil
 from Bio import SeqIO
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils"))
+import assemblylimits  # noqa: E402
 from toolrunner import ToolRunner, ToolError  # noqa: E402
 
 
@@ -14,6 +15,8 @@ import numpy
 read1 = sys.argv[1]
 read2 = sys.argv[2]
 installationDirectory = sys.argv[4]
+numThreads = sys.argv[5]
+memoryGb = sys.argv[6]
 runner = ToolRunner(installationDirectory)   # #12: tool failures raise instead of passing silently
 
 outfile = open(sys.argv[3],"w")
@@ -30,6 +33,8 @@ bestAssemblyN50 = ""
 bestN50 = 0
 bestLength = 0
 bestAssembly_length = 0
+runs = 0
+failures = []
 for b in range(2):
     for a in range(int(numReads*0.1),int(numReads*1),int(numReads*0.2)):
         print("Subsampling ",a,"reads....")
@@ -38,14 +43,19 @@ for b in range(2):
         print("Performing de novo assembly....")
         # SPAdes runs from its own env (src/condaSpades, SPAdes 4.x) — the pinned 3.12 build
         # segfaults on modern glibc, and 4.x needs a newer Python than the py37 base. See ADR-0002.
-        # A failed subsample is tolerated, as before (the best of the others is used), but it is
-        # now logged; if no subsample assembles at all, this script fails (see the end).
+        # A failed subsample is tolerated (the best of the others is used) and listed for the pipeline
+        # to report (#298); if no subsample assembles at all, this script fails (see the end).
+        runs += 1
         try:
             runner.run("spades.py", "-1", "subsample_1.fq", "-2", "subsample_2.fq", "--cov-cutoff", "auto",
-                       "--careful", "-k", "53,63,73,83", "-o", "outputSpades_"+str(a)+"_"+str(b))
+                       "--careful", "-k", "53,63,73,83", *assemblylimits.spades_args(numThreads, memoryGb),
+                       "-o", "outputSpades_"+str(a)+"_"+str(b))
         except ToolError as exc:
             print("SPAdes run for subsample %s (pass %s) failed; trying the others.\n%s" % (a, b, exc),
                   file=sys.stderr)
+            outOfMemory = assemblylimits.ran_out_of_memory("outputSpades_"+str(a)+"_"+str(b))
+            failures.append(assemblylimits.SpadesFailure(
+                a, b+1, assemblylimits.OUT_OF_MEMORY if outOfMemory else "exit "+str(exc.returncode)))
         longestScaffold = 0
         if os.path.isfile("./outputSpades_"+str(a)+"_"+str(b)+"/scaffolds.fasta") == True:
             scaffoldsFile = open("./outputSpades_"+str(a)+"_"+str(b)+"/scaffolds.fasta")
@@ -97,7 +107,11 @@ for b in range(2):
 print("The best assembly for N50 is in ",bestAssemblyN50)
 print("The best assembly for longest scaffold is in ",bestAssembly_length)
 if bestAssemblyN50 == "":
-    sys.exit("SPAdes produced no assembly for any subsample (see the SPAdes errors above).")
+    message = "SPAdes produced no assembly for any subsample (see the SPAdes errors above)."
+    if any(failure.reason == assemblylimits.OUT_OF_MEMORY for failure in failures):
+        message += "\n"+assemblylimits.out_of_memory_advice(memoryGb)
+    sys.exit(message)
+assemblylimits.write_spades_failures(runs, failures)
 shutil.copy(bestAssemblyN50, ".")
 for spadesDir in glob.glob("outputSpades*"):
     shutil.rmtree(spadesDir)

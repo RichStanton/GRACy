@@ -266,6 +266,17 @@ class CtrlCInTheTerminal(unittest.TestCase):
         self.assertTrue(open_window("assembly/assemblyQt.py")["ctrl_c_ends_it"])
 
 
+class TheStartingValues(WindowTestCase):
+    """#298: the window started at 1 thread and 2 GB, and offered 2 GB, which assembly can't run in."""
+
+    def test_threads_and_memory(self):
+        self.assertEqual(self.ui.numThreadsCombo.currentText(), str(min(4, os.cpu_count())))
+        self.assertEqual(self.ui.memoryCombo.currentText(), "8")
+        self.assertEqual([self.ui.memoryCombo.itemText(i) for i in range(self.ui.memoryCombo.count())],
+                         ["4", "8", "16", "32"])
+        self.assertEqual(self.ui.label_3.text(), "Memory limit (GB)")
+
+
 class TheWindowDelegates(WindowTestCase):
 
     def test_the_run_settings_come_from_the_dropdowns(self):

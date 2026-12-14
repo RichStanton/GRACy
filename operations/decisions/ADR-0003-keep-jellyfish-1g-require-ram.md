@@ -1,6 +1,6 @@
 # ADR-0003 — Keep jellyfish `-s 1G`; require ~10 GB of memory to run an assembly
 
-- **Status:** accepted
+- **Status:** superseded by [ADR-0010](ADR-0010-assembly-memory-is-a-limit.md) (2026-12-13; #298)
 - **Date:** 2026-11-28
 
 ## Context

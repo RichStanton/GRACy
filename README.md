@@ -10,8 +10,8 @@ This is a fork of [Salvo Camiolo's GRACy](https://github.com/salvocamiolo/GRACy)
 
 ## Quick start
 
-You need a 64-bit Linux computer with a graphical desktop, `git`, `wget`, and about 10 GB each of disk
-space and memory. Choose a folder that can stay where it is, because GRACy can't be moved once
+You need a 64-bit Linux computer with a graphical desktop, `git`, `wget`, about 10 GB of disk
+space, and 5 to 10 GB of memory. Choose a folder that can stay where it is, because GRACy can't be moved once
 installed, then:
 
 ```bash

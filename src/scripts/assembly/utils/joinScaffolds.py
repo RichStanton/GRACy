@@ -82,7 +82,7 @@ def greedyElongation(seq):
 		toAssemble = open("toAssemble.fasta","w")
 		toAssemble.write(">toElong\n"+reference[-200:]+"\n")
 		runner.run("makeblastdb", "-in", "toElong.fasta", "-dbtype", "nucl")
-		runner.run("blastn", "-query", "unmapped.fasta", "-db", "toElong.fasta", "-outfmt", "6", "-num_threads", "8", "-dust", "no", "-soft_masking", "false", "-out", "outputBlast.txt")
+		runner.run("blastn", "-query", "unmapped.fasta", "-db", "toElong.fasta", "-outfmt", "6", "-num_threads", numThreads, "-dust", "no", "-soft_masking", "false", "-out", "outputBlast.txt")
 		#print "Done"
 
 		#print "Fill the toAssemble file"
@@ -121,7 +121,7 @@ def greedyElongation(seq):
 		tempScaffold.close()
 
 		runner.run("makeblastdb", "-in", "tempScaffold.fasta", "-dbtype", "nucl")
-		runner.run("blastn", "-query", "tempScaffold_query.fasta", "-db", "tempScaffold.fasta", "-outfmt", "6", "-num_threads", "10", "-dust", "no", "-soft_masking", "false", "-out", "tempScaffold_outputBlast.txt")
+		runner.run("blastn", "-query", "tempScaffold_query.fasta", "-db", "tempScaffold.fasta", "-outfmt", "6", "-num_threads", numThreads, "-dust", "no", "-soft_masking", "false", "-out", "tempScaffold_outputBlast.txt")
 		tempScaffold = open("tempScaffold_outputBlast.txt")
 		line = tempScaffold.readline().rstrip()
 		fieldBlast = line.split("\t")

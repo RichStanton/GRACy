@@ -26,6 +26,7 @@ from toolpath import ensure_tool_path
 from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
+import assemblylimits
 import qualityfilter
 import duplicatedregions
 import lowcoverage
@@ -233,8 +234,7 @@ def _denovo_assembly(s):
 		logFile.write("De novo assembly started at "+now.strftime("%H:%M")+"\n")
 		log("\nPerforming denovo assembly.......")
 		runner.run("interleave-reads.py", "1_cleanReads/qualityFiltered_1.fq", "1_cleanReads/qualityFiltered_2.fq", "-o", "paired.fq")
-		availableMemory = str(settings.memory_gb)
-		runner.run("normalize-by-median.py", "-k", "17", "-C", "200", "-M", availableMemory+"e9", "-p", "-o", "-", "paired.fq", stdout="paired_normalized.fq")
+		runner.run("normalize-by-median.py", "-k", "17", "-C", "200", "-M", assemblylimits.normalisation_memory(settings.memory_gb), "-p", "-o", "-", "paired.fq", stdout="paired_normalized.fq")
 		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/splitIntervealed.py", "paired_normalized.fq")
 		shutil.move("newRead_1.fastq", "./1_cleanReads/"+projectName+"_hq_1.fastq")
 		shutil.move("newRead_2.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq")
@@ -243,10 +243,14 @@ def _denovo_assembly(s):
 		log("*  Running SPAdes....")
 
 		now = datetime.datetime.now()
-		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/getBestAssembly.py", "./1_cleanReads/"+projectName+"_hq_1.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq", "assemblyStatistics.txt", installationDirectory)
+		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/getBestAssembly.py", "./1_cleanReads/"+projectName+"_hq_1.fastq", "./1_cleanReads/"+projectName+"_hq_2.fastq", "assemblyStatistics.txt", installationDirectory, s.threads, settings.memory_gb)
+		spadesRuns, spadesFailures = assemblylimits.read_spades_failures()   # some may fail (#298)
+		if spadesFailures:
+			ctx.warnings.append(assemblylimits.spades_warning(spadesRuns, spadesFailures))
+			logFile.write("\n"+"".join(assemblylimits.spades_log_lines(spadesRuns, spadesFailures, settings.memory_gb))+"\n")
 		os.makedirs("2_spadesAssembly", exist_ok=True)
 		shutil.move("scaffolds.fasta", "./2_spadesAssembly/scaffolds.fasta")
-		remove_files("numReads.txt", "subsample_1.fq", "subsample_2.fq", "null", "N50.txt")
+		remove_files(assemblylimits.FAILURES_FILE, "numReads.txt", "subsample_1.fq", "subsample_2.fq", "null", "N50.txt")
 		shutil.move("assemblyStatistics.txt", "./2_spadesAssembly/assemblyStatistics.txt")
 
 		log("De novo assembly completed on sample "+projectName+"!!")
@@ -303,7 +307,7 @@ def _scaffold(s):
 
 		log("*  Aligning contigs to reference")
 
-		runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, threads)
+		runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, threads, s.settings.memory_gb)
 		shutil.copy("newFinalScaffold.fasta", "longestScaffold.fasta")
 
 		log("*  Filling gaps from existing sequences")
@@ -550,13 +554,12 @@ def _refine_assembly(s):
 			raise FileNotFoundError("refine assembly is off but ./5_refineAssembly/finalScaffold.fasta is not there")
 
 
-def _complete_genome_command(installationDirectory, config):
+def _complete_genome_command(installationDirectory, config, threads):
 	"""Stage 6's end rebuild (completeGenome2.py, run in 6_createConsensus/): the quality-filtered
-	assembly reads and 8 threads it had hard-coded, and the fill reads for its retry, "none" without
-	(#122)."""
+	assembly reads, and the fill reads for its retry, "none" without (#122)."""
 	fill = (config.read1_to_fill, config.read2_to_fill) if config.read1_to_fill else ("none", "none")
 	return ["python3", "completeGenome2.py", installationDirectory, "finalScaffold.fasta", "0",
-	        "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", fill[0], fill[1], "8"]
+	        "../1_cleanReads/qualityFiltered_1.fq", "../1_cleanReads/qualityFiltered_2.fq", fill[0], fill[1], threads]
 
 
 def _log_ends_from_fill(logFile):
@@ -618,7 +621,7 @@ def _final_consensus(s):
 		os.chdir("6_createConsensus")
 
 		#Attempts five and three prime ends reconstruction
-		runner.run(*_complete_genome_command(installationDirectory, config))
+		runner.run(*_complete_genome_command(installationDirectory, config, threads))
 		_log_ends_from_fill(logFile)
 		if os.path.isfile("newGenome2.fasta") == True:
 			for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
@@ -699,7 +702,7 @@ def _final_consensus(s):
 		# Both pileups cover the same genome, so the stage reports the larger count, not their sum (#208).
 		logFile.write(pileupcap.cap_line(max(atCap, pileupcap.positions_at_cap("pileup.txt"))))
 		runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
-		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf", "-1", "deduppedReads_1.fastq", "-g", "1", "-2", "deduppedReads_2.fastq", "-r", projectName+"_genome.fasta", "-p", installationDirectory)
+		runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf", "-1", "deduppedReads_1.fastq", "-g", "1", "-2", "deduppedReads_2.fastq", "-r", projectName+"_genome.fasta", "-p", installationDirectory, "-t", threads)
 		runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
 		shutil.move("temp.vcf", "output_filtered.vcf")
 		runner.run("bgzip", "-c", "output_filtered.vcf", stdout="output_filtered.vcf.gz")

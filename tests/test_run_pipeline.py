@@ -73,6 +73,12 @@ class Main(unittest.TestCase):
             self.assertEqual(self.main("--reads", "r", "--out", "o", "--no-host-removal", flag, "0"), 2, flag)
             self.assertIn("must be at least 1", self.err)
 
+    def test_less_than_4_gb_is_refused_saying_why(self):
+        # #298: SPAdes' buffers don't fit in less
+        self.assertEqual(self.main("--reads", "r", "--out", "o", "--no-host-removal", "--memory-gb", "3"), 2)
+        self.assertIn("must be at least 4, not 3: assembly can't run reliably in less", self.err)
+        self.assertEqual(self.main("--reads", "r", "--out", "o", "--no-host-removal", "--memory-gb", "4"), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

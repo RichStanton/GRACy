@@ -85,8 +85,8 @@ class RebuildingAnEnd(unittest.TestCase):
 
 
 class TheStage6Command(unittest.TestCase):
-    """Stage 6 passes completeGenome2.py the reads and threads it had hard-coded (behaviour-neutral:
-    the quality-filtered assembly reads and 8 threads), plus the fill reads for the retry."""
+    """Stage 6 passes completeGenome2.py the quality-filtered assembly reads, the fill reads for the
+    retry, and the threads setting (#298; it had 8 hard-coded)."""
 
     def setUp(self):
         import assemblypipeline
@@ -98,13 +98,13 @@ class TheStage6Command(unittest.TestCase):
         return Config()
 
     def test_with_fill_reads(self):
-        self.assertEqual(self.pipeline._complete_genome_command("/inst/", self.config(FILL)),
+        self.assertEqual(self.pipeline._complete_genome_command("/inst/", self.config(FILL), "6"),
                          ["python3", "completeGenome2.py", "/inst/", "finalScaffold.fasta", "0",
-                          ASSEMBLY[0], ASSEMBLY[1], FILL[0], FILL[1], "8"])
+                          ASSEMBLY[0], ASSEMBLY[1], FILL[0], FILL[1], "6"])
 
     def test_without_fill_reads(self):
-        self.assertEqual(self.pipeline._complete_genome_command("/inst/", self.config((None, None)))[5:],
-                         [ASSEMBLY[0], ASSEMBLY[1], "none", "none", "8"])
+        self.assertEqual(self.pipeline._complete_genome_command("/inst/", self.config((None, None)), "6")[5:],
+                         [ASSEMBLY[0], ASSEMBLY[1], "none", "none", "6"])
 
     def test_an_end_from_the_fill_reads_is_logged(self):
         folder = tempfile.mkdtemp()

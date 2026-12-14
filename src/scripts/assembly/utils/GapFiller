@@ -632,7 +632,9 @@ sub goThroughScaffold{
 
             $ct++;
           }
-          print CLOSED ">$prevhead\n".wrap('', '', $finalseq)."\n";
+          # #303: in capitals. A joined overlap is in lowercase, which only the last round's output kept.
+          # Not removed where it's made: within a round, later gaps are compared with it case-sensitively.
+          print CLOSED ">$prevhead\n".wrap('', '', uc($finalseq))."\n";
         }else{
           print CLOSED ">$prevhead\n". wrap('', '', $seq)."\n";
         }

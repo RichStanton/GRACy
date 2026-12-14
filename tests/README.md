@@ -483,6 +483,12 @@ old misspellings, double spaces and trailing whitespace (`assertWordedOneWay`).
 which run on the window's worker thread (#141): the window keeps answering, its 4 inputs are disabled
 and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
 
+**Lowercase sequence** (#303). `test_lowercase_sequence.py` checks that small letters give the same results as
+capitals: annotation's copy of the genome (any line ending; the name line and the user's file unchanged);
+UL53 annotated with the real tools, with the gene, its start, its stop or the whole genome in lowercase, whole
+and with an early stop; `polyAn.py`'s effects for codons wholly or partly in lowercase, on both strands; and
+GapFiller, run for real on a gap it closes by an overlap, writing only capitals.
+
 **The headless SNP calling pipeline** (#135). `test_snpcallingpipeline.py` runs `call_snps_batch()` with
 no Qt or toolchain, so it runs in CI: samples whose reads fail the input check, or whose reads pass and
 fail at the reference index, drive the batch (`<sample>_FAILED` markers, `batch_summary.txt`, selection

@@ -86,7 +86,7 @@ cdsSequences = {}
 for seq_record in SeqIO.parse(cdsFile,"fasta"):
     locus = str(seq_record.id)
     if not locus in cdsSequences:
-        cdsSequences[locus] = str(seq_record.seq)
+        cdsSequences[locus] = str(seq_record.seq).upper()   # as the SNPs' bases are (#303)
 
 
 

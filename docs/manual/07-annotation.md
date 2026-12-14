@@ -78,10 +78,8 @@ Each genome file must have:
   first, or split into one file for each piece.
 - **A name line**, starting with `>`, before the sequence. The first word after the `>` is used as the
   sequence's name in the results.
-- **Its sequence in capital letters.** With small letters, GRACy can't recognise the start and stop
-  codons of genes on the plus strand, and reports those genes as incomplete. A genome that GRACy
-  assembled can have a few short stretches of small letters. These only matter if one falls on a start
-  or stop codon.
+
+The sequence can be in capital or small letters. The results are always in capitals.
 
 A genome that is empty, has no name line or has several sequences fails, and the others carry on. The
 summary says why. For example:

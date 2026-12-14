@@ -86,7 +86,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   ~11 min per genome. It checks plausibility (canonical genes such as UL55/UL83/UL123 annotated,
   150–200 genes, every internal stop in the CDS file explained in the warnings file, a protein for every
   gene but the pseudogenes), that the batch summary names the pseudogenes (#302), that the bases at each gene's
-  and RNA's positions in the GFF are its sequence (#300, #304; pseudogenes may lack the last 3, #324),
+  and RNA's positions in the GFF are its sequence (#300, #304, #324),
   and the golden. Outputs are
   compared byte for byte (#246): the module runs its loci in sorted order and writes each locus's
   warnings as one paragraph, so the same genome gives the same files on every machine (before, it ran
@@ -500,6 +500,10 @@ capitals: annotation's copy of the genome (any line ending; the name line and th
 UL53 annotated with the real tools, with the gene, its start, its stop or the whole genome in lowercase, whole
 and with an early stop; `polyAn.py`'s effects for codons wholly or partly in lowercase, on both strands; and
 GapFiller, run for real on a gap it closes by an overlap, writing only capitals.
+
+**Where a gene ends** (#324). `test_gene_ends.py` annotates made-up genomes, on both strands, with genes of one and
+three exons: valid, shortened, incomplete and pseudogenes, with the stop codon in place, searched for or not found,
+up to the genome's last base. Each gene's positions in the GFF must spell its CDS record.
 
 **SNP effects** (#330). `test_snp_effects.py` runs `polyAn.py` on a made-up genome with one- and three-exon genes on
 both strands: every exon, codons split by an intron, the first and last base, an `N`, lowercase, a gene outside the

@@ -545,7 +545,7 @@ class AMissingGene(Batch):
     def assertMissingA(self, ctx, read):
         self.assertIn("Missing gene: locus A did not provide any alignment\n", read["warn"])
         self.assertIn("Missing gene: locus A did not provide any alignment", read["log"])
-        self.assertIn("\tgene\t4\t33\t", read["gff"])
+        self.assertIn("\tgene\t4\t36\t", read["gff"])
         self.assertIn("ID=B_gene", read["gff"])
         self.assertNotIn("ID=A_", read["gff"])
         self.assertIn(">B", read["cds"])
@@ -958,9 +958,8 @@ class ThePositiveStrandsSearches(AMissingGene):
                     expected = [(start + late, end + 6)] if exon_count == 1 else \
                         [(start + late, first_end), (first_end + 1, end + 6)]   # the CDS lines carry the stop
                     self.assertEqual(sorted(lines["CDS"]), expected)
-                    self.assertEqual(lines["gene"], [(start + late, end + 3)])   # the last exon's new end
-                    # Both exons, ATG to just before the stop (a moved stop's existing behaviour).
-                    self.assertEqual(cds, "ATG" + "GCT" * 10)
+                    self.assertEqual(lines["gene"], [(start + late, end + 6)])   # the last exon's new end
+                    self.assertEqual(cds, "ATG" + "GCT" * 10 + "TAA")   # both exons, with the stop (#324)
 
 
 FRAMESHIFT = "insertions 0 ; deletions 0 ; frameshifts 1"

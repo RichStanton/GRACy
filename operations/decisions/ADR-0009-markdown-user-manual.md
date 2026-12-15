@@ -112,3 +112,15 @@ that way.
   size of its window and grabs that with Pillow. Without Xvfb (`apt install xvfb`) the image is left as it
   is, with a message. Drawing it from `launcher.layout()` was rejected: it could drift from the real
   window. CI installs Xvfb for the test of this capture.
+
+## Addendum 2026-12-15 (#370)
+
+- **Chapters may share a heading's name**, as decision 10's pattern needs (every module chapter has
+  *What it does*, *Walkthrough*, *Outputs*…). The PDF build reads each chapter on its own, with pandoc's
+  `--file-scope`, so each heading's id starts with its chapter's file name and a link goes to its own
+  chapter's heading. Before, the chapters were read as one document, pandoc numbered repeated ids
+  (`warnings-1`) and 22 links went to an earlier chapter's heading. Rejected: explicit `{#…}` ids (GitHub
+  shows them as text, and each new chapter has to remember them) and renaming the headings.
+- **`pdf-links.lua` only** points a link to a whole chapter at its title, and one to another repo file at
+  GitHub. A test runs the real `build.sh` on two chapters that share a heading (`MANUAL_TYP` keeps the
+  typst it makes); it needs the docs env, so it runs in `manual.yml`.

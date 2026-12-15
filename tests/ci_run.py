@@ -19,6 +19,8 @@ ALLOWED_SKIPS = {
     "test_scaffold_builder_py3.Py2DictOrder.test_matches_real_python2_on_random_insert_and_delete_sequences":
         "compares with a real Python 2 (src/conda2, before #17), which install.sh no longer installs; the "
         "recorded Python 2 order is still checked by the class's other tests",
+    "test_manual.TheBuild.test_a_link_lands_in_its_own_chapter_when_chapters_share_a_heading":
+        "needs the docs env (pandoc, typst), which this job doesn't install; runs in manual.yml (#370)",
 }
 
 

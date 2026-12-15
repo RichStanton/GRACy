@@ -30,6 +30,10 @@ jobs:
           CONDA: ${{ runner.temp }}/miniforge/bin/conda
           DOCS_ENV: ${{ runner.temp }}/condaDocs
         run: bash docs/manual/build.sh GRACy-manual.pdf
+      - name: A link lands in its own chapter where chapters share a heading (#370)
+        env:
+          DOCS_ENV: ${{ runner.temp }}/condaDocs
+        run: python3 -m unittest -v tests.test_manual.TheBuild.test_a_link_lands_in_its_own_chapter_when_chapters_share_a_heading
       - name: Every chapter is in it
         run: |
           sudo apt-get install -y -qq poppler-utils >/dev/null

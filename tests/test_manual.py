@@ -169,6 +169,60 @@ class TheBuild(unittest.TestCase):
             self.assertFalse(os.path.exists(out))
             self.assertFalse(os.path.exists(os.path.join(tmp, "condaDocs")))
 
+    DOCS_ENV = os.environ.get("DOCS_ENV", os.path.join(REPO, "src", "condaDocs"))
+
+    @unittest.skipUnless(os.path.exists(os.path.join(DOCS_ENV, "bin", "pandoc")),
+                         "no docs env (bash docs/manual/build.sh creates it); runs in manual.yml")
+    def test_a_link_lands_in_its_own_chapter_when_chapters_share_a_heading(self):   # #370
+        # Both chapters have "Warnings". The real build.sh and pdf-links.lua run on them, and the typst
+        # they make (kept with MANUAL_TYP) is read for where each link goes. A link's text names its target:
+        # "to-beta-warnings" is Beta's Warnings, "to-beta" Beta's title.
+        chapters = {
+            "01-alpha.md": "# 1. Alpha\n\n## Warnings\n\n[to-alpha-warnings](#warnings) "
+                           "[to-beta-warnings](02-beta.md#warnings) [to-beta](02-beta.md) "
+                           "[to-repo](../../operations/x.md)\n",
+            "02-beta.md": "# 2. Beta\n\n## Warnings\n\n[to-beta-warnings](#warnings) "
+                          "[to-alpha-warnings](01-alpha.md#warnings) [to-alpha](01-alpha.md)\n",
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            manual = os.path.join(tmp, "docs", "manual")
+            os.makedirs(manual)
+            for name in ("build.sh", "pdf-links.lua"):
+                shutil.copy(os.path.join(MANUAL, name), manual)
+            for name, text in chapters.items():
+                with open(os.path.join(manual, name), "w") as fh:
+                    fh.write(text)
+            typ = os.path.join(tmp, "manual.typ")
+            env = dict(os.environ, DOCS_ENV=self.DOCS_ENV, CONDA=os.path.join(tmp, "no-conda"), MANUAL_TYP=typ)
+            result = subprocess.run(["bash", os.path.join(manual, "build.sh"), os.path.join(tmp, "m.pdf")],
+                                    env=env, capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with open(typ) as fh:
+                lines = fh.read().splitlines()
+
+        where = {}   # a heading's label -> (its chapter's name, its own name)
+        chapter = None
+        for line, after in zip(lines, lines[1:]):
+            heading = re.match(r"(=+) (.*)$", line)
+            label = re.match(r"<([^>]+)>$", after)
+            if heading and label:
+                name = re.sub(r"^[\d\\.]+\s*", "", heading.group(2).replace("\\", "")).lower()
+                if heading.group(1) == "=":
+                    chapter = name
+                where[label.group(1)] = (chapter, name)
+        self.assertEqual({c for c, _ in where.values()}, {"alpha", "beta"}, lines)
+
+        links = re.findall(r"#link\(<([^>]+)>\)\[([^\]]*)\]", "\n".join(lines))
+        self.assertEqual(len(links), 6, lines)
+        for label, text in links:
+            with self.subTest(text, label=label):
+                self.assertIn(label, where)
+                target = text.split("-")[1:]
+                expected = (target[0], target[1] if len(target) > 1 else target[0])
+                self.assertEqual(where[label], expected)
+        self.assertIn('#link("https://github.com/RichStanton/GRACy/blob/master/operations/x.md")',
+                      "\n".join(lines))
+
     def test_ci_builds_the_pdf_on_a_pr_touching_the_manual(self):
         workflow = read(".github", "workflows", "manual.yml")
         self.assertIn("docs/manual/**", workflow)

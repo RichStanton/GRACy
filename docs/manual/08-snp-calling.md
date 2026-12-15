@@ -256,6 +256,9 @@ a sample:
 | 38 | 1,479 |
 | 40 | 232 |
 
+The cutoff decides which SNPs are found. The frequencies in the output files count every base at the
+position, whatever its quality.
+
 ### Perform deduplication
 
 Copies of one piece of DNA aren't independent evidence, and can make an error look like a real variant. So
@@ -338,7 +341,7 @@ DP=35;AF=0.742857;SB=25;DP4=0,8,17,10
 | Value | What it tells you |
 |:---|:---|
 | `DP` | The coverage. |
-| `AF` | The frequency, from 0 to 1, as LoFreq works it out. The other files use `DP4` instead, so they can differ a little: for this SNP they say 77%. |
+| `AF` | A frequency from 0 to 1, as LoFreq works it out. **It reads lower than the frequencies in the other files.** LoFreq counts only the new bases at or above the [base quality cutoff](#base-quality-cutoff), but divides by every base. Here one of the 27 new bases is under the cutoff, so `AF` says 74% where the other files say 77%. In the test data, a SNP that every read has shows as about 91%. Use the other files for frequencies. |
 | `SB` | The strand bias. 0 means none. |
 | `DP4` | Four numbers of reads: the reference base on the forward and the reverse strand, then the new base on each. |
 
@@ -390,11 +393,11 @@ we mixed the reads of the two test samples, at an average coverage of 127:
 
 | `merlinVar` in the mixture | SNPs found, of 3,918 | Typical frequency |
 |:---|:---|:---|
-| 50% | 3,898 | 45% |
-| 20% | 3,886 | 18% |
-| 10% | 3,407 | 9% |
+| 50% | 3,898 | 50% |
+| 20% | 3,886 | 20% |
+| 10% | 3,407 | 10% |
 | 5% | 1,621 | 7% |
-| 2% | 291 | 5% |
+| 2% | 291 | 6% |
 | 1% | 66 | 5% |
 
 This shows three things:
@@ -405,9 +408,10 @@ This shows three things:
   ones, sequence more deeply. The median usable reads in the sample's log shows how deep yours is:
   `merlinVar` alone, at an average coverage of 127, has 58.
 - **The lowest frequencies are too high.** A rare variant is only reported where, by chance, more reads than
-  usual have it. So a reported 5% can really be 1%.
+  usual have it. So a reported 5% can really be 1%. From about 10% up, the typical frequency is the real
+  share.
 
-A single frequency is rough: in the 20% mixture, they went from 5% to 35%. Use several SNPs together to
+A single frequency is rough: in the 20% mixture, they went from 5% to 38%. Use several SNPs together to
 judge the size of a minor strain.
 
 Hundreds of SNPs with similar low frequencies, all over the genome, suggest [a mixed
@@ -421,7 +425,7 @@ read from one copy can be aligned to the other. So **if the two copies in a samp
 a mixture of two bases.**
 
 This explains the 25 extra SNPs in the walkthrough. The random changes in `merlinVar` made its copies
-different, and these SNPs have frequencies from 56% to 90%. Don't take SNPs like these as
+different, and these SNPs have frequencies from 65% to 98%. Don't take SNPs like these as
 evidence of a mixed infection.
 
 ### SNPs against the sample's own genome

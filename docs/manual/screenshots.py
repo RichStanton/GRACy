@@ -140,6 +140,22 @@ def create_samples_walkthrough(install):
     return dialog
 
 
+def dbsubmission_walkthrough(install):
+    """The ENA submission window filled in as chapter 9's walkthrough does: a test submission of both test
+    samples, with a new project and new samples (the window's own choices). The password shows as dots."""
+    window = module_window("dbsubmission", "dbsubmissionQt")(install)
+    ui = window._ui
+    choose_files(ui, ["/home/ana/hcmv/ena-reads/%s_%d.fastq.gz" % (s, m) for s in ("merlin", "merlinVar") for m in (1, 2)])
+    tables = "/home/ana/hcmv/ena-tables/"
+    ui.projectInfoEntry.setText(tables + "project.txt")
+    ui.sampleInfoEntry.setText(tables + "samples.txt")
+    ui.readsInfoEntry.setText(tables + "reads.txt")
+    ui.usernameEntry.setText("Webin-12345")
+    ui.passwordEntry.setText("not-a-password")
+    ui.outputFolderEntry.setText("/home/ana/hcmv/ena-submission")
+    return window
+
+
 # File name -> how to build and fill in the window it shows.
 CAPTURES = {
     "readsfiltering-window.png": readsfiltering_walkthrough,
@@ -148,6 +164,7 @@ CAPTURES = {
     "assembly-window.png": assembly_walkthrough,
     "annotation-window.png": annotation_walkthrough,
     "snpcalling-window.png": snpcalling_walkthrough,
+    "dbsubmission-window.png": dbsubmission_walkthrough,
 }
 LAUNCHER_IMAGE = "launcher.png"
 BATCH_IMAGES = ("batch-running.png", "batch-summary.png",   # chapter 3: during a batch, and its summary

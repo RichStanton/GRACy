@@ -181,8 +181,8 @@ The rules for all three:
 - The first line is for headings. GRACy skips it, so the headings can say anything.
 - The columns must be **in the order shown** in the walkthrough. GRACy goes by position, not by heading.
 - **No blank lines.** GRACy stops reading at the first one, so the rows after it are ignored.
-- **Don't use `&`, `<` or `>`** in any value. GRACy passes them on unchanged, and ENA can't read what it
-  receives, so the step fails.
+- **Don't use `&`, `<`, `>` or `"`** in any value. GRACy passes them on unchanged, and ENA can't read what
+  it receives, so the step fails.
 - Values ENA chooses from a list, such as the instrument, must be spelled exactly as in its list.
 
 **The project table** is needed only with **Create new project** = Yes. GRACy uses its first row:
@@ -324,12 +324,17 @@ The samples are in the order they were submitted, which is the order of the list
 
 **The project's accession isn't in it.** Look for `accession="PRJEB…"` in `projectReceipt`.
 
-GRACy updates the table as each accession arrives. If the batch stops part way, the table still holds every
-accession that ENA gave:
+GRACy updates the table as each accession arrives. If the batch stops part way, the table holds the
+accessions so far:
 
+- **A sample with all three** was submitted.
 - **A sample with only its sample accession** was registered, but its reads weren't submitted. It failed,
   or the batch was stopped during its upload.
-- **A sample with all three** was submitted.
+- **A sample with no accession at all** may still have been registered. This happens when it fails before
+  GRACy finds its row in the reads table, or when the batch is stopped just after the sample was
+  registered. Look in its `…_sampleReceipt.txt`: if that has `accession="ERS…"`, ENA registered the sample.
+
+**`…_sampleReceipt.txt` always has a registered sample's accession**, even when the table doesn't.
 
 What to cite depends on the journal: usually the project's accession, and sometimes also the samples' or
 the runs'.
@@ -346,8 +351,9 @@ The batch summary gives the reason, and the stage it failed in:
 | reads submission | `Sample … has no row in the reads table` | Add the row, or remove a blank line above it. |
 | reads submission | `java exited 2` or `java exited 3` | webin-cli refused the reads or their description. The `…_FAILED` file shows its error lines, such as `FASTQ file(s) not found`. |
 
-**To submit a failed sample again,** use a new, empty output folder. If the sample got its accession
-before it failed, it is registered, and ENA refuses an alias that is already registered in your account.
+**To submit a failed sample again,** use a new, empty output folder. First look in the failed batch's
+`…_sampleReceipt.txt` for its accession, as the table can lack it. If it has one, the sample is
+registered, and ENA refuses an alias that is already registered in your account.
 So choose **Create new sample(s)** = No, and put the accession in the reads table. Do the same for the
 project.
 
@@ -365,4 +371,4 @@ username or password is one reason.
 ### Stopping a batch
 
 [Ctrl-C in the terminal](03-launching-and-the-gui.md#stopping-a-batch) stops the batch, but anything
-already sent to ENA stays there. The accession table lists what was sent.
+already sent to ENA stays there. The accession table and the receipts list what was sent.

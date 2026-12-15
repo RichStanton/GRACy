@@ -64,10 +64,14 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   with its position in the delivered genome. A
   genome's first and last few bases, where reads always run out (under 100 bp), aren't gaps. (Not
   "low-coverage range", "N range" or "region"; not "refined" or "filled".)
-- **Low-coverage stretch**: a part of a delivered genome that fewer than 10 reads cover, counting the
-  assembly reads or the fill reads, whichever are more (#297). It is listed beside the genome and is `N` in
-  the **masked copy**. A **gap** is what stage 5 finds and tries to close (fewer than 3 assembly reads);
-  the two can overlap. (Not "low-depth region" or "thin region".)
+- **Low-coverage stretch**: a part of a genome that fewer than 10 reads cover. In assembly, the delivered
+  genome, counting the assembly reads or the fill reads, whichever are more (#297); it is listed beside the
+  genome and is `N` in the **masked copy**. A **gap** is what stage 5 finds and tries to close (fewer than 3
+  assembly reads); the two can overlap. In SNP calling, a part of the reference with fewer than 10 **usable
+  reads**, where no SNP can be found (#338). (Not "low-depth region" or "thin region".)
+- **Usable reads**: in SNP calling, the reads at a base that lofreq counts: properly paired, not duplicates,
+  and with that base at or above the base-quality cutoff (#338). Usually far fewer than all the reads that
+  cover the base. (Not "depth" alone.)
 - **Missing end**: sequence the reference has before a sample genome's first base or after its last:
   the genome starts later or ends earlier than the reference, because no assembled sequence reached
   that far. Stage 6 tries to rebuild each end, then checks the delivered genome against Merlin: an

@@ -178,6 +178,7 @@ GRACy/
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── genemodels.py       # genes from a GFF and its genome, for SNP calling (#330)
 │       │   ├── polytails.py        # SNP calling: each read's poly-G/C tail cut, nothing else (#337)
+│       │   ├── usabledepth.py      # SNP calling: usable reads per base, low coverage warnings (#338)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
@@ -464,6 +465,13 @@ harness calls `call_snps_batch()` directly, or through the window with `--via-wi
 - Aligns the reads to the chosen reference (Bowtie2, end to end, default 500-base fragment limit)
 - Marks duplicates (picard) unless deduplication is off; fastuniq runs either way
 - Calls SNPs with lofreq and its default filter: no indels, and only properly paired reads count
+- **Counts the usable reads** at each base (#338, `utils/usabledepth.py`): `samtools view -f 2 | samtools
+  depth -aa -q <base quality>` on the BAM lofreq called from, so proper pairs, no duplicates or secondary
+  alignments, bases at the cutoff. lofreq's read options come from the same module
+  (`lofreq_options()`), so the two can't drift apart (#344 may count improper pairs). The log always gets the
+  median, the share under 10 (lofreq's `--cov-min`), each low-coverage stretch and each gene (CDS bases)
+  in one. The sample completes with a warning when more than 5% is under 10, or with `no reads match the
+  reference (...)` when no base has a usable read
 - **Checks that the three files belong together** (#330), for each sample, in stage "input check" before
   any tool runs: `utils/genemodels.py`'s `check_files()` reads each gene's bases from the reference genome at
   the GFF's positions and compares them with the CDS file (a missing stop codon is allowed, as annotations made

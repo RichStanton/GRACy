@@ -33,7 +33,9 @@ For each sample, GRACy:
    they are probably copies of one piece of DNA. They are ignored from here on.
 5. **Calls the SNPs.** A program called LoFreq looks at each position, and asks whether the different bases
    there could all be sequencing errors. It uses the quality of every base to decide.
-6. **Works out the effects.** For each SNP in a gene, GRACy changes that base in the gene's codon, and
+6. **Counts the usable reads** at each position, and [warns](#how-much-coverage-you-need) if too many
+   positions have too few to find a SNP.
+7. **Works out the effects.** For each SNP in a gene, GRACy changes that base in the gene's codon, and
    compares the amino acids before and after.
 
 A SNP is reported only if it passes LoFreq's own filters. The position must have at least 10 usable reads,
@@ -106,7 +108,8 @@ fail, often with a message that doesn't mention the name, such as `lofreq exited
 ### Short reads
 
 Reads of 100 bases or more work. After cleaning, **a pair is left out if either read is shorter than 80
-bases.** So reads of 80 bases or less give few SNPs or none, and the sample still completes with no warning.
+bases.** So reads of 80 bases or less give few SNPs or none, and the sample completes with a [warning that
+coverage is low](#how-much-coverage-you-need).
 Reads that trimming has shortened to under 80 bases are left out too.
 
 We tried it by cutting the `merlinVar` reads to 100 bases: GRACy found 3,919 SNPs, including all 3,893
@@ -131,23 +134,59 @@ machines the tails were long, 36 to 105 bases on average; on the one from a MiSe
 
 ### How much coverage you need
 
-**Aim for an average coverage of at least 60,** as reads filtering reports it, and more if you are looking
-for [rare variants](#rare-variants). With less, SNPs are missed, and GRACy gives no warning. We tried it by
-using fewer and fewer of the `merlinVar` reads:
+**A SNP can only be found where at least 10 usable reads cover it.** Usable reads are the ones LoFreq
+counts, and below 10 it reports nothing. So **GRACy warns when more than 5% of the reference has fewer than
+10 usable reads:**
 
-| Average coverage | SNPs found, of 3,893 |
-|:---|:---|
-| 127 | 3,893 |
-| 63 | 3,893 |
-| 32 | 3,735 |
-| 16 | 1,162 |
-| 8 | 37 |
+```
+low coverage: 8% of the reference has fewer than 10 usable reads, where no SNP can be found
+```
+
+The sample completes, and its SNPs are real, but SNPs in those parts of the reference are missing. If no read
+aligns at all, the warning is instead `no reads match the reference (merlin_reference.fasta)`.
+
+**Aim for an average coverage of at least 60,** as reads filtering reports it, and more if you are looking
+for [rare variants](#rare-variants). We tried it by keeping every second, fourth, eighth and sixteenth pair
+of the `merlinVar` reads:
+
+| Average coverage | Usable reads, median | Under 10 usable reads | SNPs found, of 3,893 | Warning |
+|:---|:---|:---|:---|:---|
+| 127 | 58 | 0% | 3,893 | none |
+| 63 | 29 | 0.1% | 3,893 | none |
+| 32 | 14 | 8% | 3,761 | low coverage |
+| 16 | 7 | 80% | 1,068 | low coverage |
+| 8 | 4 | 99% | 45 | low coverage |
 
 This is more coverage than you might expect to need, because many reads don't count. A pair counts only if
 its two reads align facing each other, and **the piece of DNA that they come from is no longer than 500
 bases**. In the test samples, that is about half of the pairs. So at 127-fold coverage, a typical SNP has
 only 64 reads behind it. If your library has longer pieces, you need
 more coverage.
+
+The sample's log always gives the usable reads, warning or not. It has the median for the whole reference,
+how much has fewer than 10, each low-coverage stretch, and each gene with bases in one:
+
+```
+median 14 usable reads per base; 8% of the reference (18,911 bases) has fewer than 10
+low-coverage stretch merlinGenome:1-169, 169 bases
+low-coverage stretch merlinGenome:171-171, 1 base
+...
+UL55: 423 of 2,724 bases under 10 usable reads
+```
+
+A stretch of one or a few bases is usually a place where some reads have a low-quality base. The ends of the
+genome usually have one, as the reads run out there.
+
+**Against another strain, the genes that differ from it count too.** Reads from a part of the sample's genome
+that is too unlike the reference don't align, so no SNP can be found there either. Against Merlin, this was
+4 to 5% of the reference in three well-covered clinical samples, mostly in its most variable genes, such as
+*RL13*, *UL1*, *UL9*, *UL11* and *UL146*. A strain more unlike Merlin can go over 5% and warn with plenty of
+reads. The gene lines in the log show which genes it is, and the median shows whether the reads are deep
+enough.
+
+Against the sample's own genome, as when you [run the whole pipeline](11-running-the-whole-pipeline.md), the
+reads align almost everywhere, so the share shows the depth alone. The same three samples had 0.2 to 2.6%.
+Any `N` bases in the genome count as low coverage, as no read aligns there.
 
 ### The three reference files
 
@@ -241,7 +280,7 @@ gives:
 | `merlin_tr_SNPs.vcf` | Every SNP in the standard VCF format, for use in other programs. |
 | `merlin_tr_alignment_sorted.bam` | The alignment: the reads that the SNPs were called from. |
 | `merlin_tr_alignment_sorted.bam.bai` | The index of the alignment. Genome viewers need it, so keep the two together. |
-| `merlin_tr_logFile.txt` | The log: how many genes matched, and when each step ran. |
+| `merlin_tr_logFile.txt` | The log: how many genes matched, the [usable reads](#how-much-coverage-you-need), and when each step ran. |
 | `merlin_tr_tools.log` | Every command run, with what it printed. |
 | `batch_summary.txt` | How each sample of the batch ended, with any warnings. |
 
@@ -315,15 +354,14 @@ that LoFreq didn't count, so it can show more reads than the SNP's coverage.
 
 ### No SNPs, or very few
 
-An empty table is the right answer if the reads and the reference genome come from the same strain. But **a
-sample with too few usable reads looks exactly the same,** and completes with no warning. We ran a sample of
-random sequences, with no virus in it, and it completed with no SNPs.
+An empty table is the right answer if the reads and the reference genome come from the same strain. **A
+sample with too few usable reads gives an empty or a short table too,** but with a warning. We ran a sample
+of random sequences, with no virus in it: it completed with no SNPs, and the warning `no reads match the
+reference (merlin_reference.fasta)`.
 
-So before you trust an empty or a short table, check that:
-
-- the reads are [longer than 80 bases](#short-reads)
-- the sample has [enough coverage](#how-much-coverage-you-need)
-- the reads really align. Look for the line with `overall alignment rate` in `…_tools.log`.
+So trust an empty or a short table only if the sample has no [low coverage
+warning](#how-much-coverage-you-need). Even then, check the log for genes with bases under 10 usable reads:
+a SNP in those bases can't be found.
 
 ### What the effects mean
 
@@ -364,7 +402,8 @@ This shows three things:
 - **What is reported can be trusted more than what isn't.** None of these mixtures gave a false SNP. But
   these are simple test reads, and real samples have more errors, above all in long runs of one base.
 - **Below about 5%, most variants are missed.** A variant that isn't reported may still be there. To see rarer
-  ones, sequence more deeply.
+  ones, sequence more deeply. The median usable reads in the sample's log shows how deep yours is:
+  `merlinVar` alone, at an average coverage of 127, has 58.
 - **The lowest frequencies are too high.** A rare variant is only reported where, by chance, more reads than
   usual have it. So a reported 5% can really be 1%.
 

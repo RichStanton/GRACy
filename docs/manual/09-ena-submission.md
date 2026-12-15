@@ -23,9 +23,9 @@ numbers, then discards it all within 24 hours. A test submission is the default.
 
 ## How it works
 
-When you press **Submit**, GRACy checks your choices, and, if you asked for new samples, each sample's
-collection date and country. If something is missing or ENA would refuse it, it says what and sends
-nothing. Then:
+When you press **Submit**, GRACy checks your choices and [the tables](#what-submit-checks): each
+sample's rows, its read files and, if you asked for new samples, its collection date and country. If
+anything is missing or ENA would refuse it, it lists every problem and sends nothing. Then:
 
 1. **If you asked for a new project,** it sends the first row of the project table to ENA, and gets the
    project's accession.
@@ -188,6 +188,8 @@ The rules for all three:
   cell becomes a space.
 - Save as UTF-8 if your program offers it. Excel's own tab-delimited text, which isn't UTF-8, works too.
 - Values ENA chooses from a list, such as the instrument, must be spelled exactly as in its list.
+- **One row per sample** in each table. A sample with two rows is refused, as its reads would be
+  submitted twice.
 
 **The project table** is needed only with **Create new project** = Yes. GRACy uses its first row:
 
@@ -243,6 +245,35 @@ If a table of yours has 14 columns, from before GRACy asked for the date, add th
 | fq1, fq2 | The names of the two read files, without their folder. |
 
 The tables can hold samples that you don't select, so one set of tables can serve a whole project.
+
+### What Submit checks
+
+Before anything is sent, GRACy checks the rows it will use: the project table's first row, if you asked
+for a new project, and each selected sample's rows. Rows for samples you didn't select aren't checked.
+
+- **Each sample has a row** in the reads table, and in the sample table if you asked for new samples.
+  Only one.
+- **Each row has all its columns:** 4 in the project table, 15 in the sample table, 10 in the reads
+  table. A column after the last is allowed only if it is empty.
+- **The cells ENA needs are filled:** all four in the project table; the first six and the collection
+  date in the sample table; every one in the reads table, except an accession GRACy is creating. The
+  sample table's other columns may be empty.
+- **Both read files** a reads-table row names are in the folder you chose the reads from.
+- **The collection date and the country** are forms ENA accepts (see [the sample
+  table](#the-tables)).
+
+If anything is wrong, GRACy sends nothing and lists every problem, with the table, the row as your
+spreadsheet numbers it, and the sample. Press **Show Details** to see the list:
+
+```
+The tables need fixing: nothing was sent.
+
+Sample table, row 2 (patient01): no collection date. Put it in column 15, or "not collected" if it isn't known.
+Reads table, row 3 (patient02): no instrument (column 4).
+Reads table: no row for sample patient03.
+```
+
+Fix the tables, save them, and press **Submit** again.
 
 ## Settings
 
@@ -338,9 +369,8 @@ accessions so far:
 - **A sample with all three** was submitted.
 - **A sample with only its sample accession** was registered, but its reads weren't submitted. It failed,
   or the batch was stopped during its upload.
-- **A sample with no accession at all** may still have been registered. This happens when it fails before
-  GRACy finds its row in the reads table, or when the batch is stopped just after the sample was
-  registered. Look in its `…_sampleReceipt.txt`: if that has `accession="ERS…"`, ENA registered the sample.
+- **A sample with no accession at all** may still have been registered. This happens when the batch is
+  stopped just after the sample was registered. Look in its `…_sampleReceipt.txt`: if that has `accession="ERS…"`, ENA registered the sample.
 
 **`…_sampleReceipt.txt` always has a registered sample's accession**, even when the table doesn't.
 
@@ -353,10 +383,8 @@ The batch summary gives the reason, and the stage it failed in:
 
 | Stage | Reason | What to do |
 |:---|:---|:---|
-| sample registration | `Sample … was not found in the sample table` | Add a row whose alias is the sample's name. |
 | sample registration | `ENA's receipt has no sample accession for …` | ENA refused the sample. Its receipt, `…_sampleReceipt.txt`, says why. |
-| reads submission | `Sample … has no row in the reads table` | Add the row, or remove a blank line above it. |
-| reads submission | `java exited 2` or `java exited 3` | webin-cli refused the reads or their description. The `…_FAILED` file shows its error lines, such as `FASTQ file(s) not found`. |
+| reads submission | `java exited 2` or `java exited 3` | webin-cli refused the reads or their description. The `…_FAILED` file shows its error lines, such as a read file that is empty or isn't FASTQ. |
 
 **To submit a failed sample again,** use a new, empty output folder. First look in the failed batch's
 `…_sampleReceipt.txt` for its accession, as the table can lack it. If it has one, the sample is
@@ -365,6 +393,9 @@ So choose **Create new sample(s)** = No, and put the accession in the reads tabl
 project.
 
 ### When nothing is submitted
+
+If the tables need fixing, GRACy says so before it sends anything: see [What Submit
+checks](#what-submit-checks).
 
 If the project can't be created, GRACy stops before any sample, with a message such as:
 

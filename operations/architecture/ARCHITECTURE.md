@@ -621,15 +621,25 @@ project's accession is in `projectReceipt`). Before #173 the table was written o
 sample. The three tables are read by one function, `_read_table()` (#348): as a spreadsheet saves
 tab-delimited text (`csv`'s `excel-tab`: a quoted cell reads as typed), a line break or tab inside a cell
 made one space, in UTF-8 or else Windows-1252 (Excel's); the first line skipped and reading stopped at the
-first blank row, as before. With new samples, `check_inputs()` also checks each selected sample's row
+first blank row, as before. `check_inputs()`'s last check is the tables themselves (#351,
+`_table_problems()`), on the rows the batch will use: the project table's first row with a new project,
+and each selected sample's rows (others are ignored). Each sample must have exactly one reads-table row,
+and one sample-table row with new samples (two rows submitted its reads twice); each row its columns
+(4, 15, 10; an extra one only if empty; a too-short row gets no other check, as its cells may be out of
+place); the required cells filled (the reads table's accessions not when GRACy creates them); and both
+FASTQs a reads-table row names in the reads' folder. Before #351 a sample with no reads-table row was
+registered at ENA, then failed. With new samples, each selected sample's row is also checked
 against ENA's default checklist (ERC000011), copied into `dbsubmission/utils/enachecklist.py` from the
 checklist itself (#349): the collection date (column 15, sent as `collection date`) against its pattern,
-the country (column 6) against its list, exactly. Every bad row is listed in one problem and nothing is
-sent; a spreadsheet's `15/03/2019` is refused, not converted. Every value written into `project.xml` and `<sample>_sample.xml` goes
+the country (column 6) against its list, exactly. Every problem in the tables is listed in one Problem,
+"The tables need fixing: nothing was sent.", one line each naming the table, the row and the sample, so
+the window's one dialog shows them all; a spreadsheet's `15/03/2019` is refused, not converted. Every value written into `project.xml` and `<sample>_sample.xml` goes
 through `_xml()`, which writes `&`, `<`, `>` and both quotes as entities; ordinary tables give the same
 bytes as before. The smoke
 harness calls `submit_batch()` directly, or through the window with `--via-window`; `--awkward-tables`
-runs it on tables saved as Excel saves them, with those characters, accents and a line break. (Helpers:
+runs it on tables saved as Excel saves them, with those characters, accents and a line break;
+`--bad-tables` runs bad tables through the window, which must list every problem and send nothing. The
+failing sample's FASTQs are empty, so the tables check passes them and webin-cli rejects them (#351). (Helpers:
 `dbsubmission/utils/enasubmit.py`; that folder also holds the `submission.xml` template and
 `webin-cli-4.2.0.jar`.) *(Corrected 2026-12-05: this section described a `dbsubmission.py`
 that packages genomes; no such file exists.)*

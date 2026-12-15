@@ -20,6 +20,11 @@ ROW = ["C", "T", "10359", "HCMV", "United Kingdom", "human", "sick", "blood", "F
 
 class SampleTable(Install):
 
+    def setUp(self):
+        super().setUp()
+        for name in ("s1", "s2", "s3"):   # their reads rows: the reads table is checked too (#351)
+            self.reads_row(name)
+
     def sample_row(self, alias, date="2019-03-15", country="United Kingdom", columns=None):
         row = [alias] + ROW[:4] + [country] + ROW[5:] + ([] if date is None else [date])
         with open(self.samples, "a") as fh:
@@ -30,7 +35,6 @@ class TheDateIsSent(SampleTable):
 
     def test_a_new_sample_carries_its_collection_date(self):
         self.sample_row("s1", date="2019-03")
-        self.reads_row("s1")
         results = self.run_batch([self.pair("s1")], new_samples=True)
         self.assertEqual([r.ok for r in results], [True], self.lines)
         sample = ET.parse(self.out("s1_sample.xml")).getroot().find("SAMPLE")
@@ -47,13 +51,13 @@ class CheckedFirst(SampleTable):
 
     def refused(self, pairs=None, **overrides):
         problems = self.problems(pairs, **overrides)
-        self.assertEqual([p.text for p in problems], ["The sample table has values ENA would refuse"])
+        self.assertEqual([p.text for p in problems], [dp.TABLES_REFUSED])
         return problems[0].detail.splitlines()
 
     def test_a_table_without_the_date_column_is_refused(self):
         self.sample_row("s1", date=None)
         detail = self.refused()
-        self.assertEqual(detail[0], 'Row 2 (s1): no collection date. Put it in column 15, or "not collected" '
+        self.assertEqual(detail[0], 'Sample table, row 2 (s1): no collection date. Put it in column 15, or "not collected" '
                                     "if it isn't known.")
         with self.assertRaises(ValueError):   # and submit_batch sends nothing
             self.run_batch([self.pair("s1")], new_samples=True)
@@ -66,7 +70,7 @@ class CheckedFirst(SampleTable):
                 self.samples = self.table("samples.tsv", "headings\n")
                 self.sample_row("s1", date=date)
                 self.assertEqual(self.refused(), [
-                    'Row 2 (s1): collection date "%s" isn\'t a form ENA accepts. Write it as 2019-03-15, '
+                    'Sample table, row 2 (s1): collection date "%s" isn\'t a form ENA accepts. Write it as 2019-03-15, '
                     "2019-03 or 2019, with the column formatted as text in your spreadsheet." % date])
 
     def test_every_form_ena_accepts(self):
@@ -84,7 +88,7 @@ class CheckedFirst(SampleTable):
                 self.samples = self.table("samples.tsv", "headings\n")
                 self.sample_row("s1", country=country)
                 self.assertEqual(self.refused(), [
-                    'Row 2 (s1): country "%s" isn\'t on ENA\'s list of countries and seas (column 6).%s'
+                    'Sample table, row 2 (s1): country "%s" isn\'t on ENA\'s list of countries and seas (column 6).%s'
                     % (country, hint)])
 
     def test_countries_and_terms_on_the_list(self):
@@ -99,7 +103,7 @@ class CheckedFirst(SampleTable):
         self.sample_row("s2")
         self.sample_row("s3", date=None)
         detail = self.refused(pairs=[self.pair("s1"), self.pair("s2"), self.pair("s3")])
-        self.assertEqual([line.split(":")[0] for line in detail], ["Row 2 (s1)", "Row 2 (s1)", "Row 4 (s3)"])
+        self.assertEqual([line.split(":")[0] for line in detail], ["Sample table, row 2 (s1)"] * 2 + ["Sample table, row 4 (s3)"])
 
     def test_rows_for_other_samples_are_not_checked(self):
         self.sample_row("other", date="15/03/2019", country="UK")

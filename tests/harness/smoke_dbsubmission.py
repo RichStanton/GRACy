@@ -36,8 +36,8 @@ Since the command-runner migration (#50) the module runs curl and java from the 
 stubbed there). It writes per-sample logs, `<sample>_FAILED` markers and batch_summary.txt (plus
 project_logFile.txt / project_tools.log): these are listed but not fingerprinted (the golden predates
 them), the summary is checked instead, with the batch's results (the window's one dialog). --with-failing-sample
-puts `broken` first (rows in run-time copies of the tables; FASTQs that don't exist): webin-cli rejects
-it, so it must fail alone in stage "reads submission" with webin's ERROR lines in its marker, keep its
+puts `broken` first (rows in run-time copies of the tables; FASTQs that are there, so the tables check
+passes them, but empty, #351): webin-cli rejects it, so it must fail alone in stage "reads submission" with webin's ERROR lines in its marker, keep its
 sample accession in the table, and leave the others matching the golden.
 
 --awkward-tables (#348) runs every mode with run-time copies of the three tables as a spreadsheet saves
@@ -45,6 +45,12 @@ them in Windows-1252, as Excel on Windows does: values with `&`, `<`, `>`, both 
 and a line break inside a cell, so quoted. Each XML must parse and carry the values as typed (the line
 break as one space), each manifest its instrument, and every sample complete. The files differ from the
 golden by design, so it isn't compared (no --golden or --record).
+
+--bad-tables (#351) runs every mode through the window with run-time copies of the sample and reads
+tables that must be refused before anything is sent: sampleA's collection date and instrument empty,
+sampleB's reads row gone. The window's Warning must list exactly those problems (BAD_TABLE_LINES), with
+no curl or webin-cli call and no output folder made. Nothing is sent, so there is nothing to compare
+with the golden.
 
 --via-window (with --with-failing-sample) runs each mode's batch through the real ENA submission window
 instead, offscreen, on its worker thread (#142): the mode's three dropdowns set, the tables, username
@@ -226,6 +232,10 @@ def stub_main(tool, argv):
     if len(fastqs) != 2 or missing:
         sys.stdout.write(webin_error("FASTQ file(s) not found: %s" % ", ".join(missing or fastqs)))
         return 3
+    empty = [f for f in fastqs if os.path.getsize(os.path.join(input_dir, f)) == 0]
+    if empty:   # as the real one does (#351: the failing sample's FASTQs are empty)
+        sys.stdout.write(webin_error("Invalid submission file: %s. The file is empty." % ", ".join(empty)))
+        return 3
     names = [l.split("\t", 1)[1] for l in Path(manifest).read_text().splitlines() if l.startswith("NAME\t")]
     n = sample_number(names[0] if names else "")
     sys.stdout.write(webin_output(fastqs, [_count_reads_gz(os.path.join(input_dir, f)) for f in fastqs], n,
@@ -324,7 +334,7 @@ def check_manifest(text, sample, expected):
     return problems
 
 
-BROKEN = "broken"          # --with-failing-sample: listed first, its FASTQs don't exist
+BROKEN = "broken"          # --with-failing-sample: listed first, its FASTQs empty (#351)
 FAILED_STAGE, FAILED_TOOL = "reads submission", "java"
 RUNNER_FILES = ("_logFile.txt", "_tools.log", "batch_summary.txt", "_FAILED")   # added by the runner (#50)
 
@@ -381,9 +391,16 @@ def check_start_folder(start):
     return ["the start folder holds %s: everything belongs in the output folder" % ", ".join(left)] if left else []
 
 
+def write_failing_fastqs(folder):
+    """The failing sample's two FASTQs, empty: there, so the tables check passes them (#351), but webin-cli
+    rejects them, as it would a real empty file."""
+    for m in (1, 2):
+        (Path(folder) / ("%s_%d.fastq.gz" % (BROKEN, m))).write_bytes(b"")
+
+
 def write_failing_tables(folder):
     """samples.tsv and reads.tsv with a `broken` row first (sampleA's values; its reads table row names
-    FASTQs that don't exist, so webin-cli rejects it). sampleB stays last, as when #91 was found
+    its empty FASTQs, so webin-cli rejects it). sampleB stays last, as when #91 was found
     (every sample got the last row's accession)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -430,6 +447,49 @@ def write_awkward_tables(folder):
         TYPED[name] = [[re.sub(r"[\r\n\t]+", " ", v) for v in row] for row in rows]
         paths[name] = folder / name
     return paths
+
+
+# --bad-tables (#351): sampleA's collection date and instrument emptied, sampleB's reads row gone. What
+# the window's dialog must list for each mode (`existing` registers no samples: no sample table check).
+_DATE = ('Sample table, row 2 (sampleA): no collection date. Put it in column 15, or "not collected" if it '
+         "isn't known.")
+_READS = ["Reads table, row 2 (sampleA): no instrument (column 4).", "Reads table: no row for sample sampleB."]
+TABLES_REFUSED = "The tables need fixing: nothing was sent."   # the pipeline's text, as the user sees it
+BAD_TABLE_LINES = {"test": [_DATE] + _READS, "live": [_DATE] + _READS, "existing": _READS}
+
+
+def write_bad_tables(folder):
+    """samples.tsv and reads.tsv from the fixtures, with BAD_TABLE_LINES's problems."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    out = []
+    for name, change in (("samples.tsv", lambda r: r[:14] + [""] if r[0] == "sampleA" else r),
+                         ("reads.tsv", lambda r: (r[:3] + [""] + r[4:] if r[2] == "sampleA" else
+                                                  None if r[2] == "sampleB" else r))):
+        lines = (FIXTURES / name).read_text().splitlines()
+        rows = [change(l.split("\t")) for l in lines[1:] if l.strip()]
+        (folder / name).write_text("\n".join([lines[0]] + ["\t".join(r) for r in rows if r is not None]) + "\n")
+        out.append(folder / name)
+    return out
+
+
+def check_refusal(window, mode, calls, work_made):
+    """What a --bad-tables mode must show: the window refused the tables in its Warning, listing exactly
+    BAD_TABLE_LINES[mode]; nothing was sent (no curl or webin-cli call) or made (no output folder); and
+    the password was in nothing it showed. Returns problems."""
+    problems = []
+    dialog = window.get("dialog")
+    if dialog is None or dialog[0] != "Warning" or dialog[2] != TABLES_REFUSED:
+        problems.append("the window's dialog is %r, expected a Warning %r" % (dialog, TABLES_REFUSED))
+    elif window.get("detail", "").splitlines() != BAD_TABLE_LINES[mode]:
+        problems.append("the dialog lists %r, expected %r" % (window.get("detail", "").splitlines(), BAD_TABLE_LINES[mode]))
+    if calls.strip():
+        problems.append("something was sent: %d curl or webin-cli calls" % len(calls.strip().splitlines()))
+    if work_made:
+        problems.append("the output folder was made: the batch started")
+    if SENTINEL in window.get("shown", ""):
+        problems.append("the window showed the password (in its terminal output or a dialog)")
+    return problems
 
 
 def split_calls(calls):
@@ -518,7 +578,7 @@ def make_install_tree(root):
     return root
 
 
-def run_mode(mode_dir, mode, failing=False, window=None, awkward=False):
+def run_mode(mode_dir, mode, failing=False, window=None, awkward=False, bad=False):
     """Run one mode's batch with the stubs, in its own folder. With `window`, a dict, the batch runs
     through the real window instead (#142), which fills it in (see _batch_through_window)."""
     mode_dir = Path(mode_dir).resolve()
@@ -528,8 +588,11 @@ def run_mode(mode_dir, mode, failing=False, window=None, awkward=False):
     if awkward:
         tables = write_awkward_tables(mode_dir / "tables")
         project_table, samples_table, reads_table = (tables[n] for n in ("project.tsv", "samples.tsv", "reads.tsv"))
+    if bad:
+        samples_table, reads_table = write_bad_tables(mode_dir / "tables")
     if failing:
         samples_table, reads_table = write_failing_tables(mode_dir / "tables")
+        write_failing_fastqs(mode_dir / "inputs")
         pairs.insert(0, tuple(str(mode_dir / "inputs" / ("%s_%d.fastq.gz" % (BROKEN, m))) for m in (1, 2)))
     install = make_install_tree(mode_dir / "install")
     write_stub(mode_dir / "stubs" / "curl", "curl")
@@ -651,6 +714,7 @@ def _batch_through_window(pairs, combos, settings, window):
 
     def record(msg):   # the first dialog ends the run, as clicking OK on it would end the user's wait
         window["dialog"] = [icons.get(msg.icon(), str(msg.icon())), msg.windowTitle(), msg.text()]
+        window["detail"] = msg.detailedText()
         shown.extend([msg.text(), msg.detailedText()])
         marks.append(time.monotonic())
         app.quit()
@@ -756,7 +820,7 @@ def fingerprints(mode_dirs, failing=False):
     return fp
 
 
-def run_all(base, failing=False, windows=None, awkward=False):
+def run_all(base, failing=False, windows=None, awkward=False, bad=False):
     """Run every mode. With `windows`, a dict, each mode runs through the window; windows[mode] gets
     what it reported."""
     dirs, problems = {}, {}
@@ -764,8 +828,24 @@ def run_all(base, failing=False, windows=None, awkward=False):
         window = None
         if windows is not None:
             window = windows[mode] = {}
-        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing, window, awkward)
+        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing, window, awkward, bad)
     return dirs, problems
+
+
+def report_refusals(dirs, windows):
+    """--bad-tables: each mode's refusal (check_refusal), and the password in no file."""
+    status = 0
+    for mode in MODES:
+        d = Path(dirs[mode])
+        problems = check_refusal(windows[mode], mode, (d / "calls.log").read_text(), (d / "work").exists())
+        print("%-8s : %s" % (mode, "refused, %d problems listed, nothing sent" % len(BAD_TABLE_LINES[mode])
+                                   if not problems else "NOT REFUSED AS EXPECTED"))
+        for line in problems:
+            print("  - " + line)
+        status |= bool(problems)
+    leaks = files_containing(Path(dirs["test"]).parent, SENTINEL)
+    print("password  : %s" % ("in no file" if not leaks else "LEAKED into %s" % ", ".join(leaks)))
+    return 1 if status or leaks else 0
 
 
 def main(argv=None):
@@ -787,7 +867,14 @@ def main(argv=None):
     p.add_argument("--awkward-tables", action="store_true",
                    help="tables as a spreadsheet saves them, with &, <, >, quotes, accents and a line break: "
                         "the XMLs must carry the values as typed (#348); not with --golden or --record")
+    p.add_argument("--bad-tables", action="store_true",
+                   help="tables with a missing date, an empty instrument and a missing row, through the window: "
+                        "it must list every problem and send nothing (#351); not with the other modes")
     args = p.parse_args(argv)
+    if args.bad_tables and (args.golden or args.record or args.outputs or args.with_failing_sample
+                            or args.awkward_tables or args.via_window or args.twice):
+        p.error("--bad-tables sends nothing, so there is nothing to compare: not with --golden, --record, "
+                "--outputs, --twice, --with-failing-sample, --via-window or --awkward-tables")
     if args.awkward_tables and (args.golden or args.record or args.outputs or args.with_failing_sample):
         p.error("--awkward-tables differs from the golden by design: not with --golden, --record, --outputs "
                 "or --with-failing-sample")
@@ -796,7 +883,7 @@ def main(argv=None):
     if args.via_window and args.outputs:
         p.error("--via-window runs the batch; it can't check --outputs from an earlier run")
     failing = args.with_failing_sample
-    windows = {} if args.via_window else None
+    windows = {} if args.via_window or args.bad_tables else None
 
     if args.outputs:
         base = args.outputs.resolve()
@@ -815,8 +902,10 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        runs = [run_all(base / ("run%d" % i), failing, windows, args.awkward_tables)
+        runs = [run_all(base / ("run%d" % i), failing, windows, args.awkward_tables, args.bad_tables)
                 for i in range(1, 3 if args.twice else 2)]
+        if args.bad_tables:
+            return report_refusals(runs[0][0], windows)
 
     status = 0
     dirs, run_problems = runs[0]

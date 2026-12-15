@@ -261,7 +261,8 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   fingerprint (the golden predates them; the summary is checked instead), and the one dialog must be
   the end-of-batch summary. The sentinel check covers the new logs: the password is a runner secret
   (`<hidden>`). `--with-failing-sample` puts `broken` first, with its own rows in run-time copies of the
-  sample and reads tables (sampleB stays last, as when #91 was found) and FASTQs that don't exist. Webin-cli rejects
+  sample and reads tables (sampleB stays last, as when #91 was found) and empty FASTQs (there, so the
+  tables check passes them, #351). Webin-cli rejects
   it, so it must fail alone in stage "reads submission" (tool java), with webin's `ERROR` lines in
   `broken_FAILED`. Its accession table row must keep its sample accession with no run or experiment.
   The summary must say 2 of 3, and the others must still match the golden (broken's row and calls are
@@ -271,6 +272,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `&`, `<`, `>`, both quotes, accented letters and a line break inside a cell. Every sample must
   complete, and the XMLs and manifests must carry the values as typed (the line break as one space). Its
   files differ from the golden by design, so it takes no `--golden` or `--record`.
+  `--bad-tables` (#351; CI runs it last) runs the three modes through the window on run-time copies of
+  the sample and reads tables with sampleA's date and instrument emptied and sampleB's reads row gone.
+  The window's Warning must list exactly those problems, with no curl or webin-cli call and no output
+  folder made. Nothing is sent, so it takes no other option.
   Since #137 the harness calls `dbsubmissionpipeline.submit_batch` directly, with no window: the
   batch's results stand in for the end-of-batch dialog, and a `SubmissionStopped` is a failure.
   `--with-failing-sample --via-window` (#142) runs each mode's batch through the real ENA submission
@@ -428,8 +433,12 @@ run; selection order and `on_sample`; the batch folder, which it makes (#163); w
 and no FASTQ links; each sample's own receipts; a completed sample's result carrying its log, and only
 the summary printed to the terminal (#165); the accession table kept up to date as the batch runs
 (#173: a `KeyboardInterrupt` during sample 2's upload leaves sample 1's full row and sample 2's sample
-accession, the stub webin-cli finds the sample's accession on disk before its upload, no `.tmp` left); and `check_inputs()`'s eight checks, among them the
+accession, the stub webin-cli finds the sample's accession on disk before its upload, no `.tmp` left); and `check_inputs()`'s checks, among them the
 output folder (blank is no folder) and a folder that already holds a submission's records (#163).
+`test_ena_table_checks.py` covers the tables check (#351): a missing or repeated row, a short row, a
+filled extra column, an empty required cell, a missing FASTQ, every problem listed at once with nothing
+sent, and an empty optional last cell accepted. `test_ena_collection_date.py` covers #349's date and
+country, `test_ena_tables.py` #348's reading and escaping.
 `test_readpairs.py` covers `get_prefix(gz=True)`, and `pair_reads()` for every read module (#145): each
 accepted style, plain and gzipped, mates in different folders, and each problem that refuses a
 selection. Each read window's tests choose files through its patched file dialog (the shared

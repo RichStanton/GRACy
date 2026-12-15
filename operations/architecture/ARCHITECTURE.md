@@ -74,8 +74,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   assembly reads); the two can overlap. In SNP calling, a part of the reference with fewer than 10 **usable
   reads**, where no SNP can be found (#338). (Not "low-depth region" or "thin region".)
 - **Usable reads**: in SNP calling, the reads at a base that lofreq counts: properly paired, not duplicates,
-  and with that base at or above the base-quality cutoff (#338). Usually far fewer than all the reads that
-  cover the base. (Not "depth" alone.)
+  and with that base at or above the base-quality cutoff (#338). Properly paired means facing each other,
+  from a fragment up to 1,000 bases long, or with reads that run past each other (#344; with bowtie2's
+  defaults, 500 and not past). Fewer than all the reads that cover the base. (Not "depth" alone.)
 - **SNP frequency**: the share of the reads at a base (properly paired, not duplicates, any base quality)
   that have the new base, from lofreq's `DP4`. It's what GRACy's SNP files report. Not lofreq's `AF`, which
   counts only new bases at or above the base-quality cutoff against all the reads, and so reads low (#362).
@@ -466,13 +467,15 @@ harness calls `call_snps_batch()` directly, or through the window with `--via-wi
   (`utils/polytails.py`, in-process, #337), dropping pairs with a read under 80 afterwards; one line in the
   sample's log says how many. Until #337, `trimPolyN.py` also cut the last 40 bases of every read, so reads
   under 120 bases gave no SNPs
-- Aligns the reads to the chosen reference (Bowtie2, end to end, default 500-base fragment limit)
+- Aligns the reads to the chosen reference (Bowtie2, end to end, `alignment.PILEUP_PAIRS`: `-X 1000 --dovetail`, as
+  assembly's consensus does, #321/#344, ADR-0012). With bowtie2's defaults (500 bases, no dovetailing) lofreq
+  left out about half the test pairs
 - Marks duplicates (picard) unless deduplication is off; fastuniq runs either way
 - Calls SNPs with lofreq and its default filter: no indels, and only properly paired reads count
 - **Counts the usable reads** at each base (#338, `utils/usabledepth.py`): `samtools view -f 2 | samtools
   depth -aa -q <base quality>` on the BAM lofreq called from, so proper pairs, no duplicates or secondary
   alignments, bases at the cutoff. lofreq's read options come from the same module
-  (`lofreq_options()`), so the two can't drift apart (#344 may count improper pairs). The log always gets the
+  (`lofreq_options()`), so the two can't drift apart (#344 widened what counts as proper instead). The log always gets the
   median, the share under 10 (lofreq's `--cov-min`), each low-coverage stretch and each gene (CDS bases)
   in one. The sample completes with a warning when more than 5% is under 10, or with `no reads match the
   reference (...)` when no base has a usable read

@@ -112,7 +112,7 @@ bases.** So reads of 80 bases or less give few SNPs or none, and the sample comp
 coverage is low](#how-much-coverage-you-need).
 Reads that trimming has shortened to under 80 bases are left out too.
 
-We tried it by cutting the `merlinVar` reads to 100 bases: GRACy found 3,919 SNPs, including all 3,893
+We tried it by cutting the `merlinVar` reads to 100 bases: GRACy found 3,922 SNPs, including all 3,893
 known ones, as with the full-length reads. Older versions found none ([see below](#results-from-older-versions-of-gracy)).
 
 ### Poly-G tails
@@ -145,23 +145,22 @@ low coverage: 8% of the reference has fewer than 10 usable reads, where no SNP c
 The sample completes, and its SNPs are real, but SNPs in those parts of the reference are missing. If no read
 aligns at all, the warning is instead `no reads match the reference (merlin_reference.fasta)`.
 
-**Aim for an average coverage of at least 60,** as reads filtering reports it, and more if you are looking
+**Aim for an average coverage of at least 30,** as reads filtering reports it, and more if you are looking
 for [rare variants](#rare-variants). We tried it by keeping every second, fourth, eighth and sixteenth pair
 of the `merlinVar` reads:
 
 | Average coverage | Usable reads, median | Under 10 usable reads | SNPs found, of 3,893 | Warning |
 |:---|:---|:---|:---|:---|
-| 127 | 58 | 0% | 3,893 | none |
-| 63 | 29 | 0.1% | 3,893 | none |
-| 32 | 14 | 8% | 3,761 | low coverage |
-| 16 | 7 | 80% | 1,068 | low coverage |
-| 8 | 4 | 99% | 45 | low coverage |
+| 127 | 114 | 0% | 3,893 | none |
+| 63 | 57 | 0% | 3,893 | none |
+| 32 | 28 | 0.1% | 3,893 | none |
+| 16 | 14 | 10% | 3,671 | low coverage |
+| 8 | 7 | 82% | 1,051 | low coverage |
 
-This is more coverage than you might expect to need, because many reads don't count. A pair counts only if
-its two reads align facing each other, and **the piece of DNA that they come from is no longer than 500
-bases**. In the test samples, that is about half of the pairs. So at 127-fold coverage, a typical SNP has
-only 64 reads behind it. If your library has longer pieces, you need
-more coverage.
+Not every read counts. A pair counts only if its two reads align facing each other, and **the piece of DNA
+that they come from is no longer than 1,000 bases**. Pieces shorter than a read count too, though their two
+reads run past each other. At 127-fold coverage, a typical SNP has 125 reads behind it. If your library has
+longer pieces, you need more coverage.
 
 The sample's log always gives the usable reads, warning or not. It has the median for the whole reference,
 how much has fewer than 10, each low-coverage stretch, and each gene with bases in one:
@@ -249,12 +248,12 @@ This setting makes little difference to SNPs with a high frequency. It matters f
 best of the four values we tried. This is how many SNPs were found when the `merlinVar` reads made up 5% of
 a sample:
 
-| Base quality cutoff | SNPs found, of 3,918 |
+| Base quality cutoff | SNPs found, of 3,921 |
 |:---|:---|
-| 20 | 1,504 |
-| **30** | **1,621** |
-| 38 | 1,479 |
-| 40 | 232 |
+| 20 | 3,034 |
+| **30** | **3,093** |
+| 38 | 2,442 |
+| 40 | 487 |
 
 The cutoff decides which SNPs are found. The frequencies in the output files count every base at the
 position, whatever its quality.
@@ -391,14 +390,14 @@ and the VCF. In the walkthrough, *UL128* is one, because it is broken in Merlin.
 A low frequency means that only part of the virus in the sample has the new base. To show what can be seen,
 we mixed the reads of the two test samples, at an average coverage of 127:
 
-| `merlinVar` in the mixture | SNPs found, of 3,918 | Typical frequency |
+| `merlinVar` in the mixture | SNPs found, of 3,921 | Typical frequency |
 |:---|:---|:---|
-| 50% | 3,898 | 50% |
-| 20% | 3,886 | 20% |
-| 10% | 3,407 | 10% |
-| 5% | 1,621 | 7% |
-| 2% | 291 | 6% |
-| 1% | 66 | 5% |
+| 50% | 3,899 | 50% |
+| 20% | 3,895 | 20% |
+| 10% | 3,873 | 10% |
+| 5% | 3,093 | 5% |
+| 2% | 767 | 4% |
+| 1% | 121 | 3% |
 
 This shows three things:
 
@@ -406,12 +405,12 @@ This shows three things:
   these are simple test reads, and real samples have more errors, above all in long runs of one base.
 - **Below about 5%, most variants are missed.** A variant that isn't reported may still be there. To see rarer
   ones, sequence more deeply. The median usable reads in the sample's log shows how deep yours is:
-  `merlinVar` alone, at an average coverage of 127, has 58.
+  `merlinVar` alone, at an average coverage of 127, has 114.
 - **The lowest frequencies are too high.** A rare variant is only reported where, by chance, more reads than
-  usual have it. So a reported 5% can really be 1%. From about 10% up, the typical frequency is the real
+  usual have it. So a reported 3% can really be 1%. From about 5% up, the typical frequency is the real
   share.
 
-A single frequency is rough: in the 20% mixture, they went from 5% to 38%. Use several SNPs together to
+A single frequency is rough: in the 20% mixture, they went from 9% to 32%. Use several SNPs together to
 judge the size of a minor strain.
 
 Hundreds of SNPs with similar low frequencies, all over the genome, suggest [a mixed
@@ -424,8 +423,8 @@ Parts of the HCMV genome are there twice: the sequences at its two ends have cop
 read from one copy can be aligned to the other. So **if the two copies in a sample differ, both seem to have
 a mixture of two bases.**
 
-This explains the 25 extra SNPs in the walkthrough. The random changes in `merlinVar` made its copies
-different, and these SNPs have frequencies from 65% to 98%. Don't take SNPs like these as
+This explains the 28 extra SNPs in the walkthrough. The random changes in `merlinVar` made its copies
+different, and these SNPs have frequencies from 64% to 95%. Don't take SNPs like these as
 evidence of a mixed infection.
 
 ### SNPs against the sample's own genome
@@ -439,7 +438,7 @@ assembly, and look at the alignment there.
 
 ### Results from older versions of GRACy
 
-**If you have SNP tables or effects files from an older version, run SNP calling again.** Four things were
+**If you have SNP tables or effects files from an older version, run SNP calling again.** Five things were
 wrong:
 
 - **The effects in some genes were wrong**: all those on the minus strand that have introns. In Merlin, these
@@ -451,7 +450,11 @@ wrong:
 - **The last 40 bases of every read were removed.** Reads shorter than 120 bases gave no SNPs at all, with no
   warning, and longer ones lost a quarter or more of their coverage. So rarer variants, and SNPs in samples
   with little coverage, were missed. At a quarter of `merlinVar`'s coverage, 2,809 of its 3,893 known SNPs
-  were found, where 3,735 are now; in a mixture with 5% `merlinVar`, 1,248 were found, where 1,621 are now.
+  were found; in a mixture with 5% `merlinVar`, 1,248.
+- **About half the read pairs didn't count:** those from pieces of DNA over 500 bases long, and those whose
+  two reads ran past each other. Even after the 40 bases were kept, a quarter of `merlinVar`'s coverage found
+  3,761 of its 3,893 known SNPs, where all are found now; the mixture with 5% `merlinVar` found 1,621, where
+  3,093 are found now.
 
-The first three changed only the effects. The last changed the alignments, and so the SNPs and their
+The first three changed only the effects. The last two changed the alignments, and so the SNPs and their
 frequencies too.

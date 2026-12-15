@@ -26,7 +26,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
 from genemodels import check_files, read_genes
-from alignment import bowtie2_index, align_pe
+from alignment import PILEUP_PAIRS, bowtie2_index, align_pe
 from polytails import trim_poly_tails
 from readpairs import get_prefix
 import batch
@@ -180,8 +180,9 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 			log("*  *  Converting sam to bam....")
 		elif step == "sort":
 			log("*  *  Sorting bam....")
-	# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam, as before.
-	align_pe(runner, sampleTempFolder+"/reference", reads[0], reads[1], sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
+	# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam. Pairs up to 1,000 bases apart, and pairs whose
+	# reads run past each other, are proper, so lofreq counts them (#344: with bowtie2's defaults it didn't).
+	align_pe(runner, sampleTempFolder+"/reference", reads[0], reads[1], sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end", *PILEUP_PAIRS], progress=alignmentProgress)
 
 	if settings.deduplication:
 

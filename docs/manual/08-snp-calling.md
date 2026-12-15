@@ -101,9 +101,7 @@ pairs](03-launching-and-the-gui.md#how-read-files-are-paired). Use the reads tha
 *before* deduplication, such as `sample_nh_tr_1.fastq` and `sample_nh_tr_2.fastq`. SNP calling removes
 duplicates itself.
 
-**SNP calling is strict about names.** Use only letters without accents, digits, `.`, `_` and `-` in the
-names of the read files, the folders they are in, and the reference genome file. Otherwise the sample can
-fail, often with a message that doesn't mention the name, such as `lofreq exited 1 in stage SNP calling`.
+The read files, the reference files and the output folder can have any name, in any folder.
 
 ### Short reads
 
@@ -237,8 +235,6 @@ The settings already filled in suit most samples.
 
 SNP calling needs little memory: about 1.1 GB for each test sample.
 
-**Run one SNP calling batch at a time.** Two windows running at once can mix up their temporary files.
-
 ### Base quality cutoff
 
 A quality of 30 means that the sequencer expects 1 error in 1,000 such bases. Values from 0 to 40 can be
@@ -288,9 +284,7 @@ gives:
 
 A failed sample leaves `merlin_tr_FAILED` ([chapter
 3](03-launching-and-the-gui.md#finding-out-why-a-sample-failed)). If you see that *and* a SNP table, the
-table is from an earlier run. The sample may also leave a folder of temporary files, such as
-`merlin_tr_4864985345_tempFolder`, in the folder you started GRACy from. You can delete it once nothing is
-running.
+table is from an earlier run.
 
 ### The SNP table
 

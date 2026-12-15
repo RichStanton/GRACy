@@ -37,7 +37,8 @@ while the batch runs, and no .fai may appear in it: the reference is indexed as 
 --via-window (with --with-failing-sample, deduplication on) runs that batch through the real SNP calling
 window instead, offscreen, on its worker thread (#140): the same settings chosen in its widgets, Run
 pressed, and Qt's event loop run until the end-of-batch dialog, which must say 2 of 3 as a warning,
-while a timer on the GUI thread kept ticking.
+while a timer on the GUI thread kept ticking. The window is started from the run's work folder, which
+must be empty afterwards: the window works in a fresh scratch folder inside the output folder (#341).
 """
 
 import sys
@@ -304,8 +305,8 @@ def check_window(window):
 
 def _batch_through_window(pairs, chosen, settings, window):
     """Run the batch as a user would: the pairs picked in the real window, the dropdowns set to
-    `chosen` and the file entries to `settings`' files, Run pressed from the scratch folder (the
-    window's scratch folder is the one GRACy was started from), and Qt's event loop running until the
+    `chosen` and the file entries to `settings`' files, Run pressed from the work folder (as from the folder
+    GRACy was started from; the window makes its own scratch folder, #341), and Qt's event loop running until the
     end-of-batch dialog. Fills `window` with that dialog (icon name, title, text) and how steadily the
     GUI thread ticked."""
     import importlib.util
@@ -390,10 +391,23 @@ def fingerprints(out_dir, skip=()):
     header + sorted records (multi-threaded bowtie2 emits tied reads in varying order). Runner files
     and files of the samples in `skip` (the deliberately failing one) are left out."""
     out_dir = Path(out_dir).resolve()
-    fp = ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], drop=DROP, replace=REPLACE,
-                               converters={".bam": _bam_as_sam, ".bam.bai": _bai_as_idxstats}, canonical={".bam": ms.canonical_sam})
+    def folder(extra=()):
+        return ms.fingerprint_folder(out_dir, run_dirs=[out_dir.parent], drop=DROP, replace=REPLACE + list(extra),
+                                     converters={".bam": _bam_as_sam, ".bam.bai": _bai_as_idxstats},
+                                     canonical={".bam": ms.canonical_sam})
+    fp = folder()
+    for sample in SAMPLES:   # each sample's files again, with its own internal names put back (#341)
+        fp.update((rel, d) for rel, d in folder(old_names(sample)).items() if rel.startswith(sample + "_"))
     return {rel: d for rel, d in fp.items()
             if not rel.endswith(RUNNER_FILES) and not rel.startswith(tuple(s + "_" for s in skip))}
+
+
+def old_names(sample):
+    """Since #341 the tools see plain names in the sample's temp folder (sample_tempFolder/sample_…),
+    and the BAM's @PG lines and lofreq's ##source line name those files. Before, they were named after the
+    sample, as the goldens hold them: put those names back, so a change of names alone changes no golden."""
+    return [(r"\bsample_tempFolder/sample_", sample + "_4864985345_tempFolder/" + sample + "_"),
+            (r"\bsample_tempFolder/", sample + "_4864985345_tempFolder/")]
 
 
 # --- Per-sample failover (#48) -----------------------------------------------------------------
@@ -410,6 +424,14 @@ def check_inputs_untouched(run_dir):
     inputs = Path(run_dir) / "inputs"
     written = sorted(q.name for q in inputs.iterdir() if q.name.endswith(".fai")) if inputs.is_dir() else []
     return ["%s: written into the inputs folder (#155)" % name for name in written]
+
+
+def check_start_folder_empty(run_dir):
+    """--via-window: the window is started from the run's work folder, as GRACy from the user's folder,
+    and works in a fresh scratch folder inside the output folder (#341). Problems if anything is left in
+    the work folder, e.g. a failed sample's temp folder."""
+    left = sorted(q.name for q in (Path(run_dir) / "work").iterdir())
+    return ["left in the folder the window was started from (#341): %s" % ", ".join(left)] if left else []
 
 
 def write_broken_sample(folder):
@@ -521,6 +543,8 @@ def main(argv=None):
     problems = check_batch(outs[0], list(SAMPLES), failed)
     for o in outs:
         problems += check_inputs_untouched(o.parent)
+        if window is not None:
+            problems += check_start_folder_empty(o.parent)
     summary = outs[0] / "batch_summary.txt"
     print("batch     : %s" % (summary.read_text().strip().replace("\n", " | ") if summary.is_file() else "no summary"))
     for line in problems:

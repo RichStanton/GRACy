@@ -56,6 +56,25 @@ def restore_reference(vcf_path, used, original):
 		fh.writelines(lines)
 
 
+# The sample's temp folder, in the scratch folder, and how the reads are called in it (#341).
+TEMP = "sample_tempFolder"
+READ_LINKS = ("reads_1.fastq", "reads_2.fastq")
+
+
+def _link_reads(read1, read2, logFile):
+	"""Links to the reads with plain names in the sample's temp folder, so trim_galore, which hands its
+	input's name to cutadapt and a shell, never sees the user's names (#341). A folder that can't hold
+	links (e.g. on exFAT) gets the reads' own paths, as assembly's does."""
+	links = [TEMP+"/"+name for name in READ_LINKS]
+	try:
+		for path, link in zip((read1, read2), links):
+			os.symlink(os.path.abspath(path), link)
+	except OSError as exc:
+		logFile.write("The reads could not be linked into the temp folder, so the tools get their own paths: "+str(exc)+"\n")
+		return read1, read2
+	return links[0], links[1]
+
+
 @dataclass(frozen=True)
 class RunSettings:
 	"""How a batch runs: what the window's fields set (#135). The pairs are the batch's other input."""
@@ -128,10 +147,14 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 		logFile.write(warning+"\n")   # the batch summary points here
 		ctx.warnings.append(warning)
 
-	sampleTempFolder = sampleName+"_4864985345_tempFolder"
-	os.makedirs(sampleTempFolder, exist_ok=True)
+	# Inside the sample's temp folder the tools see plain names only (#341, as #284 for assembly): the
+	# reads are linked as reads_1/2.fastq, the genome copied as reference.fasta, and every file is sample_….
+	# Only the delivered results carry the sample's name, so inputs and folders can be called anything.
+	remove_all(TEMP)   # a failed sample's, earlier in the batch
+	os.makedirs(TEMP)
+	read1, read2 = _link_reads(read1, read2, logFile)
 	ctx.stage = "reference index"
-	bowtie2_index(runner, installationDirectory, referenceFile, "./"+sampleTempFolder+"/reference", quiet=True)
+	bowtie2_index(runner, installationDirectory, referenceFile, TEMP+"/reference", quiet=True)
 
 	log("Analising sample"+sampleName+"....")
 
@@ -139,33 +162,25 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 
 	log("*  *  Running Trimgalore....")
 
-	if ".fastq" in read1:
-		prefix1 = ((read1.split("/"))[-1]).replace(".fastq","")
-		prefix2 = ((read2.split("/"))[-1]).replace(".fastq","")
-	if ".fq" in read1:
-		prefix1 = ((read1.split("/"))[-1]).replace(".fq","")
-		prefix2 = ((read2.split("/"))[-1]).replace(".fq","")
-
 	ctx.stage = "quality filtering"
-	runner.run("trim_galore", "--path_to_cutadapt", runner.argv("cutadapt")[0], "--paired", "-q", "0", read1, read2, "-o", sampleTempFolder)
+	runner.run("trim_galore", "--path_to_cutadapt", runner.argv("cutadapt")[0], "--paired", "-q", "0", read1, read2, "-o", TEMP)
+	prefix1, prefix2 = (os.path.splitext(os.path.basename(path))[0] for path in (read1, read2))
 
 	log("*  *  Performing deduplication....")
 
 	ctx.stage = "deduplication"
-	with open(sampleTempFolder+"/inputFastUniq", "w") as fh:
-		fh.write(sampleTempFolder+"/"+prefix1+"_val_1.fq\n"+sampleTempFolder+"/"+prefix2+"_val_2.fq\n")
-	runner.run("fastuniq", "-i", sampleTempFolder+"/inputFastUniq", "-t", "q", "-o", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-p", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq")
+	with open(TEMP+"/inputFastUniq", "w") as fh:
+		fh.write(TEMP+"/"+prefix1+"_val_1.fq\n"+TEMP+"/"+prefix2+"_val_2.fq\n")
+	runner.run("fastuniq", "-i", TEMP+"/inputFastUniq", "-t", "q", "-o", TEMP+"/sample_trimmed_dedup_1.fastq", "-p", TEMP+"/sample_trimmed_dedup_2.fastq")
 
 	log("*  Running Prinseq....")
 
 	ctx.stage = "quality filtering (prinseq)"
-	runner.run("prinseq-lite.pl", "-fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-fastq2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", sampleName+"_trimmed_dedup_pr")
-	for path in sorted(glob.glob(sampleName+"_trimmed_dedup_pr*")):   # was `mv <sample>_trimmed_dedup_pr* ./<temp>`
-		shutil.move(path, os.path.join(sampleTempFolder, os.path.basename(path)))
+	runner.run("prinseq-lite.pl", "-fastq", TEMP+"/sample_trimmed_dedup_1.fastq", "-fastq2", TEMP+"/sample_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", TEMP+"/sample_trimmed_dedup_pr")
 	# Only a read's poly-G/C tail is cut (#337): trimPolyN.py, which this replaced, cut 40 bases off every read.
 	ctx.stage = "poly-G/C tails"
-	cleaned = [sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_%d.fastq" % n for n in (1, 2)]
-	reads = [sampleTempFolder+"/"+sampleName+"_polytails_%d.fastq" % n for n in (1, 2)]
+	cleaned = [TEMP+"/sample_trimmed_dedup_pr_%d.fastq" % n for n in (1, 2)]
+	reads = [TEMP+"/sample_polytails_%d.fastq" % n for n in (1, 2)]
 	trimmed = trim_poly_tails(cleaned[0], cleaned[1], reads[0], reads[1]).line()
 	log("*  "+trimmed)
 	logFile.write(trimmed+"\n")
@@ -182,38 +197,41 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 			log("*  *  Sorting bam....")
 	# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam. Pairs up to 1,000 bases apart, and pairs whose
 	# reads run past each other, are proper, so lofreq counts them (#344: with bowtie2's defaults it didn't).
-	align_pe(runner, sampleTempFolder+"/reference", reads[0], reads[1], sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end", *PILEUP_PAIRS], progress=alignmentProgress)
+	align_pe(runner, TEMP+"/reference", reads[0], reads[1], TEMP+"/sample_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end", *PILEUP_PAIRS], progress=alignmentProgress)
 
 	if settings.deduplication:
 
 		log("*  *  Marking duplicates....")
 
 		ctx.stage = "marking duplicates"
-		runner.run("picard", "AddOrReplaceReadGroups", "I="+sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
-		runner.run("picard", "MarkDuplicates", "I="+sampleTempFolder+"/"+sampleName+"_rg_added_sorted.bam", "O="+sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M="+sampleTempFolder+"/output.metrics")
+		runner.run("picard", "AddOrReplaceReadGroups", "I="+TEMP+"/sample_alignment_sorted.bam", "O="+TEMP+"/sample_rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
+		runner.run("picard", "MarkDuplicates", "I="+TEMP+"/sample_rg_added_sorted.bam", "O="+TEMP+"/sample_markedDuplicates.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M="+TEMP+"/output.metrics")
 
 	else:
-		os.replace(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+		os.replace(TEMP+"/sample_alignment_sorted.bam", TEMP+"/sample_markedDuplicates.bam")
 	# lofreq call-parallel needs an index. Only picard made one (CREATE_INDEX), so with deduplication off
 	# lofreq failed ("fail to load the index") and, behind os.system, no SNPs were ever called (#82).
-	runner.run("samtools", "index", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+	runner.run("samtools", "index", TEMP+"/sample_markedDuplicates.bam")
 	#Analyze snps with lowfreq
 	ctx.stage = "SNP calling"
 	# faidx writes <fasta>.fai beside the FASTA, and lofreq reads it from there: both get a copy in the
 	# temp folder, so nothing is written beside the user's reference, whose folder may be read-only (#155).
-	referenceCopy = sampleTempFolder+"/"+os.path.basename(referenceFile)
+	referenceCopy = TEMP+"/reference.fasta"
 	shutil.copyfile(referenceFile, referenceCopy)
 	runner.run("samtools", "faidx", referenceCopy)
 
 	log("*  Calling SNPs with lofreq")
 
-	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), *usabledepth.lofreq_options(settings.base_quality), "-f", referenceCopy, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
-	restore_reference(sampleTempFolder+"/"+sampleName+"_SNPs.vcf", referenceCopy, referenceFile)
+	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), *usabledepth.lofreq_options(settings.base_quality), "-f", referenceCopy, "-o", TEMP+"/sample_SNPs.vcf", TEMP+"/sample_markedDuplicates.bam")
+	restore_reference(TEMP+"/sample_SNPs.vcf", referenceCopy, referenceFile)
+	# The annotation scripts are Python and read any name; buildTable.py heads the sample's column with
+	# the name of its VCF, so from here the VCF is named after the sample.
+	os.replace(TEMP+"/sample_SNPs.vcf", TEMP+"/"+sampleName+"_SNPs.vcf")
 
 	# Where lofreq had too few reads to find a SNP, an empty or short table isn't an answer (#338).
 	ctx.stage = "usable reads"
-	depths = usabledepth.count(runner, sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", settings.base_quality,
-	                           sampleTempFolder+"/usable_depth.txt")
+	depths = usabledepth.count(runner, TEMP+"/sample_markedDuplicates.bam", settings.base_quality,
+	                           TEMP+"/usable_depth.txt")
 	coverage = usabledepth.report(depths, read_genes(settings.annotation_gff), os.path.basename(referenceFile))
 	logFile.write("".join(line+"\n" for line in coverage.log))
 	for warning in coverage.warnings:
@@ -223,23 +241,23 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 
 	# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be
 	# the pre-marking alignment with deduplication on, and nothing at all with it off (renamed above).
-	shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
-	shutil.move(sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))
-	remove_files(sampleTempFolder+"/"+sampleName+"_alignment*")
+	shutil.move(TEMP+"/sample_markedDuplicates.bam", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))
+	shutil.move(TEMP+"/sample_markedDuplicates.bam"+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))
+	remove_files(TEMP+"/sample_alignment*")
 	ctx.stage = "SNP annotation"
-	listFiles(sampleTempFolder+"/*SNPs.vcf", sampleTempFolder+"/vcfFilesToExamine")
-	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", sampleTempFolder+"/vcfFilesToExamine", referenceFile, settings.annotation_gff)
-	listFiles(sampleTempFolder+"/*_snpEffect.txt", sampleTempFolder+"/file2Plot")
-	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", sampleTempFolder+"/file2Plot")
+	listFiles(TEMP+"/*SNPs.vcf", TEMP+"/vcfFilesToExamine")
+	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/polyAn.py", TEMP+"/vcfFilesToExamine", referenceFile, settings.annotation_gff)
+	listFiles(TEMP+"/*_snpEffect.txt", TEMP+"/file2Plot")
+	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/buildTable.py", TEMP+"/file2Plot")
 	ctx.stage = "outputs"
 	for pattern in ("/*_snpEffect.txt", "/*_snpFreq.txt", "/*.vcf"):
-		for path in sorted(glob.glob(sampleTempFolder+pattern)):
+		for path in sorted(glob.glob(TEMP+pattern)):
 			shutil.move(path, os.path.join(outputFolder, os.path.basename(path)))
 	# The SNP table, named per sample (buildTable.py names every sample's file2Plot_snpTable.txt) (#73).
 	# Was `mv <temp>/* ./<outputFolder>/`, which never matched the absolute folder, so the table was
 	# deleted with the temp folder. The other temp files are intermediates and go with it.
-	shutil.move(sampleTempFolder+"/file2Plot_snpTable.txt", os.path.join(outputFolder, sampleName+"_snpTable.txt"))
-	remove_all(sampleTempFolder)
+	shutil.move(TEMP+"/file2Plot_snpTable.txt", os.path.join(outputFolder, sampleName+"_snpTable.txt"))
+	remove_all(TEMP)
 
 
 def call_snps_sample(pair, settings, log=print):

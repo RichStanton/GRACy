@@ -455,10 +455,17 @@ on the GUI thread.
 **Entry:** `snpCallingQt.py` (the window) → `utils/snpcallingpipeline.py`'s `call_snps_batch()`, which
 runs without a window (#135, ADR-0007's shape). The window pairs the selected FASTQs and builds the run
 settings (threads, base quality, deduplication, the reference, its GFF and CDS, the output folder);
-`check_inputs()` holds today's five checks, in today's order. Samples run in selection order, each in a
-`<sample>_4864985345_tempFolder` in the scratch folder. The reference is copied into that folder and
-indexed there (`samtools faidx`, lofreq `-f`), so nothing is written beside the user's FASTA, whose folder
-may be read-only; `restore_reference()` puts the user's path back in the VCF header (#155). Since #140 the window runs the batch on a
+`check_inputs()` holds today's five checks, in today's order. The window gives each batch a fresh
+`.scratch_snpcalling_*` folder inside the output folder (`utils/scratchfolder.py`, as the other windows;
+before #341 it was the folder GRACy was started from). Samples run in selection order, each in a
+`sample_tempFolder` in the scratch folder, where the tools see **plain names only** (#341, as #284 did for
+assembly): the reads linked as `reads_1/2.fastq`, the reference copied as `reference.fasta`, every file
+`sample_…`, so inputs and folders can be called anything. Only the results carry the sample's name: the VCF
+is renamed after lofreq, before the Python annotation steps, as `buildTable.py` heads the table's column with
+it. The reference copy is indexed there (`samtools faidx`, lofreq `-f`), so nothing is written beside the
+user's FASTA, whose folder may be read-only; `restore_reference()` puts the user's path back in the VCF
+header (#155). The smoke harness maps the plain names in the BAM's `@PG` lines and lofreq's `##source` back
+to the old ones, so the goldens didn't change. Since #140 the window runs the batch on a
 worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays responsive. The smoke
 harness calls `call_snps_batch()` directly, or through the window with `--via-window`.
 

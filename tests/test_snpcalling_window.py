@@ -5,6 +5,7 @@ Driven offscreen with `call_snps_batch` replaced by fakes, which run on the wind
 Needs PyQt5 (the app env, src/condaApp); skipped where it isn't installed.
 """
 
+import dataclasses
 import importlib.util
 import os
 import shutil
@@ -149,10 +150,11 @@ class TheWindowDelegates(WindowTestCase):
                 self.assertEqual(len(self.calls), 1)
                 pairs, settings = self.calls[0]
                 self.assertEqual(pairs, [("/r/b_1.fastq", "/r/b_2.fastq"), ("/r/a_1.fastq", "/r/a_2.fastq")])
-                self.assertEqual(settings, window.snpcallingpipeline.RunSettings(
+                # the scratch folder is the batch's own (ItsOwnScratchFolder)
+                self.assertEqual(dataclasses.replace(settings, scratch_dir=None), window.snpcallingpipeline.RunSettings(
                     threads=4, base_quality=20, deduplication=expected, reference_fasta="/ref/genome.fasta",
                     annotation_gff="/ref/genome.gff", cds_fasta="/ref/cds.fasta", batch_dir="results",
-                    installation_directory=REPO + "/", scratch_dir=self.dir))
+                    installation_directory=REPO + "/", scratch_dir=None))
 
     def test_a_missing_input_shows_the_first_problem_and_runs_nothing(self):
         self.select("a")
@@ -209,6 +211,62 @@ class TheWindowDelegates(WindowTestCase):
             self.press_run()
         self.assertIn("*  Calling SNPs with lofreq", self.ui.logArea.toPlainText())
         self.assertIn("*  Calling SNPs with lofreq", printed.getvalue())   # and on the terminal (#135 decision 5, #170)
+
+
+class ItsOwnScratchFolder(WindowTestCase):
+    """#341: the window passed the folder GRACy was started from as the scratch folder, so a failed
+    sample's temp folder was left there, and two batches could mix their files. Each batch gets a fresh
+    one inside the output folder instead, removed when the batch ends, as the other windows do (#144)."""
+
+    def setUp(self):
+        super().setUp()
+        with open("mine.txt", "w") as f:   # the user's file where GRACy started
+            f.write("mine")
+        self.seen = []
+
+    def call(self, then=None):
+        def fake(pairs, settings, log=print, on_sample=None):
+            scratch = settings.scratch_dir
+            self.seen.append((scratch, os.path.isdir(scratch), os.listdir(scratch)))
+            os.mkdir(os.path.join(scratch, "sample_tempFolder"))   # a failed sample's, left behind
+            if then:
+                then()
+            return [batch.SampleResult("a", ok=False, stage="SNP calling", reason="bad", marker="/o/a_FAILED")]
+        self.patch(window.snpcallingpipeline, "call_snps_batch", fake)
+        self.select("a")
+        self.fill()
+        self.press_run()
+        self.assertEqual(len(self.seen), 1)
+        return self.seen[0][0]
+
+    def assert_start_folder_untouched(self):
+        self.assertEqual(sorted(os.listdir(self.dir)), ["mine.txt", "results"])
+        with open(os.path.join(self.dir, "mine.txt")) as f:
+            self.assertEqual(f.read(), "mine")
+
+    def test_it_is_a_fresh_folder_inside_the_output_folder(self):
+        scratch = self.call()
+        _, existed, contents = self.seen[0]
+        self.assertTrue(existed)
+        self.assertEqual(contents, [])
+        self.assertTrue(os.path.isabs(scratch))
+        self.assertEqual(os.path.dirname(scratch), os.path.join(os.path.realpath(self.dir), "results"))
+        self.assertTrue(os.path.basename(scratch).startswith(".scratch_snpcalling_"))
+
+    def test_it_is_gone_when_the_batch_finishes_and_the_start_folder_is_untouched(self):
+        scratch = self.call()
+        self.assertEqual(self.dialogs[0][1], "SNP calling finished")
+        self.assertFalse(os.path.exists(scratch))
+        self.assertEqual(os.listdir(os.path.join(self.dir, "results")), [])
+        self.assert_start_folder_untouched()
+
+    def test_it_is_gone_after_a_crash_too(self):
+        def boom():
+            raise RuntimeError("boom")
+        scratch = self.call(then=boom)
+        self.assertEqual(self.dialogs[0][1], "SNP calling stopped")
+        self.assertFalse(os.path.exists(scratch))
+        self.assert_start_folder_untouched()
 
 
 class TheWindowStaysResponsive(WindowTestCase):

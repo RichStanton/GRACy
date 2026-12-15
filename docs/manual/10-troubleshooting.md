@@ -92,7 +92,6 @@ Only ENA submission takes gzipped reads, and it doesn't check them this way: ENA
 | Assembly | Stage 2 or 3 fails for another reason | Often too few HCMV reads: [chapter 6](06-de-novo-assembly.md#if-a-sample-fails). |
 | Annotation | `annotation takes one genome sequence per file` | [Chapter 7](07-annotation.md#inputs-and-settings). |
 | SNP calling | `the annotation and coding sequences don't belong to this reference genome` | [Chapter 8](08-snp-calling.md#the-three-reference-files). |
-| SNP calling | `lofreq exited 1 in stage SNP calling` | Often a name with a space or another unusual character: [chapter 8](08-snp-calling.md#the-reads). |
 | ENA submission | Any | [Chapter 9](09-ena-submission.md#when-a-sample-fails), and [When nothing is submitted](09-ena-submission.md#when-nothing-is-submitted). |
 
 ### Installing
@@ -153,7 +152,7 @@ Some problems give **no warning**. Check for these yourself:
 - **Some output folders are refused.** Assembly, annotation and `run_pipeline.py` can't work in a folder
   whose path has a space or certain other characters in it. They tell you before anything runs. [Chapter
   3](03-launching-and-the-gui.md#naming-output-folders-and-samples) says which names always work. Input
-  files can be anywhere, except for [SNP calling](08-snp-calling.md#the-reads).
+  files can be anywhere.
 - **Accented letters in paths need a UTF-8 locale.** Assembly, SNP calling and ENA submission use Java
   tools, which read a path with a letter such as `é` in it only in a UTF-8 locale. GRACy finds one on the
   computer itself. A computer with none can't use such paths in those modules, and each sample's `tools.log`
@@ -163,7 +162,6 @@ Some problems give **no warning**. Check for these yourself:
 
 - **There is no Cancel button.** Ctrl-C in the terminal stops every module at once ([chapter
   3](03-launching-and-the-gui.md#stopping-a-batch)).
-- **Run one SNP calling batch at a time** ([chapter 8](08-snp-calling.md#settings)).
 - **Stopping an ENA submission doesn't take back** what was already sent ([chapter
   9](09-ena-submission.md#stopping-a-batch)).
 

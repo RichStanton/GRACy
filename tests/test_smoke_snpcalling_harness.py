@@ -113,6 +113,47 @@ class Fingerprint(unittest.TestCase):
         self.assertNotEqual(h.fingerprints(a / "output"), h.fingerprints(b / "output"))
 
 
+class TheNamesBefore341(unittest.TestCase):
+    """#341: the tools see plain names in the sample's temp folder, and the BAM's @PG lines and lofreq's
+    ##source name them. The goldens hold the names before, after the sample: fingerprints put those back."""
+
+    def setUp(self):
+        self.h = load()
+        self.d = Path(tempfile.mkdtemp(prefix="snp_names_"))
+        self.addCleanup(shutil.rmtree, str(self.d))
+
+    def fingerprint(self, sample, text):
+        (self.d / (sample + "_SNPs.vcf_snpFreq.txt")).write_text(text)
+        return self.h.fingerprints(self.d)[sample + "_SNPs.vcf_snpFreq.txt"]
+
+    def test_each_samples_plain_names_count_as_its_old_ones(self):
+        for sample in ("merlin", "merlinVar"):
+            with self.subTest(sample=sample):
+                old = "-x %s_4864985345_tempFolder/reference -1 %s_4864985345_tempFolder/%s_polytails_1.fastq\n" % (
+                    sample, sample, sample)
+                new = "-x sample_tempFolder/reference -1 sample_tempFolder/sample_polytails_1.fastq\n"
+                self.assertEqual(self.fingerprint(sample, new), self.fingerprint(sample, old))
+
+    def test_but_not_as_another_samples(self):
+        new = "sample_tempFolder/sample_markedDuplicates.bam\n"
+        self.assertNotEqual(self.fingerprint("merlin", new),
+                            self.fingerprint("merlin", "merlinVar_4864985345_tempFolder/merlinVar_markedDuplicates.bam\n"))
+
+
+class TheStartFolder(unittest.TestCase):
+    """#341, --via-window: nothing may be left in the folder the window was started from."""
+
+    def test_empty_or_not(self):
+        h = load()
+        run = Path(tempfile.mkdtemp(prefix="snp_start_"))
+        self.addCleanup(shutil.rmtree, str(run))
+        (run / "work").mkdir()
+        self.assertEqual(h.check_start_folder_empty(run), [])
+        (run / "work" / "broken_4864985345_tempFolder").mkdir()
+        self.assertEqual(h.check_start_folder_empty(run),
+                         ["left in the folder the window was started from (#341): broken_4864985345_tempFolder"])
+
+
 class RunnerFilesAndFailover(unittest.TestCase):
     """#48: the command runner adds <sample>_logFile.txt, <sample>_tools.log and batch_summary.txt,
     none fingerprinted (the golden predates them); --with-failing-sample puts a sample trim_galore
@@ -336,15 +377,18 @@ class ThroughTheWindow(unittest.TestCase):
                              universal_newlines=True, env=dict(os.environ, QT_QPA_PLATFORM="offscreen"))
         self.assertEqual(out.returncode, 0, out.stderr)
         seen = json.loads(out.stdout.strip().splitlines()[-1])
-        # The same settings as the headless run, chosen in the window's widgets; its scratch folder
-        # (the folder it was started from) is the run's work folder.
+        # The same settings as the headless run, chosen in the window's widgets; its scratch folder is
+        # its own, inside the output folder (#341), not the work folder it was started from.
         inputs = run_dir + "/inputs/"
+        scratch = seen["settings"].pop("scratch_dir")
+        self.assertEqual(os.path.dirname(scratch), run_dir + "/output")
+        self.assertTrue(os.path.basename(scratch).startswith(".scratch_snpcalling_"))
         self.assertEqual(seen["settings"], {
             "threads": 4, "base_quality": 30, "deduplication": True,
             "reference_fasta": inputs + "merlin_reference.fasta",
             "annotation_gff": inputs + "merlin_reference.fasta_annotation.gff",
             "cds_fasta": inputs + "merlin_reference.fasta_cds.fasta", "batch_dir": run_dir + "/output",
-            "installation_directory": str(REPO) + "/", "scratch_dir": run_dir + "/work"})
+            "installation_directory": str(REPO) + "/"})
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
         self.assertEqual(len(seen["pairs"]), 3)
         self.assertEqual(seen["out"], run_dir + "/output")

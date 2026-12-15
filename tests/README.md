@@ -336,6 +336,9 @@ plain reads yield 0 variants, so only this run exercises variant calling and con
 and 6). Its genome carries ~3,900 SNPs vs Merlin and is checked against
 `tests/expected/smoke_assembly_var.fingerprint`:
 `bash tests/harness/smoke_assembly.sh --variant-reads --golden tests/expected/smoke_assembly_var.fingerprint`.
+Re-recorded for #321 (a correction from 2 reads, pairs up to 1,000 bases apart): 45 single bases changed, all in
+the terminal repeats (1–1,430, 195,262–197,309, 234,376–236,100), where the copies' reads pile together (#278);
+the length is unchanged.
 
 `--coverage-gap` (#58) assembles reads with two deliberate **gaps** (see the glossary in
 `ARCHITECTURE.md`), so stage 5's gap-closing path (`maskLowCoverage.py`, the two join helpers and the
@@ -364,7 +367,8 @@ splice into the genome) runs end to end; neither plain read set leaves a gap.
   The flanks are 200 bp of Merlin, 500–700 bp out from each window. Closer in, the genome correctly
   isn't Merlin: the fill reads' SNPs remain at A, and B's Ns spill a few bp past it.
 - **Golden** `tests/expected/smoke_assembly_gap.fingerprint`, from three identical runs: 235,645 bp
-  with 1,020 N (B).
+  with 1,020 N (B). Re-recorded for #321: one base, 61,032 (Merlin 61,033), now Merlin's (the assembly reads were thin
+  beside window A); nothing else changed, the warnings and low-coverage list included.
 - The run takes ~8 min and ~4 GB, so **run it alone**. It is **required for any change to stage 5,
   `maskLowCoverage.py`, the join helpers or what they call**:
   `bash tests/harness/smoke_assembly.sh --coverage-gap --golden tests/expected/smoke_assembly_gap.fingerprint`.
@@ -379,9 +383,10 @@ Checks: the sample completes; `logFile.log` says `5' end rebuilt from the fill r
 reads didn't reach it)`, not the 3' one, and reports no missing end; the log gives B's position in the
 delivered genome, about 2.5 kb on from stage 5's (#296); the batch summary has only
 `1 gap left open`. **By the fixture's design the fill reads are merlinVar's,** so the rebuilt end
-carries merlinVar's SNPs in Merlin 1,501–2,500 (where the assembly reads can't correct them), and
-merlinVar's G at 2,514, at the edge where the assembly reads were too thin to rebuild the end. Golden:
-`tests/expected/smoke_assembly_missing_end.fingerprint` (re-recorded in #122: 235,645 bp). ~8 min,
+carries merlinVar's SNPs in Merlin 1,501–2,500 (where the assembly reads can't correct them). It had
+merlinVar's G at 2,514 too, at the edge where the assembly reads were thin, until #321 let 2 reads correct it.
+Golden: `tests/expected/smoke_assembly_missing_end.fingerprint` (re-recorded in #122: 235,645 bp; again in
+#321: the bases at Merlin 2,514 and 61,033 now Merlin's, nothing else changed). ~8 min,
 ~4 GB, run it alone; **required for any change to stage 6's end handling (`completeGenome2.py`) or
 `genomeends.py`**:
 `bash tests/harness/smoke_assembly.sh --missing-end --golden tests/expected/smoke_assembly_missing_end.fingerprint`.

@@ -26,8 +26,8 @@ For each sample, GRACy:
 1. **Checks the inputs.** The reads are checked as in [reads filtering](04-reads-filtering.md#the-reads).
    The reference genome, its annotation and its coding sequences [must belong
    together](#the-three-reference-files).
-2. **Cleans the reads.** It removes adapters, exact duplicate pairs and low-quality ends, and then the [last
-   40 bases of every read](#reads-shorter-than-120-bases).
+2. **Cleans the reads.** It removes adapters, exact duplicate pairs, low-quality ends and [poly-G
+   tails](#poly-g-tails). It then leaves out [pairs with a read shorter than 80 bases](#short-reads).
 3. **Aligns the reads** to the reference genome.
 4. **Marks duplicates,** unless you turn this off. These are pairs that align to exactly the same place, so
    they are probably copies of one piece of DNA. They are ignored from here on.
@@ -70,7 +70,7 @@ walkthrough](04-reads-filtering.md#walkthrough), the genome from [chapter
 Open `merlin_tr_snpTable.txt` in the output folder. It has headings and nothing else: these reads come from
 this genome, so there are no SNPs.
 
-Now open `merlinVar_tr_snpTable.txt`. A spreadsheet program shows it best. These are four of its 3,279
+Now open `merlinVar_tr_snpTable.txt`. A spreadsheet program shows it best. These are four of its 3,277
 lines:
 
 | Gene | PosGenome | PosGene | RefCodon | AltCodon | RefAA | AltAA | merlinVar_tr |
@@ -83,9 +83,9 @@ lines:
 The first changes the codon but not the amino acid. The second and the fourth change the amino acid. The
 third turns an amino acid into a stop codon, so it cuts *UL55* short.
 
-GRACy found 3,921 SNPs in `merlinVar`, and 3,197 of them are in genes. To check them, we compared the two
+GRACy found 3,918 SNPs in `merlinVar`, and 3,195 of them are in genes. To check them, we compared the two
 genomes directly. Outside the genome's repeats, they differ at 3,893 positions, and GRACy found every one.
-The other 28 SNPs are explained in [SNPs in the repeats](#snps-in-the-repeats).
+The other 25 SNPs are explained in [SNPs in the repeats](#snps-in-the-repeats).
 
 `merlinVar` isn't a real virus: it was made by changing bases of Merlin at random. So 121 lines of its table
 are new stop codons. A real strain has very few.
@@ -103,17 +103,31 @@ duplicates itself.
 names of the read files, the folders they are in, and the reference genome file. Otherwise the sample can
 fail, often with a message that doesn't mention the name, such as `lofreq exited 1 in stage SNP calling`.
 
-### Reads shorter than 120 bases
+### Short reads
 
-> **Don't use SNP calling on reads shorter than 120 bases, such as those from 100-base sequencing.** The
-> sample completes, with no warning, and **reports no SNPs at all**.
+Reads of 100 bases or more work. After cleaning, **a pair is left out if either read is shorter than 80
+bases.** So reads of 80 bases or less give few SNPs or none, and the sample still completes with no warning.
+Reads that trimming has shortened to under 80 bases are left out too.
 
-This is because GRACy removes the last 40 bases of every read, and then discards a pair if either read has
-fewer than 80 left. We tried it by cutting the `merlinVar` reads to 100 bases: instead of 3,921 SNPs, there
-were none.
+We tried it by cutting the `merlinVar` reads to 100 bases: GRACy found 3,919 SNPs, including all 3,893
+known ones, as with the full-length reads. Older versions found none ([see below](#results-from-older-versions-of-gracy)).
 
-Longer reads work, but lose some of their coverage: a 150-base read becomes 110 bases long. If trimming has
-already shortened some of your reads to under 120 bases, those pairs are lost too.
+### Poly-G tails
+
+Some sequencers, such as Illumina's NextSeq and NovaSeq, read "no signal" as a G. So a read can end in a run
+of Gs that aren't in the virus: a **poly-G tail**. Aligned, those Gs would look like SNPs. GRACy finds
+each read's tail and removes it, and nothing else: the longest stretch at its end, of at least 10 bases,
+that is at least 90% G. Runs of C are removed the same way.
+
+The sample's log says how many reads had one, for example:
+
+```
+poly-G/C tails: 58 reads trimmed (29 G, 29 C), 0 pairs left under 80 bases and removed
+```
+
+In three real samples, after the other cleaning, at most 1 read in 200 had a tail. On the two from NextSeq
+machines the tails were long, 36 to 105 bases on average; on the one from a MiSeq they were short, 13 to
+21 bases.
 
 ### How much coverage you need
 
@@ -124,15 +138,15 @@ using fewer and fewer of the `merlinVar` reads:
 | Average coverage | SNPs found, of 3,893 |
 |:---|:---|
 | 127 | 3,893 |
-| 63 | 3,892 |
-| 32 | 2,761 |
-| 16 | 276 |
-| 8 | fewer than 10 |
+| 63 | 3,893 |
+| 32 | 3,735 |
+| 16 | 1,162 |
+| 8 | 37 |
 
-This is more coverage than you might expect to need, because many reads don't count. As well as the 40 bases
-lost from each read, a pair counts only if its two reads align facing each other, and **the piece of DNA
-that they come from is no longer than 500 bases**. In the test samples, that is about half of the pairs. So
-at 127-fold coverage, a typical SNP has only 46 reads behind it. If your library has longer pieces, you need
+This is more coverage than you might expect to need, because many reads don't count. A pair counts only if
+its two reads align facing each other, and **the piece of DNA that they come from is no longer than 500
+bases**. In the test samples, that is about half of the pairs. So at 127-fold coverage, a typical SNP has
+only 64 reads behind it. If your library has longer pieces, you need
 more coverage.
 
 ### The three reference files
@@ -179,7 +193,7 @@ The settings already filled in suit most samples.
 | **Annotation gff file** | (empty) | The positions of the reference genome's genes. |
 | **Genome fasta file** | (empty) | The reference genome. |
 | **Output folder** | (empty) | Where the results go. Results of the same sample that are already there are replaced. |
-| **Number of threads** | 1 | How many processor cores to use. One test sample took 50 seconds with 1 thread and 23 with 8. The results are the same. |
+| **Number of threads** | 1 | How many processor cores to use. One test sample took 48 seconds with 1 thread and 25 with 8. The results are the same. |
 | **Base quality cutoff** | 30 | Bases with a lower quality than this are ignored. See [below](#base-quality-cutoff). |
 | **Perform deduplication** | Yes | Whether to mark and ignore pairs that align to exactly the same place. See [below](#perform-deduplication). |
 
@@ -196,12 +210,12 @@ This setting makes little difference to SNPs with a high frequency. It matters f
 best of the four values we tried. This is how many SNPs were found when the `merlinVar` reads made up 5% of
 a sample:
 
-| Base quality cutoff | SNPs found, of 3,921 |
+| Base quality cutoff | SNPs found, of 3,918 |
 |:---|:---|
-| 20 | 970 |
-| **30** | **1,285** |
-| 38 | 954 |
-| 40 | 239 |
+| 20 | 1,504 |
+| **30** | **1,621** |
+| 38 | 1,479 |
+| 40 | 232 |
 
 ### Perform deduplication
 
@@ -307,7 +321,7 @@ random sequences, with no virus in it, and it completed with no SNPs.
 
 So before you trust an empty or a short table, check that:
 
-- the reads are [at least 120 bases long](#reads-shorter-than-120-bases)
+- the reads are [longer than 80 bases](#short-reads)
 - the sample has [enough coverage](#how-much-coverage-you-need)
 - the reads really align. Look for the line with `overall alignment rate` in `…_tools.log`.
 
@@ -336,25 +350,25 @@ and the VCF. In the walkthrough, *UL128* is one, because it is broken in Merlin.
 A low frequency means that only part of the virus in the sample has the new base. To show what can be seen,
 we mixed the reads of the two test samples, at an average coverage of 127:
 
-| `merlinVar` in the mixture | SNPs found, of 3,921 | Typical frequency |
+| `merlinVar` in the mixture | SNPs found, of 3,918 | Typical frequency |
 |:---|:---|:---|
-| 50% | 3,899 | 50% |
-| 20% | 3,832 | 20% |
-| 10% | 2,958 | 11% |
-| 5% | 1,285 | 8% |
-| 2% | 203 | 7% |
-| 1% | 34 | 7% |
+| 50% | 3,898 | 45% |
+| 20% | 3,886 | 18% |
+| 10% | 3,407 | 9% |
+| 5% | 1,621 | 7% |
+| 2% | 291 | 5% |
+| 1% | 66 | 5% |
 
 This shows three things:
 
 - **What is reported can be trusted more than what isn't.** None of these mixtures gave a false SNP. But
   these are simple test reads, and real samples have more errors, above all in long runs of one base.
-- **Below about 10%, most variants are missed.** A variant that isn't reported may still be there. To see rarer
+- **Below about 5%, most variants are missed.** A variant that isn't reported may still be there. To see rarer
   ones, sequence more deeply.
 - **The lowest frequencies are too high.** A rare variant is only reported where, by chance, more reads than
-  usual have it. So a reported 7% can really be 1%.
+  usual have it. So a reported 5% can really be 1%.
 
-A single frequency is rough: in the 20% mixture, they went from 6% to 44%. Use several SNPs together to
+A single frequency is rough: in the 20% mixture, they went from 5% to 35%. Use several SNPs together to
 judge the size of a minor strain.
 
 Hundreds of SNPs with similar low frequencies, all over the genome, suggest [a mixed
@@ -367,14 +381,14 @@ Parts of the HCMV genome are there twice: the sequences at its two ends have cop
 read from one copy can be aligned to the other. So **if the two copies in a sample differ, both seem to have
 a mixture of two bases.**
 
-This explains the 28 extra SNPs in the walkthrough. The random changes in `merlinVar` made its copies
-different, and nearly all of these SNPs have frequencies from 58% to 90%. Don't take SNPs like these as
+This explains the 25 extra SNPs in the walkthrough. The random changes in `merlinVar` made its copies
+different, and these SNPs have frequencies from 56% to 90%. Don't take SNPs like these as
 evidence of a mixed infection.
 
 ### SNPs against the sample's own genome
 
-When the reference is the sample's own genome, expect few SNPs. The `merlinVar` reads gave 10 against their
-own assembled genome, all in the repeats or near the ends.
+When the reference is the sample's own genome, expect few SNPs. The `merlinVar` reads gave 17 against their
+own assembled genome, all in the repeats.
 
 A SNP with a frequency **above 50%** here means that most of the reads disagree with the assembled genome.
 In the repeats, this is usually the effect described above. Anywhere else, suspect a mistake in the
@@ -382,7 +396,7 @@ assembly, and look at the alignment there.
 
 ### Results from older versions of GRACy
 
-**If you have SNP tables or effects files from an older version, run SNP calling again.** Three things were
+**If you have SNP tables or effects files from an older version, run SNP calling again.** Four things were
 wrong:
 
 - **The effects in some genes were wrong**: all those on the minus strand that have introns. In Merlin, these
@@ -391,5 +405,10 @@ wrong:
   unnoticed.
 - **The first column of the effects file had no name,** so each of the other names was one column out. It is
   now called `Gene`.
+- **The last 40 bases of every read were removed.** Reads shorter than 120 bases gave no SNPs at all, with no
+  warning, and longer ones lost a quarter or more of their coverage. So rarer variants, and SNPs in samples
+  with little coverage, were missed. At a quarter of `merlinVar`'s coverage, 2,809 of its 3,893 known SNPs
+  were found, where 3,735 are now; in a mixture with 5% `merlinVar`, 1,248 were found, where 1,621 are now.
 
-The VCF files, the frequencies and the alignments were right.
+The first three changed only the effects. The last changed the alignments, and so the SNPs and their
+frequencies too.

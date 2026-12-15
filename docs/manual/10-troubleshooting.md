@@ -136,8 +136,8 @@ Annotation's warnings are about the genes, not the run. Every strain we tried ha
 
 Some problems give **no warning**. Check for these yourself:
 
-- **SNP calling on reads shorter than 120 bases** completes with no SNPs at all ([chapter
-  8](08-snp-calling.md#reads-shorter-than-120-bases)).
+- **SNP calling on reads of 80 bases or less** completes with few SNPs or none ([chapter
+  8](08-snp-calling.md#short-reads)).
 - **An empty SNP table** can mean too few usable reads, not a perfect match ([chapter
   8](08-snp-calling.md#no-snps-or-very-few)).
 - **A sample with only a few HCMV reads** gets no warning from reads filtering. Check its coverage in the

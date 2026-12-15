@@ -255,7 +255,16 @@ class FakeTools(Batch):
             for tool in self.TOOLS:
                 self.inst.tool(env, tool, 'echo "$(basename "$0") $*" >> %s' % self.calls)
         self.inst.tool("condaTools", "bowtie2-build", "")   # a script run by the env's python
-        for script in ("trimPolyN.py", "polyAn.py", "buildTable.py"):
+        # prinseq writes its -out_good pair, as the real one does: the poly-G/C step reads it in-process (#337).
+        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades", "condaLofreq"):
+            self.inst.tool(env, "prinseq-lite.pl", 'echo "$(basename "$0") $*" >> %s\n'
+                           'while [ $# -gt 0 ]; do [ "$1" = -out_good ] && out=$2; shift; done\n'
+                           'printf "%%s" "$PRINSEQ_1" > "${out}_1.fastq"; printf "%%s" "$PRINSEQ_2" > "${out}_2.fastq"'
+                           % self.calls)
+        os.environ["PRINSEQ_1"], os.environ["PRINSEQ_2"] = GOOD_1, GOOD_2
+        self.addCleanup(os.environ.pop, "PRINSEQ_1", None)
+        self.addCleanup(os.environ.pop, "PRINSEQ_2", None)
+        for script in ("polyAn.py", "buildTable.py"):
             path = os.path.join(self.inst.root, "src", "scripts", "snpCalling", "utils", script)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             open(path, "w").close()
@@ -346,6 +355,32 @@ class ListFiles(Batch):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PolyTailsAreCutInProcess(FakeTools):
+    """#337: prinseq's reads go through polytails.trim_poly_tails, in the sample's temp folder, and bowtie2
+    aligns what it wrote; the step's line goes to the sample's log. trimPolyN.py, run as a script, cut 40
+    bases off every read."""
+
+    def test_the_tails_are_cut_and_the_reads_aligned(self):
+        kept = "ACGTTGCA" * 11 + "TATATATA"         # 96 bases, ending in no G or C, then a poly-G tail
+        tail_1 = "@r1/1\n%s\n+\n%s\n" % (kept + "G" * 30, "I" * 126)
+        whole_2 = "@r1/2\n%s\n+\n%s\n" % ("TTGCAACG" * 12, "I" * 96)
+        short = "@r2/1\n%s\n+\n%s\n" % ("ACGT" * 25, "I" * 100)   # 100 bases: kept whole now
+        os.environ["PRINSEQ_1"] = tail_1 + short
+        os.environ["PRINSEQ_2"] = whole_2 + short.replace("/1", "/2")
+        self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
+                       reference_fasta=self.reference)
+        with open(self.calls) as fh:
+            (bowtie2,) = [line.split()[1:] for line in fh if line.startswith("bowtie2 ")]
+        reads = [bowtie2[bowtie2.index(flag) + 1] for flag in ("-1", "-2")]
+        self.assertEqual(reads, ["a_4864985345_tempFolder/a_polytails_1.fastq",
+                                 "a_4864985345_tempFolder/a_polytails_2.fastq"])
+        with open(os.path.join(self.scratch, reads[0])) as fh:
+            self.assertEqual(fh.read(), "@r1/1\n%s\n+\n%s\n" % (kept, "I" * 96) + short)
+        with open(self.out("a_logFile.txt")) as fh:
+            self.assertIn("poly-G/C tails: 1 reads trimmed (1 G, 0 C), 0 pairs left under 80 bases and removed\n",
+                          fh.read())
 
 
 class TrimGaloreIsGivenTheRunnersCutadapt(FakeTools):

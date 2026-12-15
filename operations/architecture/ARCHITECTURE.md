@@ -50,6 +50,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   copy). A genome's repeat copies are usually identical; where they differ, assembly's consensus
   may give both copies one copy's sequence or a mix of the two, so own-genome variant calls in a
   repeat region aren't trusted (#278). (Not "duplicate" or "mirror".)
+- **Poly-G tail**: G bases at the end of a read that a two-colour sequencer (NextSeq, NovaSeq) called
+  where it saw no signal, and which aren't the sample's sequence. SNP calling cuts each read's tail and
+  nothing else: the longest stretch at its end, of at least 10 bases, at least 90% G (#337). C tails are cut
+  the same way. (Not "polyN tail" or "G run".)
 - **Assembly reads**: a sample's reads that are cleaned, assembled and used for every consensus
   (`Read*_toAssemble` in its conf).
 - **Fill reads**: a sample's reads used only to close gaps (`Read*_toFill` in its conf), which may
@@ -173,6 +177,7 @@ GRACy/
 │       │   ├── runlock.py          # one whole-pipeline run at a time in an output folder (#236)
 │       │   ├── fastqcheck.py       # input FASTQ check (#86, ADR-0006)
 │       │   ├── genemodels.py       # genes from a GFF and its genome, for SNP calling (#330)
+│       │   ├── polytails.py        # SNP calling: each read's poly-G/C tail cut, nothing else (#337)
 │       │   ├── qualityfilter.py    # assembly stage 1 quality filtering (#106)
 │       │   ├── pathcheck.py        # characters the tools can't handle in an output folder's path (#284)
 │       │   ├── genomeends.py       # stage 6: missing-end check of the delivered genome (#116)
@@ -199,8 +204,7 @@ GRACy/
 │       │   └── utils/
 │       │       ├── buildTable.py
 │       │       ├── plotHeatmap.py
-│       │       ├── polyAn.py             # SNP effects and frequencies
-│       │       └── trimPolyN.py
+│       │       └── polyAn.py             # SNP effects and frequencies
 │       ├── annotation/
 │       │   ├── annotationQt.py     # PyQt5 GUI (the pipeline is utils/annotationpipeline.py, #136)
 │       │   ├── lncRNA_annotation.py
@@ -453,8 +457,10 @@ worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays r
 harness calls `call_snps_batch()` directly, or through the window with `--via-window`.
 
 **What it does:**
-- Cleans the reads (trim_galore, fastuniq, prinseq), then `trimPolyN.py`, which cuts poly-G/C tails **and always the last
-  40 bases of each read**, dropping pairs with a read under 80 afterwards (so any read under 120 before it)
+- Cleans the reads (trim_galore, fastuniq, prinseq), then cuts each read's **poly-G/C tail** and nothing else
+  (`utils/polytails.py`, in-process, #337), dropping pairs with a read under 80 afterwards; one line in the
+  sample's log says how many. Until #337, `trimPolyN.py` also cut the last 40 bases of every read, so reads
+  under 120 bases gave no SNPs
 - Aligns the reads to the chosen reference (Bowtie2, end to end, default 500-base fragment limit)
 - Marks duplicates (picard) unless deduplication is off; fastuniq runs either way
 - Calls SNPs with lofreq and its default filter: no indels, and only properly paired reads count
@@ -774,7 +780,7 @@ the end-of-batch dialog shows the Warning icon for them too. Migrated: **the who
 assembly module** (all six stages and their helpers; guarded by `tests/test_assembly_migrated_stages.py`),
 **genotyping** (#47; guarded by `tests/test_genotyping_runner.py`), **annotation** with its
 `lncRNA_annotation.py` helper (#49; `tests/test_annotation_runner.py`), **reads filtering** (#46;
-`tests/test_readsfiltering_runner.py`) and **SNP calling** with `trimPolyN.py` (#48;
+`tests/test_readsfiltering_runner.py`) and **SNP calling** with `trimPolyN.py` (#48; replaced by the in-process `polytails.py` in #337;
 `tests/test_snpcalling_runner.py`), and **ENA submission** (#50; `tests/test_dbsubmission_runner.py`;
 the password is a runner `secret`, shown as `<hidden>` in every log and error). These five write every
 sample's files into one folder (ENA submission: the working folder), so there the marker is

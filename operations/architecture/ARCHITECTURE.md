@@ -72,6 +72,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Usable reads**: in SNP calling, the reads at a base that lofreq counts: properly paired, not duplicates,
   and with that base at or above the base-quality cutoff (#338). Usually far fewer than all the reads that
   cover the base. (Not "depth" alone.)
+- **Duplicate pair**: one of two or more read pairs that are probably copies of one DNA fragment. Reads
+  filtering's deduplication finds them by identical sequences and keeps one; SNP calling's finds them by
+  aligning to the same place, marks all but the best and ignores them, keeping them in the BAM (#340).
+  (Not "PCR duplicate" alone: amplicon libraries have many pairs that align alike and are not copies.)
 - **Missing end**: sequence the reference has before a sample genome's first base or after its last:
   the genome starts later or ends earlier than the reference, because no assembled sequence reached
   that far. Stage 6 tries to rebuild each end, then checks the delivered genome against Merlin: an

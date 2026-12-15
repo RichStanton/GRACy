@@ -123,10 +123,6 @@ def check_inputs(pairs, settings):
 	if settings.sample_table == "" and settings.new_samples:
 		problems.append(Problem("A valid sample info table should be provided",
 		                        "It seems like you chose to create a new sample for each dataset on the ENA database. You should provide a table reporting the samples information to do so (see manual) "))
-	if settings.new_samples and settings.sample_table != "" and os.path.isfile(settings.sample_table):
-		refused = _sample_table_problems(pairs, settings.sample_table)
-		if refused:   # #349: what ENA's checklist would refuse, for every sample, before anything is sent
-			problems.append(Problem("The sample table has values ENA would refuse", "\n".join(refused)))
 	if settings.reads_table == "":
 		problems.append(Problem("A valid reads info table should be provided",
 		                        "You should provide a table with all the required read datasets information in order to submit them to ENA (see manual) "))
@@ -136,30 +132,119 @@ def check_inputs(pairs, settings):
 	if settings.password == "":
 		problems.append(Problem("A valid ENA password was not provided",
 		                        "You should insert your ENA username and password (see manual) "))
+	refused = _table_problems(pairs, settings)
+	if refused:   # #351, #349: every problem in every table, in one dialog, before anything is sent
+		problems.append(Problem(TABLES_REFUSED, "\n".join(refused)))
 	return problems
 
 
-def _sample_table_problems(pairs, sample_table):
-	"""What ENA's default checklist would refuse in the rows of the samples being submitted (#349): a
-	collection date (column 15) and a country (column 6) it doesn't accept. One line per problem, naming
-	the row as a spreadsheet numbers it (the headings are row 1). Rows for other samples aren't checked."""
-	names = {get_prefix(os.path.basename(pair[0]), gz=True) for pair in pairs}
+TABLES_REFUSED = "The tables need fixing: nothing was sent."
+
+# Each table's columns as the manual names them, and which must be filled (#351). An extra column is
+# allowed only if it is empty. The reads table's accessions aren't needed for what GRACy creates.
+PROJECT_COLUMNS = ("alias", "name", "title", "description")
+SAMPLE_COLUMNS = ("alias", "center", "title", "taxonID", "scientificName", "location", "hostCommonName",
+                  "hostHealthState", "isolationSource", "sex", "hostScientificName", "collectorName",
+                  "collectingInstitution", "isolate", "collectionDate")
+SAMPLE_REQUIRED = (0, 1, 2, 3, 4)   # with the location and the date, checked against ENA's checklist (#349)
+READS_COLUMNS = ("projectAccession", "sampleAccession", "sampleAlias", "instrument", "insertSize",
+                 "librarySource", "librarySelection", "libraryStrategy", "fq1", "fq2")
+
+
+def _table_problems(pairs, settings):
+	"""What in the tables would stop the batch, or that ENA would refuse, for the samples selected (#351,
+	#349): one line per problem, naming the table, the row (as a spreadsheet numbers it, the headings
+	being row 1) and the sample. Rows for samples not selected aren't checked. A table not given, or not
+	there, is left to the other checks and to the run."""
+	names = []
+	for pair in pairs:
+		name = get_prefix(os.path.basename(pair[0]), gz=True)
+		if name not in names:
+			names.append(name)
 	lines = []
-	for number, row in enumerate(_read_table(sample_table), start=2):
-		if not row or row[0] not in names:
-			continue
-		where = "Row %d (%s)" % (number, row[0])
-		date = row[14] if len(row) > 14 else ""
-		if date == "":
-			lines.append(where+': no collection date. Put it in column 15, or "not collected" if it isn\'t known.')
-		elif not enachecklist.COLLECTION_DATE.fullmatch(date):
-			lines.append(where+': collection date "%s" isn\'t a form ENA accepts. Write it as 2019-03-15, 2019-03 or '
-			             '2019, with the column formatted as text in your spreadsheet.' % date)
-		country = row[5] if len(row) > 5 else ""
-		if country not in enachecklist.COUNTRIES:
-			same = [c for c in enachecklist.COUNTRIES if c.lower() == country.lower()]
-			lines.append(where+': country "%s" isn\'t on ENA\'s list of countries and seas (column 6).%s'
-			             % (country, ' ENA spells it "%s".' % same[0] if same else ""))
+	if settings.new_project and os.path.isfile(settings.project_table):
+		rows = _read_table(settings.project_table)
+		if not rows:
+			lines.append("Project table: no row for the project.")
+		else:
+			lines += _row_problems("Project table, row 2", rows[0], PROJECT_COLUMNS, range(4))
+	if settings.new_samples and os.path.isfile(settings.sample_table):
+		for name, numbered in _rows_by_sample("Sample table", settings.sample_table, names, 0, lines):
+			for number, row in numbered:
+				where = "Sample table, row %d (%s)" % (number, name)
+				if len(row) == len(SAMPLE_COLUMNS)-1:   # an older table, from before the date (#349)
+					row = row+[""]
+				lines += _row_problems(where, row, SAMPLE_COLUMNS, SAMPLE_REQUIRED)
+				if len(row) >= len(SAMPLE_COLUMNS):
+					lines += _checklist_problems(where, row)
+	if os.path.isfile(settings.reads_table):
+		required = [c for c in range(len(READS_COLUMNS))
+		            if not (c == 0 and settings.new_project) and not (c == 1 and settings.new_samples)]
+		for name, numbered in _rows_by_sample("Reads table", settings.reads_table, names, 2, lines):
+			for number, row in numbered:
+				where = "Reads table, row %d (%s)" % (number, name)
+				lines += _row_problems(where, row, READS_COLUMNS, required)
+				if len(row) < len(READS_COLUMNS):
+					continue
+				for column in (8, 9):
+					fastq = row[column].strip()
+					if fastq and not os.path.isfile(os.path.join(settings.input_dir, fastq)):
+						lines.append('%s: %s "%s" isn\'t in the input folder %s.'
+						             % (where, READS_COLUMNS[column], fastq, settings.input_dir))
+	return lines
+
+
+def _rows_by_sample(table, path, names, alias_column, lines):
+	"""Yields (name, [(row number, row)]) for each selected sample with exactly one row in the table, in
+	the order selected; a missing or repeated row is added to `lines` in its place, a repeat naming every
+	row."""
+	rows = {}
+	for number, row in enumerate(_read_table(path), start=2):
+		if len(row) > alias_column and row[alias_column] in names:
+			rows.setdefault(row[alias_column], []).append((number, row))
+	for name in names:
+		numbered = rows.get(name, [])
+		if not numbered:
+			lines.append("%s: no row for sample %s." % (table, name))
+		elif len(numbered) > 1:
+			numbers = [str(n) for n, _ in numbered]
+			lines.append("%s, rows %s and %s: %s for sample %s. Keep one."
+			             % (table, ", ".join(numbers[:-1]), numbers[-1],
+			                "both are" if len(numbers) == 2 else "all are", name))
+		else:
+			yield name, numbered
+
+
+def _row_problems(where, row, columns, required):
+	"""A row too short (nothing else is checked then: its cells may be out of place), a filled column past
+	the table's, or an empty required cell."""
+	if len(row) < len(columns):
+		return ["%s: %d columns; the table has %d." % (where, len(row), len(columns))]
+	lines = []
+	extra = [c for c in range(len(columns), len(row)) if row[c].strip()]
+	if extra:
+		lines.append("%s: column %d isn't empty; the table has %d columns." % (where, extra[0]+1, len(columns)))
+	for c in required:
+		if not row[c].strip():
+			lines.append("%s: no %s (column %d)." % (where, columns[c], c+1))
+	return lines
+
+
+def _checklist_problems(where, row):
+	"""What ENA's default checklist would refuse in a sample row (#349): its collection date (column 15)
+	and its country (column 6)."""
+	lines = []
+	date = row[14]
+	if date == "":
+		lines.append(where+': no collection date. Put it in column 15, or "not collected" if it isn\'t known.')
+	elif not enachecklist.COLLECTION_DATE.fullmatch(date):
+		lines.append(where+': collection date "%s" isn\'t a form ENA accepts. Write it as 2019-03-15, 2019-03 or '
+		             '2019, with the column formatted as text in your spreadsheet.' % date)
+	country = row[5]
+	if country not in enachecklist.COUNTRIES:
+		same = [c for c in enachecklist.COUNTRIES if c.lower() == country.lower()]
+		lines.append(where+': country "%s" isn\'t on ENA\'s list of countries and seas (column 6).%s'
+		             % (country, ' ENA spells it "%s".' % same[0] if same else ""))
 	return lines
 
 

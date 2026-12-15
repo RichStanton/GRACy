@@ -185,6 +185,15 @@ class TheWebinStub(unittest.TestCase):
         self.assertEqual(code, 3)
         self.assertIn("FASTQ file(s) not found", out)
 
+    def test_an_empty_fastq_is_rejected_as_the_real_one_does(self):
+        # #351: the failing sample's FASTQs exist but are empty, so the tables check passes it and webin-cli
+        # rejects it.
+        (self.d / "inputs" / "sampleA_2.fastq.gz").write_bytes(b"")
+        code, out = self.call("-inputDir", str(self.d / "inputs"))
+        self.assertEqual(code, 3)
+        self.assertIn("ERROR : ", out)
+        self.assertIn("sampleA_2.fastq.gz", out)
+
 
 class CallChecks(unittest.TestCase):
 
@@ -327,6 +336,13 @@ class BatchChecks(unittest.TestCase):
         srows = [l.split("\t") for l in Path(samples).read_text().splitlines()]
         self.assertEqual([r[0] for r in srows[1:]], [h.BROKEN] + list(h.SAMPLES))
         self.assertEqual({len(r) for r in srows}, {15})   # with the collection date (#349)
+
+    def test_the_broken_samples_fastqs_exist_but_are_empty(self):
+        # #351: the tables check refuses a reads-table row whose FASTQs aren't there, before anything is sent.
+        h = load()
+        h.write_failing_fastqs(self.d)
+        self.assertEqual(sorted(p.name for p in self.d.iterdir()), ["broken_1.fastq.gz", "broken_2.fastq.gz"])
+        self.assertEqual({p.stat().st_size for p in self.d.iterdir()}, {0})
 
     def test_broken_calls_are_split_off(self):
         h = load()
@@ -505,6 +521,67 @@ class ThroughTheWindow(unittest.TestCase):
                 self.assertLess(seen["window"]["max_gap"], self.h.MAX_FROZEN_S)
                 self.assertIn("PyQt5", " ".join(seen["qt"]))
                 self.assertTrue(seen["cwd_kept"])
+
+
+class BadTables(unittest.TestCase):
+    """--bad-tables (#351): tables the pipeline must refuse through the window before anything is sent."""
+
+    def setUp(self):
+        self.h = load()
+
+    def test_the_pipeline_refuses_them_with_the_expected_lines(self):
+        import os
+        import dbsubmissionpipeline as dp
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(folder))
+        inputs = folder / "inputs"
+        inputs.mkdir()
+        for s in self.h.SAMPLES:
+            for m in (1, 2):
+                (inputs / ("%s_%d.fastq.gz" % (s, m))).write_bytes(b"x")
+        samples, reads = self.h.write_bad_tables(folder / "tables")
+        pairs = [(str(inputs / (s + "_1.fastq.gz")), str(inputs / (s + "_2.fastq.gz"))) for s in self.h.SAMPLES]
+        for mode, m in self.h.MODES.items():
+            with self.subTest(mode=mode):
+                settings = dp.RunSettings(
+                    test_submission=True, new_project=m["newProjectCombo"] == "Yes",
+                    new_samples=m["newSampleCombo"] == "Yes", project_table=str(FIXTURES / "project.tsv"),
+                    sample_table=str(samples), reads_table=str(reads), username="u", password="p",
+                    batch_dir=str(folder / "work"), input_dir=str(inputs), installation_directory="/x/")
+                problems = dp.check_inputs(pairs, settings)
+                self.assertEqual([(p.text, p.detail.splitlines()) for p in problems],
+                                 [(dp.TABLES_REFUSED, self.h.BAD_TABLE_LINES[mode])])
+                self.assertGreaterEqual(len(problems[0].detail.splitlines()), 2)
+
+    def window(self, **over):
+        seen = {"dialog": ["Warning", "Warning", "The tables need fixing: nothing was sent."],
+                "detail": "\n".join(self.h.BAD_TABLE_LINES["test"]), "ticks": 2, "max_gap": 0.1, "shown": ""}
+        seen.update(over)
+        return seen
+
+    def test_a_refusal_passes(self):
+        self.assertEqual(self.h.check_refusal(self.window(), "test", calls="", work_made=False), [])
+
+    def test_anything_sent_or_made_or_a_wrong_dialog_fails(self):
+        for kw in (dict(calls='["curl"]\n'), dict(work_made=True)):
+            with self.subTest(**kw):
+                args = dict(calls="", work_made=False)
+                args.update(kw)
+                self.assertTrue(self.h.check_refusal(self.window(), "test", **args))
+        for over in (dict(dialog=None), dict(detail="Reads table: no row for sample sampleB."),
+                     dict(dialog=["Warning", "ENA submission finished", "2 of 2 samples completed."]),
+                     dict(shown=self.h.SENTINEL)):
+            with self.subTest(over=over):
+                self.assertTrue(self.h.check_refusal(self.window(**over), "test", calls="", work_made=False))
+
+    def test_not_with_the_golden_or_the_failing_sample(self):
+        import contextlib, io
+        for extra in (["--golden", "x"], ["--record", "x"], ["--with-failing-sample"], ["--awkward-tables"],
+                      ["--outputs", "x"]):
+            with self.subTest(extra=extra):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+                    self.h.main(["--bad-tables"] + extra)
 
 
 class AwkwardTables(unittest.TestCase):

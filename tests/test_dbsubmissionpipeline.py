@@ -106,9 +106,17 @@ class Install(unittest.TestCase):
         return (os.path.join(self.inputs, name + "_1.fastq.gz"), os.path.join(self.inputs, name + "_2.fastq.gz"))
 
     def reads_row(self, name):
+        """The sample's reads-table row, and the two FASTQs it names in the input folder (#351 checks they
+        are there)."""
         with open(self.reads, "a") as fh:
             fh.write("PRJEB9\tERS9\t%s\tIllumina\t300\tGENOMIC\tRANDOM\tWGS\t%s_1.fastq.gz\t%s_2.fastq.gz\n"
                      % (name, name, name))
+        self.fastqs(name)
+
+    def fastqs(self, name):
+        for mate in (1, 2):
+            with open(os.path.join(self.inputs, "%s_%d.fastq.gz" % (name, mate)), "w") as fh:
+                fh.write("@r\nACGT\n+\nIIII\n")
 
     def settings(self, **overrides):
         values = dict(test_submission=True, new_project=False, new_samples=False, project_table=self.project,
@@ -160,6 +168,7 @@ class Credentials(Install):
         self.assertEqual(settings.password, PASSWORD)
 
     def test_a_failed_project_creation_leaves_the_password_nowhere(self):
+        self.reads_row("s1")
         os.environ["STUB_CURL"] = "error"
         with self.assertRaises(dp.SubmissionStopped):
             self.run_batch([self.pair("s1")], new_project=True)
@@ -170,6 +179,10 @@ class Credentials(Install):
 
 class Stops(Install):
     """The two stops before any sample (#137 decision 5): today's texts, no summary, no table."""
+
+    def setUp(self):
+        super().setUp()
+        self.reads_row("s1")
 
     def assertNothingSummarised(self):
         self.assertNotIn(batch.SUMMARY_NAME, os.listdir(self.batch_dir))
@@ -197,8 +210,19 @@ class Stops(Install):
 
 class ABatch(Install):
 
-    def test_a_sample_with_no_reads_row_fails_and_the_batch_carries_on(self):
+    def test_a_failed_sample_and_the_batch_carries_on(self):
+        # Was a sample with no reads-table row, which #351 refuses before anything is sent; webin-cli
+        # failing for one sample is the same path.
+        self.reads_row("s1")
         self.reads_row("s2")
+
+        class FailsS1(dp.ToolRunner):
+            def run(self, *args, **kwargs):
+                os.environ["STUB_JAVA"] = "fail" if "s1_manifestFile.txt" in args else ""
+                return super().run(*args, **kwargs)
+        old = dp.ToolRunner
+        dp.ToolRunner = FailsS1
+        self.addCleanup(setattr, dp, "ToolRunner", old)
         results = self.run_batch([self.pair("s1"), self.pair("s2")])
         self.assertEqual([(r.name, r.ok) for r in results], [("s1", False), ("s2", True)])
         self.assertEqual(results[0].stage, "reads submission")
@@ -206,7 +230,7 @@ class ABatch(Install):
         self.assertIn("1 of 2 samples completed", self.read(batch.SUMMARY_NAME))
         self.assertEqual(self.read("accessionNumbersTable.txt"),
                          "SampleAlias\tSampleAccession\tRunAccession\tExperimentAccession\n"
-                         "s1\t\t\t\ns2\tERS9\tERR0001\tERX0001\n")
+                         "s1\tERS9\t\t\ns2\tERS9\tERR0001\tERX0001\n")
         self.assertTrue(any("Sample s1 FAILED in stage reads submission" in l for l in self.lines))
 
     def test_new_project_and_samples(self):
@@ -233,6 +257,8 @@ class ABatch(Install):
 
     def test_samples_run_in_selection_order_each_announced_first(self):
         seen = []
+        self.reads_row("zeta")
+        self.reads_row("alpha")
         pairs = [self.pair("zeta"), self.pair("alpha")]
         results = self.run_batch(pairs, on_sample=lambda pair: seen.append(
             (pair, os.path.exists(self.out(dp.get_prefix(os.path.basename(pair[0]), gz=True) + "_logFile.txt")))))
@@ -336,6 +362,10 @@ class TheAccessionTableAsTheBatchRuns(Install):
 
 class TheInputsAreCheckedFirst(Install):
     """Today's six checks (#137 decision 5), in today's order, with today's texts."""
+
+    def setUp(self):
+        super().setUp()
+        self.reads_row("s1")   # the tables' own checks are in test_ena_table_checks (#351)
 
     def problems(self, pairs=None, **overrides):
         pairs = [self.pair("s1")] if pairs is None else pairs

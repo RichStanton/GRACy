@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from test_dbsubmissionpipeline import Install  # noqa: E402
+from test_dbsubmissionpipeline import Install, dp  # noqa: E402
 
 AWKWARD = "Smith & Jones <lab> \"A\" 'B'"
 
@@ -70,6 +70,10 @@ READS_ROW = ["PRJEB9", "ERS9", "s1", "Illumina", "300", "GENOMIC", "RANDOM", "WG
 
 class AsASpreadsheetSavesThem(Install):
     """What Excel and LibreOffice write as tab-delimited text, for cells as the user typed them."""
+
+    def setUp(self):
+        super().setUp()
+        self.fastqs("s1")   # READS_ROW's, in the input folder
 
     def write(self, path, header, row, encoding="utf-8"):
         with open(path, "w", encoding=encoding, newline="") as fh:
@@ -139,10 +143,12 @@ class AsASpreadsheetSavesThem(Install):
         self.assertEqual([r.ok for r in results], [True], self.lines)
 
     def test_reading_stops_at_the_first_blank_row_as_before(self):
+        # s2's row, after the blank one, isn't read: so s2 has none, and is refused before anything is sent (#351).
+        self.fastqs("s2")
         with open(self.reads, "a") as fh:
             fh.write("\t".join(READS_ROW) + "\n\t\t\n" + "\t".join(READS_ROW[:2] + ["s2"] + READS_ROW[3:]) + "\n")
-        results = self.run_batch([self.pair("s1"), self.pair("s2")])
-        self.assertEqual([(r.name, r.ok) for r in results], [("s1", True), ("s2", False)])
+        problems = dp.check_inputs([self.pair("s1"), self.pair("s2")], self.settings())
+        self.assertEqual([p.detail for p in problems], ["Reads table: no row for sample s2."])
 
 
 if __name__ == "__main__":

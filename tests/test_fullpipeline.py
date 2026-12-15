@@ -376,6 +376,57 @@ class RunAll(Run):
         self.assertIn("\n=== a: assembly ===\n", "".join(self.logged))
 
 
+class RelativePaths(Run):
+    """#354: path settings given relative to the working folder still reach every stage, though each
+    stage works in a folder of its own."""
+
+    def setUp(self):
+        super().setUp()
+        self.db = os.path.join(self.dir, "db.txt")
+        open(self.db, "w").close()
+        self.template = os.path.join(self.dir, "template.conf")
+        shutil.copy(fp.assemblyconf.DEFAULT_TEMPLATE, self.template)
+        self.opened = []
+
+    def relative(self):
+        """Every path setting relative to self.dir, where the run starts."""
+        os.chdir(self.dir)
+        return self.settings(reads_dir="reads", out_dir="results", host_index=os.path.join("host", "GRCh38"),
+                             genotyping_db="db.txt", assembly_template="template.conf")
+
+    def stages(self):
+        """Each opens what it uses from its scratch folder, as the real stages do."""
+        def stage(uses):
+            def run(sample, settings, folder, scratch, log):
+                os.chdir(scratch)
+                for path in uses(sample, settings):
+                    with open(path):
+                        self.opened.append(path)
+                return batch.SampleResult(sample.name, ok=True)
+            return run
+        return {fp.FILTERING: stage(lambda sample, s: [sample.read1, sample.read2, s.host_index + ".1.bt2"]),
+                fp.ASSEMBLY: stage(lambda sample, s: [s.assembly_template]),
+                fp.GENOTYPING: stage(lambda sample, s: [s.genotyping_db_path()]),
+                fp.ANNOTATION: stage(lambda sample, s: []), fp.SNP_CALLING: stage(lambda sample, s: [])}
+
+    def test_every_stage_gets_full_paths(self):
+        self.sample("a")
+        result = fp.run_all(self.relative(), log=lambda text: None, stages=self.stages(), command_line="x")
+        self.assertEqual(result.rows, [("a", stage, "ok") for stage in fp.STAGES])
+        self.assertEqual(self.opened, [os.path.join(self.reads, "a_1.fastq"), os.path.join(self.reads, "a_2.fastq"),
+                                       self.host + ".1.bt2", self.template, self.db])
+
+    def test_run_settings_records_full_paths(self):
+        self.sample("a")
+        fp.run_all(self.relative(), log=lambda text: None, stages=self.stages(), command_line="x")
+        with open(os.path.join(self.out, "run_settings.txt")) as fh:
+            text = fh.read()
+        for line in ("reads_dir: %s\n" % self.reads, "host_index: %s\n" % self.host,
+                     "genotyping_db: %s\n" % self.db, "assembly_template: %s\n" % self.template,
+                     "out_dir: %s\n" % self.out):
+            self.assertIn(line, text)
+
+
 class TheRealStages(Run):
     """Each real stage hands its pipeline's `_one` the settings a full run uses (decided on #234) and
     passes what it made to the next stage. The pipelines are patched: they run in the smoke harness."""

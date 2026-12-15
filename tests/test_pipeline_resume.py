@@ -196,6 +196,43 @@ class CarryingOn(Resume):
         self.assertEqual(self.result.exit_code, 0)
 
 
+class FromAnotherFolder(Resume):
+    """#354: a run started with relative paths is carried on from another working folder, with the same
+    paths given relative to that one."""
+
+    def test_a_resume_from_another_folder_carries_on(self):
+        self.sample("a")
+        self.sample("b")
+        elsewhere = os.path.join(self.dir, "elsewhere")
+        os.mkdir(elsewhere)
+        opened = []
+
+        class OpensItsReads(Stages):
+            def _reads(self, sample, settings, folder):
+                os.chdir(folder)   # the real stages work in their own folder
+                for path in (sample.read1, sample.read2):
+                    with open(path):
+                        opened.append(path)
+                super()._reads(sample, settings, folder)
+
+        def run_all(settings, outcomes=None, resume=False):
+            self.stand_in = OpensItsReads(outcomes)
+            return fp.run_all(settings, log=lambda text: None, stages=self.stand_in.stages(), command_line="x",
+                              resume=resume)
+
+        os.chdir(self.dir)
+        with self.assertRaises(Killed):
+            run_all(self.settings(reads_dir="reads", out_dir="results"), {("a", G): "kill after"})
+        os.chdir(elsewhere)
+        result = run_all(self.settings(reads_dir=os.path.join("..", "reads"), out_dir=os.path.join("..", "results")),
+                         resume=True)
+        self.assertEqual(result.problems, [])
+        self.assertEqual(self.stand_in.calls, [("a", G), ("a", N), ("a", S)] + [("b", stage) for stage in fp.STAGES])
+        self.assertEqual(self.rows(), [(name, stage, "ok") for name in "ab" for stage in fp.STAGES])
+        self.assertEqual(opened, [os.path.join(self.reads, name + end) for name in "ab"
+                                  for end in ("_1.fastq", "_2.fastq")])
+
+
 class WhatIsRunAgain(Resume):
 
     def test_unfinished_stages_come_before_failed_ones(self):

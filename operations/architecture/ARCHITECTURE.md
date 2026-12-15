@@ -703,7 +703,8 @@ whose message a window can extend, as ENA submission's does), and Ctrl-C in the 
 `assemble_one`, `genotype_one`, `annotate_one`, `call_snps_one`). It runs one sample and returns its
 `batch.SampleResult`: a failure gets its `FAILED` marker and a log line, and doesn't raise. Each
 `*_batch` calls it, and so does `utils/fullpipeline.py`'s `run_all`. That runs a reads folder through
-all five stages, sample by sample, each stage in its own folder in the output folder. Every input is
+all five stages, sample by sample, each stage in its own folder in the output folder. Every path option
+is made absolute on entry (#354), because each stage works in its own folder. Every input is
 checked first (`check_inputs`). A failure skips only the stages that need it (`NEEDS`). A sample that reads
 filtering left with nothing to work on (no HCMV reads, or no reads) skips the rest, which doesn't count
 against the exit code (#289).

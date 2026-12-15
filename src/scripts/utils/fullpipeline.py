@@ -623,7 +623,17 @@ def run_all(settings, log=print, stages=None, command_line=None, resume=False,
         lock.release()
 
 
+def _absolute(settings):
+    """Every path setting made absolute (#354): each stage works in a folder of its own, and a resume may
+    start from another folder."""
+    paths = {key: os.path.abspath(getattr(settings, key))
+             for key in ("reads_dir", "out_dir", "host_index", "genotyping_db", "assembly_template")
+             if getattr(settings, key) is not None}
+    return dataclasses.replace(settings, **paths)
+
+
 def _run_all(settings, log, stages, command_line, resume, allow_version_change, lock):
+    settings = _absolute(settings)
     record = runrecord.RunRecord(settings.out_dir)
     run = None
     if record.runs and not resume:
@@ -633,7 +643,6 @@ def _run_all(settings, log, stages, command_line, resume, allow_version_change, 
                     "started by a version before --resume (choose a new folder)" % settings.out_dir]
     else:
         problems = check_inputs(settings, record if record.runs else None)
-        settings = dataclasses.replace(settings, out_dir=os.path.abspath(settings.out_dir))
         if record.runs:
             run = _Run(settings, record, stages, log)
             problems += run.problems(allow_version_change)

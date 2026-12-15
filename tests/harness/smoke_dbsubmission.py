@@ -40,6 +40,12 @@ puts `broken` first (rows in run-time copies of the tables; FASTQs that don't ex
 it, so it must fail alone in stage "reads submission" with webin's ERROR lines in its marker, keep its
 sample accession in the table, and leave the others matching the golden.
 
+--awkward-tables (#348) runs every mode with run-time copies of the three tables as a spreadsheet saves
+them in Windows-1252, as Excel on Windows does: values with `&`, `<`, `>`, both quotes, accented letters
+and a line break inside a cell, so quoted. Each XML must parse and carry the values as typed (the line
+break as one space), each manifest its instrument, and every sample complete. The files differ from the
+golden by design, so it isn't compared (no --golden or --record).
+
 --via-window (with --with-failing-sample) runs each mode's batch through the real ENA submission window
 instead, offscreen, on its worker thread (#142): the mode's three dropdowns set, the tables, username
 and password entered, the output folder chosen through its folder dialog, Submit pressed from the
@@ -72,6 +78,7 @@ TEST_URL = "https://wwwdev.ebi.ac.uk/ena/submit/drop-box/submit/"
 LIVE_URL = "https://www.ebi.ac.uk/ena/submit/drop-box/submit/"
 FAKE_PROJECT = "PRJEB99001"
 CALLS_ENV = "SMOKE_DBSUBMISSION_CALLS"
+TYPED = None    # --awkward-tables: {table: rows as GRACy should read them} (#348)
 
 MODES = {
     "test": {"testSubmissionCombo": "Yes", "newProjectCombo": "Yes", "newSampleCombo": "Yes"},
@@ -91,6 +98,8 @@ def sample_number(name):
 
 
 def read_table(name):
+    if TYPED is not None:   # --awkward-tables: the values as typed (#348)
+        return TYPED[name]
     rows = [l.split("\t") for l in (FIXTURES / name).read_text().splitlines() if l.strip()]
     return rows[1:]
 
@@ -389,6 +398,40 @@ def write_failing_tables(folder):
     return out
 
 
+# --awkward-tables (#348): each change to a fixture value, as the user would type it in a spreadsheet.
+AWKWARD = {
+    "project.tsv": {0: {1: "GRACy smoke test: Smith & Jones <lab>", 2: 'HCMV genomes from the "smoke" test',
+                        3: "Not a real study.\nIt never contacts ENA: caf\u00e9's 'quotes' & <brackets>"}},
+    "samples.tsv": {0: {1: "GRACY-SMOKE & co", 2: 'HCMV Merlin reads ("smoke" test) & <more>',
+                        11: "Ana M\u00fcller", 12: "H\u00f4pital\r\nNecker", 13: "Merlin 'A'"},
+                    1: {2: "HCMV Merlin variant reads <\"smoke\">", 11: "Jos\u00e9 \"Pepe\" Garc\u00eda"}},
+    "reads.tsv": {},
+}
+
+
+def write_awkward_tables(folder):
+    """The three tables with AWKWARD's values, saved as Excel saves tab-delimited text on Windows
+    (Windows-1252, a cell with a tab, quote or line break in quotes, its quotes doubled, CRLF). Sets
+    TYPED to the rows GRACy should read: those values, with a line break as one space."""
+    import csv
+    import re
+    global TYPED
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    TYPED, paths = {}, {}
+    for name, changes in AWKWARD.items():
+        lines = (FIXTURES / name).read_text().splitlines()
+        header, rows = lines[0].split("\t"), [l.split("\t") for l in lines[1:] if l.strip()]
+        for i, cells in changes.items():
+            for column, value in cells.items():
+                rows[i][column] = value
+        with open(folder / name, "w", encoding="cp1252", newline="") as fh:
+            csv.writer(fh, dialect="excel-tab").writerows([header] + rows)
+        TYPED[name] = [[re.sub(r"[\r\n\t]+", " ", v) for v in row] for row in rows]
+        paths[name] = folder / name
+    return paths
+
+
 def split_calls(calls):
     """(other samples' calls, the failing sample's calls)."""
     def mine(c):
@@ -475,13 +518,16 @@ def make_install_tree(root):
     return root
 
 
-def run_mode(mode_dir, mode, failing=False, window=None):
+def run_mode(mode_dir, mode, failing=False, window=None, awkward=False):
     """Run one mode's batch with the stubs, in its own folder. With `window`, a dict, the batch runs
     through the real window instead (#142), which fills it in (see _batch_through_window)."""
     mode_dir = Path(mode_dir).resolve()
     mode_dir.mkdir(parents=True, exist_ok=True)
     pairs = prepare_inputs(mode_dir / "inputs")
-    samples_table, reads_table = FIXTURES / "samples.tsv", FIXTURES / "reads.tsv"
+    project_table, samples_table, reads_table = FIXTURES / "project.tsv", FIXTURES / "samples.tsv", FIXTURES / "reads.tsv"
+    if awkward:
+        tables = write_awkward_tables(mode_dir / "tables")
+        project_table, samples_table, reads_table = (tables[n] for n in ("project.tsv", "samples.tsv", "reads.tsv"))
     if failing:
         samples_table, reads_table = write_failing_tables(mode_dir / "tables")
         pairs.insert(0, tuple(str(mode_dir / "inputs" / ("%s_%d.fastq.gz" % (BROKEN, m))) for m in (1, 2)))
@@ -499,7 +545,7 @@ def run_mode(mode_dir, mode, failing=False, window=None):
     m = MODES[mode]
     settings = dbsubmissionpipeline.RunSettings(
         test_submission=m["testSubmissionCombo"] == "Yes", new_project=m["newProjectCombo"] == "Yes",
-        new_samples=m["newSampleCombo"] == "Yes", project_table=str(FIXTURES / "project.tsv"),
+        new_samples=m["newSampleCombo"] == "Yes", project_table=str(project_table),
         sample_table=str(samples_table), reads_table=str(reads_table), username=USERNAME, password=SENTINEL,
         batch_dir=str(work), input_dir=str(mode_dir / "inputs"), installation_directory=str(install) + "/")
     saved = {k: os.environ.get(k) for k in ("PATH", CALLS_ENV)}
@@ -670,6 +716,10 @@ def check_mode(mode_dir, mode, failing=False):
         manifest = work / (s + "_manifestFile.txt")
         if manifest.is_file():
             problems += check_manifest(manifest.read_text(), s, expected[s])
+            row = [r for r in read_table("reads.tsv") if r[2] == s]
+            got = [l.split("\t", 1)[1] for l in manifest.read_text().splitlines() if l.startswith("INSTRUMENT\t")]
+            if row and got != [row[0][3]]:
+                problems.append("%s_manifestFile.txt: INSTRUMENT is %s, expected %r" % (s, got, row[0][3]))
     problems += check_start_folder(mode_dir / "start")
     table = work / "accessionNumbersTable.txt"
     lines = table.read_text().splitlines(True) if table.is_file() else []
@@ -706,7 +756,7 @@ def fingerprints(mode_dirs, failing=False):
     return fp
 
 
-def run_all(base, failing=False, windows=None):
+def run_all(base, failing=False, windows=None, awkward=False):
     """Run every mode. With `windows`, a dict, each mode runs through the window; windows[mode] gets
     what it reported."""
     dirs, problems = {}, {}
@@ -714,7 +764,7 @@ def run_all(base, failing=False, windows=None):
         window = None
         if windows is not None:
             window = windows[mode] = {}
-        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing, window)
+        dirs[mode], problems[mode] = run_mode(Path(base) / mode, mode, failing, window, awkward)
     return dirs, problems
 
 
@@ -734,7 +784,13 @@ def main(argv=None):
                    help="with --with-failing-sample: run each mode's batch through the real ENA submission "
                         "window, offscreen, and check its dialog, that it stayed responsive and that it showed "
                         "no password (#142)")
+    p.add_argument("--awkward-tables", action="store_true",
+                   help="tables as a spreadsheet saves them, with &, <, >, quotes, accents and a line break: "
+                        "the XMLs must carry the values as typed (#348); not with --golden or --record")
     args = p.parse_args(argv)
+    if args.awkward_tables and (args.golden or args.record or args.outputs or args.with_failing_sample):
+        p.error("--awkward-tables differs from the golden by design: not with --golden, --record, --outputs "
+                "or --with-failing-sample")
     if args.via_window and not args.with_failing_sample:
         p.error("--via-window checks the --with-failing-sample batch's dialog; give both")
     if args.via_window and args.outputs:
@@ -759,7 +815,8 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        runs = [run_all(base / ("run%d" % i), failing, windows) for i in range(1, 3 if args.twice else 2)]
+        runs = [run_all(base / ("run%d" % i), failing, windows, args.awkward_tables)
+                for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     dirs, run_problems = runs[0]

@@ -71,7 +71,7 @@ jobs:
           - name: genotyping-mixed
             run: bash tests/harness/smoke_genotyping.sh --mixed-sample
           - name: dbsubmission
-            run: bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest
+            run: bash tests/harness/smoke_dbsubmission.sh --golden tests/expected/smoke_dbsubmission.manifest && bash tests/harness/smoke_dbsubmission.sh --awkward-tables
           - name: pipeline
             run: bash tests/harness/smoke_pipeline.sh --resume --threads 4 --memory-gb 12
     name: smoke (${{ matrix.name }})

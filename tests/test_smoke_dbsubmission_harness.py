@@ -507,5 +507,23 @@ class ThroughTheWindow(unittest.TestCase):
                 self.assertTrue(seen["cwd_kept"])
 
 
+class AwkwardTables(unittest.TestCase):
+    """--awkward-tables (#348): the tables it writes read back, through the pipeline's own reader, as
+    the values the harness then checks the XMLs and manifests against."""
+
+    def test_they_read_back_as_typed(self):
+        h = load()
+        import dbsubmissionpipeline as dp
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(folder))
+        paths = h.write_awkward_tables(folder)
+        for name, path in paths.items():
+            self.assertEqual(dp._read_table(str(path)), h.TYPED[name], name)
+        for name in ("project.tsv", "samples.tsv"):   # their accents are Windows-1252, as Excel saves them
+            self.assertRaises(UnicodeDecodeError, paths[name].read_bytes().decode, "utf-8")
+        self.assertIn("Hôpital Necker", h.TYPED["samples.tsv"][0])
+        self.assertTrue(any('"' in v for v in h.TYPED["samples.tsv"][1]))
+
+
 if __name__ == "__main__":
     unittest.main()

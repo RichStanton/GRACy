@@ -445,10 +445,11 @@ worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays r
 harness calls `call_snps_batch()` directly, or through the window with `--via-window`.
 
 **What it does:**
-- Aligns reads to final assembly (Bowtie2)
-- Calls variants (Lofreq or VarScan)
-- Filters VCF with `varscanFilter.py`
-- Trims poly-N/G/C tails (`trimPolyN.py`)
+- Cleans the reads (trim_galore, fastuniq, prinseq), then `trimPolyN.py`, which cuts poly-G/C tails **and always the last
+  40 bases of each read**, dropping pairs with a read under 80 afterwards (so any read under 120 before it)
+- Aligns the reads to the chosen reference (Bowtie2, end to end, default 500-base fragment limit)
+- Marks duplicates (picard) unless deduplication is off; fastuniq runs either way
+- Calls SNPs with lofreq and its default filter: no indels, and only properly paired reads count
 - **Checks that the three files belong together** (#330), for each sample, in stage "input check" before
   any tool runs: `utils/genemodels.py`'s `check_files()` reads each gene's bases from the reference genome at
   the GFF's positions and compares them with the CDS file (a missing stop codon is allowed, as annotations made
@@ -460,10 +461,11 @@ harness calls `call_snps_batch()` directly, or through the window with `--via-wi
   they came from the CDS file with the exons counted from the lowest, so every effect in a minus-strand gene
   with introns was wrong). Pseudogenes and incomplete genes have no `CDS` lines, so no effects.
 - Builds SNP comparison table (`buildTable.py`)
-- Generates heatmap visualizations (`plotHeatmap.py`, Matplotlib)
 
-**Inputs:** Filtered FASTQ reads, assembled FASTA  
-**Outputs:** Filtered VCF, SNP table (TSV), heatmap PNG. Per sample in the GUI module: VCF,
+`plotHeatmap.py` is in the folder but nothing calls it.
+
+**Inputs:** FASTQ read pairs, a reference FASTA with its GFF and CDS  
+**Outputs:** Per sample: VCF,
 `_snpEffect.txt`, `_snpFreq.txt`, `<sample>_snpTable.txt` (#73) and `<sample>_alignment_sorted.bam` + `.bai`,
 the BAM lofreq called from (duplicate-marked when deduplication is on, #82).
 
@@ -633,7 +635,7 @@ Raw FASTQ reads (R1, R2)
         │ scaffolds.fasta + BAM + VCF
         ├──────────────────────────────────→ [3] Genotyping (reads in → ID cards)
         │                                        jellyfish + kmerDB
-        ├──────────────────────────────────→ [4] SNP Calling (FASTQ + FASTA → VCF + heatmap)
+        ├──────────────────────────────────→ [4] SNP Calling (FASTQ + FASTA + GFF + CDS → VCF, effects, BAM)
         │                                        Bowtie2, Lofreq/VarScan, Matplotlib
         ├──────────────────────────────────→ [5] Annotation (FASTA → GFF3)
         │                                        BLAST + proteinDB

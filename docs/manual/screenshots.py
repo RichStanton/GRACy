@@ -108,6 +108,20 @@ def annotation_walkthrough(install):
     return window
 
 
+def snpcalling_walkthrough(install):
+    """The SNP calling window filled in as chapter 8's walkthrough does, with the files chapters 4, 6 and
+    7's walkthroughs make."""
+    window = module_window("snpCalling", "snpCallingQt")(install)
+    ui = window._ui
+    choose_files(ui, ["/home/ana/hcmv/filtered/%s_tr_%d.fastq" % (s, m) for s in ("merlin", "merlinVar") for m in (1, 2)])
+    ui.cdsFileEntry.setText("/home/ana/hcmv/annotation/merlin_genome.fasta_cds.fasta")
+    ui.annotationFileEntry.setText("/home/ana/hcmv/annotation/merlin_genome.fasta_annotation.gff")
+    ui.genomeFileEntry.setText("/home/ana/hcmv/assembly/merlin_genome.fasta")
+    ui.outputFolderEntry.setText("/home/ana/hcmv/snps")
+    ui.numThreadsCombo.setCurrentText("4")
+    return window
+
+
 def create_samples_walkthrough(install):
     """The "Create samples from reads" dialog as chapter 6's walkthrough fills it in, with the files
     chapter 4's walkthrough makes (empty ones here: the dialog goes by their names)."""
@@ -133,6 +147,7 @@ CAPTURES = {
     "assembly-create-samples.png": create_samples_walkthrough,
     "assembly-window.png": assembly_walkthrough,
     "annotation-window.png": annotation_walkthrough,
+    "snpcalling-window.png": snpcalling_walkthrough,
 }
 LAUNCHER_IMAGE = "launcher.png"
 BATCH_IMAGES = ("batch-running.png", "batch-summary.png",   # chapter 3: during a batch, and its summary

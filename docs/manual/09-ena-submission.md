@@ -369,10 +369,8 @@ accessions so far:
 - **A sample with all three** was submitted.
 - **A sample with only its sample accession** was registered, but its reads weren't submitted. It failed,
   or the batch was stopped during its upload.
-- **A sample with no accession at all** may still have been registered. This happens when the batch is
-  stopped just after the sample was registered. Look in its `…_sampleReceipt.txt`: if that has `accession="ERS…"`, ENA registered the sample.
-
-**`…_sampleReceipt.txt` always has a registered sample's accession**, even when the table doesn't.
+- **A sample with no accession at all** wasn't registered, unless the batch was stopped while ENA was
+  registering it. ENA may then have registered it without GRACy hearing back.
 
 What to cite depends on the journal: usually the project's accession, and sometimes also the samples' or
 the runs'.
@@ -387,8 +385,8 @@ The batch summary gives the reason, and the stage it failed in:
 | reads submission | `java exited 2` or `java exited 3` | webin-cli refused the reads or their description. The `…_FAILED` file shows its error lines, such as a read file that is empty or isn't FASTQ. |
 
 **To submit a failed sample again,** use a new, empty output folder. First look in the failed batch's
-`…_sampleReceipt.txt` for its accession, as the table can lack it. If it has one, the sample is
-registered, and ENA refuses an alias that is already registered in your account.
+accession table for its sample accession. If it has one, the sample is registered, and ENA refuses an
+alias that is already registered in your account.
 So choose **Create new sample(s)** = No, and put the accession in the reads table. Do the same for the
 project.
 

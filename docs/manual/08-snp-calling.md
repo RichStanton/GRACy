@@ -193,7 +193,7 @@ The settings already filled in suit most samples.
 | **Annotation gff file** | (empty) | The positions of the reference genome's genes. |
 | **Genome fasta file** | (empty) | The reference genome. |
 | **Output folder** | (empty) | Where the results go. Results of the same sample that are already there are replaced. |
-| **Number of threads** | 1 | How many processor cores to use. One test sample took 50 seconds with 1 thread and 23 with 8. The results are the same. |
+| **Number of threads** | 1 | How many processor cores to use. One test sample took 48 seconds with 1 thread and 25 with 8. The results are the same. |
 | **Base quality cutoff** | 30 | Bases with a lower quality than this are ignored. See [below](#base-quality-cutoff). |
 | **Perform deduplication** | Yes | Whether to mark and ignore pairs that align to exactly the same place. See [below](#perform-deduplication). |
 

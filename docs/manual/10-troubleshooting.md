@@ -127,6 +127,7 @@ Each module's chapter explains its own:
 | Assembly | `1 gap left open`, `5' missing end`, `possible mixed infection`, `SPAdes runs failed` | [Chapter 6](06-de-novo-assembly.md#warnings) |
 | Annotation | `pseudogenes`, `incomplete genes`, `loci missing`, `RNAs not annotated` | [Chapter 7](07-annotation.md#what-the-batch-summary-says) |
 | SNP calling | `2 genes differ from the coding sequences file` | [Chapter 8](08-snp-calling.md#the-three-reference-files) |
+| SNP calling | `low coverage`, `no reads match the reference` | [Chapter 8](08-snp-calling.md#how-much-coverage-you-need) |
 | `run_pipeline.py` | stages `skipped (no reads match HCMV)` | [Chapter 11](11-running-the-whole-pipeline.md) |
 
 Annotation's warnings are about the genes, not the run. Every strain we tried had at least one ([chapter
@@ -136,10 +137,6 @@ Annotation's warnings are about the genes, not the run. Every strain we tried ha
 
 Some problems give **no warning**. Check for these yourself:
 
-- **SNP calling on reads of 80 bases or less** completes with few SNPs or none ([chapter
-  8](08-snp-calling.md#short-reads)).
-- **An empty SNP table** can mean too few usable reads, not a perfect match ([chapter
-  8](08-snp-calling.md#no-snps-or-very-few)).
 - **A sample with only a few HCMV reads** gets no warning from reads filtering. Check its coverage in the
   [summary table](04-reads-filtering.md#a-sample-with-no-hcmv-reads).
 - **Results from an older GRACy**: some SNP effects were wrong ([chapter

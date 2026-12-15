@@ -25,11 +25,13 @@ from toolpath import ensure_tool_path
 from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
-from genemodels import check_files
+from genemodels import check_files, read_genes
 from alignment import bowtie2_index, align_pe
 from polytails import trim_poly_tails
 from readpairs import get_prefix
 import batch
+# How many reads lofreq can use at each base, and the warnings when too few (#338).
+import usabledepth
 
 
 def listFiles(pattern, dest):
@@ -204,8 +206,19 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 
 	log("*  Calling SNPs with lofreq")
 
-	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), "-q", str(settings.base_quality), "-Q", str(settings.base_quality), "-f", referenceCopy, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
+	runner.run("lofreq", "call-parallel", "--pp-threads", str(settings.threads), *usabledepth.lofreq_options(settings.base_quality), "-f", referenceCopy, "-o", sampleTempFolder+"/"+sampleName+"_SNPs.vcf", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")
 	restore_reference(sampleTempFolder+"/"+sampleName+"_SNPs.vcf", referenceCopy, referenceFile)
+
+	# Where lofreq had too few reads to find a SNP, an empty or short table isn't an answer (#338).
+	ctx.stage = "usable reads"
+	depths = usabledepth.count(runner, sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam", settings.base_quality,
+	                           sampleTempFolder+"/usable_depth.txt")
+	coverage = usabledepth.report(depths, read_genes(settings.annotation_gff), os.path.basename(referenceFile))
+	logFile.write("".join(line+"\n" for line in coverage.log))
+	for warning in coverage.warnings:
+		ctx.warnings.append(warning)
+		logFile.write("WARNING: "+warning+"\n")
+		log("Warning: "+warning+"\n")
 
 	# Deliver the BAM lofreq called from, with its index, under the name users get (#82). It used to be
 	# the pre-marking alignment with deduplication on, and nothing at all with it off (renamed above).

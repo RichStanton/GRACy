@@ -372,6 +372,38 @@ def _write_gene(gffFile, cdsFile, assemblyName, genomeSeq, locus, exons, stop, f
 	cdsFile.write(name+"\n"+cdsSeq+"\n")
 
 
+def _exonerate_exons(path, locus, frameshifts):
+	"""The exons of exonerate's alignment in `path` (its GFF dump), as (start, end, strand) with whole
+	numbers, in genome order. Each exon with frameshifts is added to `frameshifts` as (start, end, count)
+	(#190). Sorted as numbers: as text, an exon ending at 10,005 came before one ending at 9,995 (#342).
+	MissingLocus if the file ends first (#186)."""
+	exons = []
+	with open(path) as fh:
+		lines = iter(fh)
+		for raw in lines:
+			if raw.rstrip() == "# --- START OF GFF DUMP ---":
+				break
+		else:
+			raise MissingLocus(locus)
+		for _ in range(10):   # the dump's comment lines
+			next(lines, None)
+		for raw in lines:
+			line = raw.rstrip()
+			if line == "# --- END OF GFF DUMP ---":
+				break
+			fields = line.split("\t")
+			if fields[2] == "exon":
+				start, end = int(fields[3]), int(fields[4])
+				exons.append((start, end, fields[6]))
+				if _frameshift_count(fields[8]):
+					frameshifts.append((start, end, _frameshift_count(fields[8])))
+		else:
+			raise MissingLocus(locus)
+	if not exons:
+		raise KeyError(locus)   # as before: no exon lines fail the genome
+	return sorted(exons, key=lambda exon: exon[0])
+
+
 def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, gffFile, warnFile, cdsFile, logFile,
                     runner, installationDirectory, log, found):
 	"""One locus (proteinDB/<locus>_models.fasta) on one genome: the best model, its structure, start and
@@ -454,35 +486,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 	exResult.close()
 
 	#Reconstruct Exons  **********************************************************************
-	exResult = open("outputExonerate")
-	while not line == "# --- START OF GFF DUMP ---":
-		raw = exResult.readline()
-		if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
-			exResult.close()
-			raise MissingLocus(locus)
-		line = raw.rstrip()
-	for a in range(10):
-		line = exResult.readline().rstrip()
-
-	exon = {}
-	#Collect the exonerate output
-	while not line == "# --- END OF GFF DUMP ---":
-		raw = exResult.readline()
-		if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
-			exResult.close()
-			raise MissingLocus(locus)
-		line = raw.rstrip()
-		fields = line.split("\t")
-		if not line == "# --- END OF GFF DUMP ---":
-			if fields[2] == "exon":
-				if not locus in exon:
-					exon[locus] = []
-				exon[locus].append((fields[3],fields[4],fields[6]))
-				if _frameshift_count(fields[8]):
-					warnings.append((fields[3], fields[4], _frameshift_count(fields[8])))
-
-	newList = sorted(exon[locus], key=lambda x: x[1])
-	exon[locus] = newList
+	exon = {locus: _exonerate_exons("outputExonerate", locus, warnings)}
 
 	#Reconstruct CDS  ***********************************************************
 	cdsSeq = ""
@@ -705,36 +709,7 @@ def _annotate_locus(f, genomeName, genomeSeq, assemblyName, file2AnnotateName, g
 		exResult.close()
 
 		#Reconstruct Exons  **********************************************************************
-		exResult = open("outputExonerate")
-		while not line == "# --- START OF GFF DUMP ---":
-			raw = exResult.readline()
-			if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
-				exResult.close()
-				raise MissingLocus(locus)
-			line = raw.rstrip()
-		for a in range(10):
-			line = exResult.readline().rstrip()
-
-		exon = {}
-		#Collect the exonerate output
-		while not line == "# --- END OF GFF DUMP ---":
-			raw = exResult.readline()
-			if raw == "":   # the end of the file: no alignment (#186: readline() gives "", never None)
-				exResult.close()
-				raise MissingLocus(locus)
-			line = raw.rstrip()
-			fields = line.split("\t")
-			if not line == "# --- END OF GFF DUMP ---":
-				if fields[2] == "exon":
-					if not locus in exon:
-						exon[locus] = []
-					exon[locus].append(
-						(fields[3], fields[4], fields[6]))
-					if _frameshift_count(fields[8]):
-						warnings.append((fields[3], fields[4], _frameshift_count(fields[8])))
-
-		newList = sorted(exon[locus], key=lambda x: x[1])
-		exon[locus] = newList
+		exon = {locus: _exonerate_exons("outputExonerate", locus, warnings)}
 
 		#Reconstruct CDS  ***********************************************************
 		cdsSeq = ""

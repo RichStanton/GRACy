@@ -507,6 +507,9 @@ GapFiller, run for real on a gap it closes by an overlap, writing only capitals.
 three exons: valid, shortened, incomplete and pseudogenes, with the stop codon in place, searched for or not found,
 up to the genome's last base. Each gene's positions in the GFF must spell its CDS record.
 
+**Exon order** (#342). `test_exon_order.py` moves a gene of two or three exons across position 10,000 or 100,000,
+on both strands and in either pass: its exons must be joined in the genome's order, not sorted as text.
+
 **SNP effects** (#330). `test_snp_effects.py` runs `polyAn.py` on a made-up genome with one- and three-exon genes on
 both strands: every exon, codons split by an intron, the first and last base, an `N`, lowercase, a gene outside the
 genome. It also checks that files from different genomes fail the sample before any tool runs, and that a few

@@ -564,6 +564,9 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
   There were ten copies of this: pseudogenes' positions lacked the stop, the CDS file lacked any stop that
   had to be searched for, and with none found it had the 3 bases after the alignment. At the genome's edge
   those positions were outside the genome, which failed it.
+  **Exon order** (#342): both passes read exonerate's exons with `_exonerate_exons`, as whole numbers sorted by
+  start. They were sorted by their end as text, so a spliced gene with exons either side of 10,000 or
+  100,000 was joined in the wrong order. No gene in Merlin does that, but a genome that starts elsewhere can.
   **What the summary reports** (#302): `_check_cds`, shared by both passes, gives each gene's kind
   (`PSEUDOGENE`, `SHORTENED` or none; the refinement adds `INCOMPLETE`), and `_annotate_locus` adds the
   locus to `found` under the kind of the model it writes. `_record_genes` makes one warning for each kind

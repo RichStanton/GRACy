@@ -92,7 +92,7 @@ would, and then resumes it. The two parts took 12 and 10 minutes.
 
 Every stage completed. The warnings are those that [chapter 7's walkthrough](07-annotation.md#walkthrough)
 explains: `merlinVar` isn't a real virus, and `UL128` is broken in Merlin. Against its own genome,
-`merlinVar` has 10 SNPs, all in the repeats or near the ends ([chapter
+`merlinVar` has 22 SNPs, all in the repeats or near the ends ([chapter
 8](08-snp-calling.md#snps-against-the-samples-own-genome)), and `merlin` has none.
 
 ## Settings

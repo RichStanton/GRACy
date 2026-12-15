@@ -72,7 +72,7 @@ walkthrough](04-reads-filtering.md#walkthrough), the genome from [chapter
 Open `merlin_tr_snpTable.txt` in the output folder. It has headings and nothing else: these reads come from
 this genome, so there are no SNPs.
 
-Now open `merlinVar_tr_snpTable.txt`. A spreadsheet program shows it best. These are four of its 3,277
+Now open `merlinVar_tr_snpTable.txt`. A spreadsheet program shows it best. These are four of its 3,278
 lines:
 
 | Gene | PosGenome | PosGene | RefCodon | AltCodon | RefAA | AltAA | merlinVar_tr |
@@ -85,9 +85,9 @@ lines:
 The first changes the codon but not the amino acid. The second and the fourth change the amino acid. The
 third turns an amino acid into a stop codon, so it cuts *UL55* short.
 
-GRACy found 3,918 SNPs in `merlinVar`, and 3,195 of them are in genes. To check them, we compared the two
+GRACy found 3,921 SNPs in `merlinVar`, and 3,196 of them are in genes. To check them, we compared the two
 genomes directly. Outside the genome's repeats, they differ at 3,893 positions, and GRACy found every one.
-The other 25 SNPs are explained in [SNPs in the repeats](#snps-in-the-repeats).
+The other 28 SNPs are explained in [SNPs in the repeats](#snps-in-the-repeats).
 
 `merlinVar` isn't a real virus: it was made by changing bases of Merlin at random. So 121 lines of its table
 are new stop codons. A real strain has very few.
@@ -231,7 +231,7 @@ The settings already filled in suit most samples.
 | **Annotation gff file** | (empty) | The positions of the reference genome's genes. |
 | **Genome fasta file** | (empty) | The reference genome. |
 | **Output folder** | (empty) | Where the results go. Results of the same sample that are already there are replaced. |
-| **Number of threads** | 1 | How many processor cores to use. One test sample took 48 seconds with 1 thread and 25 with 8. The results are the same. |
+| **Number of threads** | 1 | How many processor cores to use. One test sample took 58 seconds with 1 thread and 30 with 8. The results are the same. |
 | **Base quality cutoff** | 30 | Bases with a lower quality than this are ignored. See [below](#base-quality-cutoff). |
 | **Perform deduplication** | Yes | Whether to mark and ignore pairs that align to exactly the same place. See [below](#perform-deduplication). |
 
@@ -429,7 +429,7 @@ evidence of a mixed infection.
 
 ### SNPs against the sample's own genome
 
-When the reference is the sample's own genome, expect few SNPs. The `merlinVar` reads gave 17 against their
+When the reference is the sample's own genome, expect few SNPs. The `merlinVar` reads gave 22 against their
 own assembled genome, all in the repeats.
 
 A SNP with a frequency **above 50%** here means that most of the reads disagree with the assembled genome.

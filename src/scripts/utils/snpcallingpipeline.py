@@ -27,6 +27,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files, remove_all
 from fastqcheck import check_pair
 from genemodels import check_files
 from alignment import bowtie2_index, align_pe
+from polytails import trim_poly_tails
 from readpairs import get_prefix
 import batch
 
@@ -159,7 +160,13 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	runner.run("prinseq-lite.pl", "-fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_1.fastq", "-fastq2", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", sampleName+"_trimmed_dedup_pr")
 	for path in sorted(glob.glob(sampleName+"_trimmed_dedup_pr*")):   # was `mv <sample>_trimmed_dedup_pr* ./<temp>`
 		shutil.move(path, os.path.join(sampleTempFolder, os.path.basename(path)))
-	runner.run("python3", installationDirectory+"src/scripts/snpCalling/utils/trimPolyN.py", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq")
+	# Only a read's poly-G/C tail is cut (#337): trimPolyN.py, which this replaced, cut 40 bases off every read.
+	ctx.stage = "poly-G/C tails"
+	cleaned = [sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_%d.fastq" % n for n in (1, 2)]
+	reads = [sampleTempFolder+"/"+sampleName+"_polytails_%d.fastq" % n for n in (1, 2)]
+	trimmed = trim_poly_tails(cleaned[0], cleaned[1], reads[0], reads[1]).line()
+	log("*  "+trimmed)
+	logFile.write(trimmed+"\n")
 
 	log("*  Reads alignment on reference")
 
@@ -172,7 +179,7 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 		elif step == "sort":
 			log("*  *  Sorting bam....")
 	# The shared chain (#13): bowtie2 -> sam -> bam -> sorted bam, as before.
-	align_pe(runner, sampleTempFolder+"/reference", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_1.fastq", sampleTempFolder+"/"+sampleName+"_trimmed_dedup_pr_2.fastq", sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
+	align_pe(runner, sampleTempFolder+"/reference", reads[0], reads[1], sampleTempFolder+"/"+sampleName+"_alignment", threads=str(settings.threads), bowtie2_args=["--end-to-end"], progress=alignmentProgress)
 
 	if settings.deduplication:
 

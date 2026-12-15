@@ -111,7 +111,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   CDS from #67, with **threads pinned at 4** (lofreq's threshold depends on it, #63), base quality 30
   and deduplication on. Sanity: merlin ≤ 5 passing SNVs (actual: 0); merlinVar recovers ≥ 95% of the
   truth set `tests/fixtures/snpcalling/merlinVar_vs_merlin_snps.tsv` (nucmer, outside repeats; actual:
-  3,893/3,893) with ≤ 5% of calls outside it (actual: 28 of 3,921). Normalised: the VCF date, the run
+  3,893/3,893) with ≤ 5% of calls outside it (actual: 25 of 3,918; 28 of 3,921 before #337). Normalised: the VCF date, the run
   folder and lofreq's random temp folder; BAMs are compared as header + sorted records (multi-threaded
   bowtie2 emits tied reads in varying order). Since the command-runner migration (#48), `<sample>_logFile.txt`,
   `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
@@ -148,6 +148,13 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   Those goldens held one run's time in `##bcftools_concatCommand=…; Date=`, so no other run matched
   them; the fingerprint replaces it with `<DATE>` (as it drops `##fileDate`), and both were
   re-recorded for #199 (the same records).
+  Both were re-recorded for #337, which keeps each read whole but for its poly-G/C tail: every read
+  gains up to 40 bases, so the BAMs and calls changed, approved by the maintainer. `merlin` still has no
+  calls; its VCF changed only in its header (lofreq's quality threshold follows the coverage).
+  `merlinVar` still finds all 3,893 known SNPs, lost 3 of its 28 calls in the repeats and gained none;
+  the typical depth at a known SNP rose from 46 to 64 reads. `--read-length 100` (#337, CI's
+  `snpcalling-100` job) cuts both samples' reads to 100 bases first and applies the same checks, with
+  no golden: before #337 it gave no SNPs at all.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

@@ -64,6 +64,8 @@ jobs:
             run: bash tests/harness/smoke_snpcalling.sh --golden tests/expected/smoke_snpcalling.manifest
           - name: snpcalling-nodedup
             run: bash tests/harness/smoke_snpcalling.sh --no-dedup --golden tests/expected/smoke_snpcalling_nodedup.manifest
+          - name: snpcalling-100
+            run: bash tests/harness/smoke_snpcalling.sh --read-length 100
           - name: readsfiltering
             run: bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest
           - name: genotyping

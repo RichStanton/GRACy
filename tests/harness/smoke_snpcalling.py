@@ -6,6 +6,10 @@ against the Merlin reference, with the Merlin GFF + CDS from the annotation modu
 in tests/fixtures/snpcalling/):
   merlin    testDataset/reads/merlin_{1,2}.fastq    - reads from the reference itself: ~no SNPs
   merlinVar testDataset/reads/merlinVar_{1,2}.fastq - Merlin + ~3,900 SNPs
+--read-length N (#337) cuts both samples' reads to their first N bases (CI: 100) and applies the same
+checks; there's no golden for it. Before #337 SNP calling cut 40 bases off every read, so 100-base reads
+gave no SNPs at all.
+
 Settings pinned: threads 4, base quality 30, deduplication Yes (lofreq's threshold depends on the
 thread count, #63). --no-dedup runs Deduplication = No instead, against its own golden (#82):
 tests/expected/smoke_snpcalling_nodedup.manifest.
@@ -221,18 +225,33 @@ def prepare_inputs(folder):
     return folder / GENOME, folder / (GENOME + "_annotation.gff"), folder / (GENOME + "_cds.fasta")
 
 
-def run_once(run_dir, failing=False, dedup=True, window=None, threads=4):
+def cut_reads(folder, length):
+    """Both samples' reads cut to their first `length` bases (#337), in `folder`; returns it."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for s in SAMPLES:
+        for mate in (1, 2):
+            name = "%s_%d.fastq" % (s, mate)
+            with open(str(READS / name)) as src, open(str(folder / name), "w") as dst:
+                for n, line in enumerate(src):
+                    line = line.rstrip("\n")
+                    dst.write((line[:length] if n % 4 in (1, 3) else line) + "\n")
+    return folder
+
+
+def run_once(run_dir, failing=False, dedup=True, window=None, threads=4, read_length=None):
     """Run the batch; return its output folder. With `window`, a dict, the batch runs through the
-    real window instead (#140), which fills it in (see _batch_through_window)."""
+    real window instead (#140), which fills it in (see _batch_through_window). With `read_length`, the
+    reads are cut to that many bases first (#337)."""
     run_dir = Path(run_dir).resolve()
     genome, gff, cds = prepare_inputs(run_dir / "inputs")
+    reads = READS if read_length is None else cut_reads(run_dir / "reads", read_length)
     work, out = run_dir / "work", run_dir / "output"
     work.mkdir(parents=True, exist_ok=True)
     out.mkdir(parents=True, exist_ok=True)
     # The pipeline, headless (#135): what the window passes, with no window.
     sys.path.insert(0, str(REPO / "src" / "scripts" / "utils"))
     import snpcallingpipeline
-    pairs = [(str(READS / (s + "_1.fastq")), str(READS / (s + "_2.fastq"))) for s in SAMPLES]
+    pairs = [(str(reads / (s + "_1.fastq")), str(reads / (s + "_2.fastq"))) for s in SAMPLES]
     if failing:   # first, so the run also shows a failed sample doesn't leak into the next one
         pairs.insert(0, tuple(str(p) for p in write_broken_sample(run_dir / "inputs")))
     chosen = settings(dedup, threads)   # the window's dropdowns, as the earlier runs set them
@@ -457,7 +476,12 @@ def main(argv=None):
                         "offscreen, and check its dialog and that it stayed responsive (#140)")
     p.add_argument("--threads", type=int, default=4,
                    help="lofreq --pp-threads and bowtie2 -p (default 4, the golden's; #198 runs 1 too)")
+    p.add_argument("--read-length", type=int, default=None,
+                   help="cut both samples' reads to this many bases first, e.g. 100 (#337); the same checks, no golden")
     args = p.parse_args(argv)
+    if args.read_length is not None and (args.golden or args.record or args.via_window or args.outputs):
+        p.error("--read-length runs its own batch and has no golden: not with --golden, --record, --via-window "
+                "or --outputs")
     if args.threads != 4 and (args.golden or args.record or args.via_window):
         p.error("--threads %d: the golden was recorded at 4 threads; compare runs at other counts by their VCFs" % args.threads)
     if args.via_window and not args.with_failing_sample:
@@ -481,7 +505,8 @@ def main(argv=None):
                                       dir=str(REPO / "tests" / "_results"))))
         base.mkdir(parents=True, exist_ok=True)
         print("run dir   : %s" % base, flush=True)
-        outs = [run_once(base / ("run%d" % i), failing, dedup, window, args.threads) for i in range(1, 3 if args.twice else 2)]
+        outs = [run_once(base / ("run%d" % i), failing, dedup, window, args.threads, args.read_length)
+                for i in range(1, 3 if args.twice else 2)]
 
     status = 0
     if window is not None:

@@ -21,8 +21,10 @@ samples started so far, in batch order. A new project's accession is in `project
 has no project column).
 """
 
+import csv
 import glob
 import os
+import re
 import shutil
 import sys
 import time
@@ -54,6 +56,36 @@ class RunSettings:
 	batch_dir: str              # the batch folder: the pipeline works here ("Output folder", #163)
 	input_dir: str              # the folder the reads table's FASTQ names are in (webin-cli -inputDir)
 	installation_directory: str
+
+
+_XML_ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;"}
+
+
+def _xml(value):
+	"""A table value as XML text or an attribute value (#348): `&`, `<`, `>` and both quotes as entities.
+	Anything else is left as it is, so the XML of an ordinary table is unchanged."""
+	return "".join(_XML_ENTITIES.get(ch, ch) for ch in value)
+
+
+def _read_table(path):
+	"""A table's rows as lists of values, read as a spreadsheet saves tab-delimited text (#348).
+
+	The first line (the headings) is skipped and reading stops at the first blank row, as before. A cell
+	in quotes, with its own quotes doubled, reads as typed; a line break or tab inside a cell becomes one
+	space, so no value can break the XML or webin-cli's manifest. The file is read as UTF-8 (a byte-order
+	mark ignored), or else as Windows-1252, which Excel on Windows writes."""
+	with open(path, "rb") as fh:
+		data = fh.read()
+	try:
+		text = data.decode("utf-8-sig")
+	except UnicodeDecodeError:
+		text = data.decode("cp1252", errors="replace")
+	rows = []
+	for row in list(csv.reader(text.splitlines(keepends=True), dialect="excel-tab"))[1:]:
+		if not "".join(row).strip():
+			break
+		rows.append([re.sub(r"[\r\n\t]+", " ", value) for value in row])
+	return rows
 
 
 # A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
@@ -111,21 +143,17 @@ def _submission_records(folder):
 def _create_new_project(projectFile, runner, settings):
 	if not os.path.isfile(projectFile):
 		raise ValueError("Project table not found: "+projectFile)
-	projectInfoFile = open(projectFile)
-	projectInfoFile.readline()
-	line = projectInfoFile.readline().rstrip()
-	projectInfoFile.close()
-	projectInfoFields = line.split("\t")
+	projectInfoFields = (_read_table(projectFile) or [[""]])[0]   # its first row
 	projectAlias = projectInfoFields[0]
 	projectName = projectInfoFields[1]
 	projectTitle = projectInfoFields[2]
 	projectDescription = projectInfoFields[3]
-	project_xml = open("project.xml","w")
+	project_xml = open("project.xml","w",encoding="utf-8")
 	project_xml.write("<PROJECT_SET>\n")
-	project_xml.write("<PROJECT alias=\""+projectAlias+"\">\n")
-	project_xml.write("<NAME>"+projectName+"</NAME>\n")
-	project_xml.write("<TITLE>"+projectTitle+"</TITLE>\n")
-	project_xml.write("<DESCRIPTION>"+projectDescription+"</DESCRIPTION>\n")
+	project_xml.write("<PROJECT alias=\""+_xml(projectAlias)+"\">\n")
+	project_xml.write("<NAME>"+_xml(projectName)+"</NAME>\n")
+	project_xml.write("<TITLE>"+_xml(projectTitle)+"</TITLE>\n")
+	project_xml.write("<DESCRIPTION>"+_xml(projectDescription)+"</DESCRIPTION>\n")
 	project_xml.write("<SUBMISSION_PROJECT>\n<SEQUENCING_PROJECT></SEQUENCING_PROJECT>\n</SUBMISSION_PROJECT>\n<PROJECT_LINKS>\n<PROJECT_LINK>\n<XREF_LINK>\n<DB></DB>\n<ID></ID>\n</XREF_LINK>\n</PROJECT_LINK>\n</PROJECT_LINKS>\n</PROJECT>\n</PROJECT_SET>")
 	project_xml.close()
 	# curl exits 0 when ENA answers with an error page, so the receipt is checked for an accession.
@@ -138,51 +166,42 @@ def _create_new_project(projectFile, runner, settings):
 def _create_new_sample(sampleName, runner, settings, sampleAccession):
 	if not sampleName in sampleAccession:
 		sampleAccession[sampleName] = ""
-	infile = open(settings.sample_table)
-	infile.readline() #Read header
-	try:
-		while True:
-			line = infile.readline().rstrip()
-			if not line:
-				break
-			fields = line.split("\t")
-			alias = fields[0]
-			center = fields[1]
-			title = fields[2]
-			taxonID = fields[3]
-			scientificName = fields[4]
-			geographicLocation = fields[5]
-			hostCommonName = fields[6]
-			hostHealthState = fields[7]
-			isolationSource = fields[8]
-			sex = fields[9]
-			hostScientificName = fields[10]
-			collectorName = fields[11]
-			collectingInstitution = fields[12]
-			isolate = fields[13]
+	for fields in _read_table(settings.sample_table):
+		alias = fields[0]
+		center = fields[1]
+		title = fields[2]
+		taxonID = fields[3]
+		scientificName = fields[4]
+		geographicLocation = fields[5]
+		hostCommonName = fields[6]
+		hostHealthState = fields[7]
+		isolationSource = fields[8]
+		sex = fields[9]
+		hostScientificName = fields[10]
+		collectorName = fields[11]
+		collectingInstitution = fields[12]
+		isolate = fields[13]
 
-			if alias == sampleName:
-				xmlfile = open(alias+"_sample.xml","w")
-				xmlfile.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<SAMPLE_SET>\n<SAMPLE alias=\""+alias+"\" center_name=\""+center+"\">\n")
-				xmlfile.write("<TITLE>"+title+"</TITLE>\n<SAMPLE_NAME>\n<TAXON_ID>"+taxonID+"</TAXON_ID>\n<SCIENTIFIC_NAME>"+scientificName+"</SCIENTIFIC_NAME>\n")
-				xmlfile.write(" <COMMON_NAME></COMMON_NAME>\n</SAMPLE_NAME>\n<SAMPLE_ATTRIBUTES>\n<SAMPLE_ATTRIBUTE>\n")
-				xmlfile.write(" <TAG>geographic location (country and/or sea)</TAG>\n<VALUE>"+geographicLocation+"</VALUE>\n")
-				xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host common name</TAG>\n<VALUE>"+hostCommonName+"</VALUE>\n")
-				xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host health state</TAG>\n<VALUE>"+hostHealthState+"</VALUE>\n")
-				xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>isolation source host associated</TAG>\n<VALUE>"+isolationSource+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-				xmlfile.write("<TAG>host sex</TAG>\n<VALUE>"+sex+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-				xmlfile.write("<TAG>host scientific name</TAG>\n<VALUE>"+hostScientificName+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-				xmlfile.write("<TAG>collector name</TAG>\n<VALUE>"+collectorName+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-				xmlfile.write("<TAG>collecting institution</TAG>\n<VALUE>"+collectingInstitution+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-				xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+isolate+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
-				xmlfile.close()
-				runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(settings.test_submission), stdout=sampleName+"_sampleReceipt.txt")
-				accession = enasubmit.receipt_accession(sampleName+"_sampleReceipt.txt", ["ERS", "SRS", "DRS"])
-				if accession is None:
-					raise ValueError("ENA's receipt has no sample accession for "+sampleName+": see "+sampleName+"_sampleReceipt.txt")
-				return accession
-	finally:
-		infile.close()
+		if alias == sampleName:
+			xmlfile = open(alias+"_sample.xml","w",encoding="utf-8")
+			xmlfile.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<SAMPLE_SET>\n<SAMPLE alias=\""+_xml(alias)+"\" center_name=\""+_xml(center)+"\">\n")
+			xmlfile.write("<TITLE>"+_xml(title)+"</TITLE>\n<SAMPLE_NAME>\n<TAXON_ID>"+_xml(taxonID)+"</TAXON_ID>\n<SCIENTIFIC_NAME>"+_xml(scientificName)+"</SCIENTIFIC_NAME>\n")
+			xmlfile.write(" <COMMON_NAME></COMMON_NAME>\n</SAMPLE_NAME>\n<SAMPLE_ATTRIBUTES>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write(" <TAG>geographic location (country and/or sea)</TAG>\n<VALUE>"+_xml(geographicLocation)+"</VALUE>\n")
+			xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host common name</TAG>\n<VALUE>"+_xml(hostCommonName)+"</VALUE>\n")
+			xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>host health state</TAG>\n<VALUE>"+_xml(hostHealthState)+"</VALUE>\n")
+			xmlfile.write(" </SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n<TAG>isolation source host associated</TAG>\n<VALUE>"+_xml(isolationSource)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write("<TAG>host sex</TAG>\n<VALUE>"+_xml(sex)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write("<TAG>host scientific name</TAG>\n<VALUE>"+_xml(hostScientificName)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write("<TAG>collector name</TAG>\n<VALUE>"+_xml(collectorName)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write("<TAG>collecting institution</TAG>\n<VALUE>"+_xml(collectingInstitution)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+_xml(isolate)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
+			xmlfile.close()
+			runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(settings.test_submission), stdout=sampleName+"_sampleReceipt.txt")
+			accession = enasubmit.receipt_accession(sampleName+"_sampleReceipt.txt", ["ERS", "SRS", "DRS"])
+			if accession is None:
+				raise ValueError("ENA's receipt has no sample accession for "+sampleName+": see "+sampleName+"_sampleReceipt.txt")
+			return accession
 	# Was print + exit(), which closed the app: now only this sample fails (ADR-0004).
 	raise ValueError("Sample "+sampleName+" was not found in the sample table "+settings.sample_table)
 
@@ -255,15 +274,8 @@ def _submit_batch(pairs, settings, log, on_sample):
 
 		#Grab reads information from readsInfo file
 		ctx.stage = "reads submission"
-		infile = open(readsInfo)
-		ctx.files.append(infile)
-		infile.readline()
 		foundRecord = 0
-		while True:
-			line = infile.readline().rstrip()
-			if not line:
-				break
-			fields = line.split("\t")
+		for fields in _read_table(readsInfo):
 			projectAccessionField = fields[0]
 			sampleAccessionField = fields[1]
 

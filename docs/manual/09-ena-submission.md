@@ -177,12 +177,14 @@ tabs are the three tables. Its **Assembly and annotation** tab isn't used: GRACy
 
 The rules for all three:
 
-- Save each one as **tab-delimited text**.
+- Save each one as **tab-delimited text**. GRACy reads it as your spreadsheet program saves it: a value
+  that the program put in quotes, such as one with a `"` in it, reaches ENA as you typed it.
 - The first line is for headings. GRACy skips it, so the headings can say anything.
 - The columns must be **in the order shown** in the walkthrough. GRACy goes by position, not by heading.
 - **No blank lines.** GRACy stops reading at the first one, so the rows after it are ignored.
-- **Don't use `&`, `<`, `>` or `"`** in any value. GRACy passes them on unchanged, and ENA can't read what
-  it receives, so the step fails.
+- Any characters are fine, including `&`, `<`, `>`, quotes and accented letters. A line break inside a
+  cell becomes a space.
+- Save as UTF-8 if your program offers it. Excel's own tab-delimited text, which isn't UTF-8, works too.
 - Values ENA chooses from a list, such as the instrument, must be spelled exactly as in its list.
 
 **The project table** is needed only with **Create new project** = Yes. GRACy uses its first row:

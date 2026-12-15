@@ -259,6 +259,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   `broken_FAILED`. Its accession table row must keep its sample accession with no run or experiment.
   The summary must say 2 of 3, and the others must still match the golden (broken's row and calls are
   dropped from the fingerprint). The stubs number accessions by sample name, not call order.
+  `--awkward-tables` (#348; CI runs it after the golden) runs the three modes on run-time copies of the
+  tables saved as Excel saves tab-delimited text on Windows (Windows-1252, quoted cells, CRLF), with
+  `&`, `<`, `>`, both quotes, accented letters and a line break inside a cell. Every sample must
+  complete, and the XMLs and manifests must carry the values as typed (the line break as one space). Its
+  files differ from the golden by design, so it takes no `--golden` or `--record`.
   Since #137 the harness calls `dbsubmissionpipeline.submit_batch` directly, with no window: the
   batch's results stand in for the end-of-batch dialog, and a `SubmissionStopped` is a failure.
   `--with-failing-sample --via-window` (#142) runs each mode's batch through the real ENA submission

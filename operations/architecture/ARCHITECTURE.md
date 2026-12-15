@@ -609,8 +609,14 @@ to ENA stays there, and that `accessionNumbersTable.txt` lists the accessions so
 is rewritten whole, through a `.tmp` and `os.replace`, after each sample's registration or reads-table
 accession and when each sample ends, so a Ctrl-C or kill leaves the last complete table; a new
 project's accession is in `projectReceipt`). Before #173 the table was written only after the last
-sample. The smoke
-harness calls `submit_batch()` directly, or through the window with `--via-window`. (Helpers:
+sample. The three tables are read by one function, `_read_table()` (#348): as a spreadsheet saves
+tab-delimited text (`csv`'s `excel-tab`: a quoted cell reads as typed), a line break or tab inside a cell
+made one space, in UTF-8 or else Windows-1252 (Excel's); the first line skipped and reading stopped at the
+first blank row, as before. Every value written into `project.xml` and `<sample>_sample.xml` goes
+through `_xml()`, which writes `&`, `<`, `>` and both quotes as entities; ordinary tables give the same
+bytes as before. The smoke
+harness calls `submit_batch()` directly, or through the window with `--via-window`; `--awkward-tables`
+runs it on tables saved as Excel saves them, with those characters, accents and a line break. (Helpers:
 `dbsubmission/utils/enasubmit.py`; that folder also holds the `submission.xml` template and
 `webin-cli-4.2.0.jar`.) *(Corrected 2026-12-05: this section described a `dbsubmission.py`
 that packages genomes; no such file exists.)*

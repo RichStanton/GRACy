@@ -381,6 +381,7 @@ def _submit_batch(pairs, settings, log, on_sample):
 			ctx.stage = "sample registration"
 			log("Creating a new sample for dataset "+sampleName+"....\n")
 			sampleAccessionNumber = _create_new_sample(sampleName, runner, settings, sampleAccession)
+			sampleAccession[sampleName] = sampleAccessionNumber   # kept, whatever happens next (#347)
 			log("Sample created for dataset "+sampleName+" with accession number: "+sampleAccessionNumber+"\n")
 			writeTable()   # registered at ENA: on disk at once (#173)
 			# A pause for ENA to make the new sample visible before webin-cli checks the manifest's

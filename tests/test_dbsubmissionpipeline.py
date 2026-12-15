@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UTILS = os.path.join(REPO, "src", "scripts", "utils")
@@ -353,6 +354,43 @@ class TheAccessionTableAsTheBatchRuns(Install):
         self.run_batch([self.pair("s1")], new_samples=True)
         with open(os.environ["STUB_TABLE"]) as fh:
             self.assertEqual(fh.read(), self.HEADER + "s1\tERS0001\t\t\n")
+
+    def registered(self, name):
+        """A sample table row for `name`, so it can be registered (new samples)."""
+        with open(self.samples, "a") as fh:
+            fh.write("%s\tC\tT\t10359\tHCMV\tUnited Kingdom\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\t"
+                     "2019-03-15\n" % name)
+
+    def test_a_stop_in_the_pause_after_registration_keeps_the_sample_accession(self):   # #347
+        self.reads_row("s1")
+        self.registered("s1")
+
+        def stopped(seconds):
+            raise KeyboardInterrupt
+        with mock.patch.object(dp.time, "sleep", stopped):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_batch([self.pair("s1")], new_samples=True)
+        self.assertEqual(self.read("accessionNumbersTable.txt"), self.HEADER + "s1\tERS0001\t\t\n")
+
+    def test_a_registered_sample_whose_reads_row_is_gone_keeps_its_accession(self):   # #347
+        # The tables are checked before anything is sent (#351); here the reads table is edited while
+        # the batch runs, so s2's row is gone by the time it is looked for.
+        for name in ("s1", "s2"):
+            self.reads_row(name)
+            self.registered(name)
+
+        def on_sample(pair):
+            if pair == self.pair("s2"):
+                with open(self.reads) as fh:
+                    rows = [row for row in fh if "\ts2\t" not in row]
+                with open(self.reads, "w") as fh:
+                    fh.writelines(rows)
+        with mock.patch.object(dp.time, "sleep", lambda seconds: None):
+            results = self.run_batch([self.pair("s1"), self.pair("s2")], on_sample=on_sample, new_samples=True)
+        self.assertEqual([(r.name, r.ok, r.stage) for r in results],
+                         [("s1", True, None), ("s2", False, "reads submission")])
+        self.assertEqual(self.read("accessionNumbersTable.txt"),
+                         self.HEADER + "s1\tERS0001\tERR0001\tERX0001\ns2\tERS0001\t\t\n")
 
     def test_a_finished_batch_leaves_no_tmp(self):
         self.reads_row("s1")

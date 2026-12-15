@@ -1,7 +1,8 @@
 # GRACy user manual
 
 **GRACy — Genome Reconstruction and Annotation of Cytomegalovirus.** This manual describes this fork
-of GRACy as it is now. It is being written: a chapter still to be written says so and links to its issue.
+of GRACy as it is now. If you know upstream GRACy or its 2020 manual, [chapter
+12](12-differences-from-upstream.md) lists what is different.
 
 ## Chapters
 

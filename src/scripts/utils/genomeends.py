@@ -11,6 +11,12 @@ inwards, are matched in the genome with tolerance for strain differences. The ou
 found tells how much sequence the genome has beyond it; the **shortfall** is how much less that is
 than Merlin has. Ordinary strains differ by a few hundred bp (mostly *a*-sequence copies), so only a
 shortfall over THRESHOLD is a missing end.
+
+When no anchor within REACH matches, more than REACH may be missing, or the end may differ from Merlin.
+Then the check looks in to DEEP_REACH, for matches on either strand (#309), and takes the outermost:
+the right way round, it measures the end as before, and an end of about the expected length is one
+unlike the reference; the wrong way round, the end is arranged differently. Both strands matter: a
+forward-only search that deep reports false losses in genomes with a flipped segment.
 """
 
 import collections
@@ -27,6 +33,7 @@ TRS_START = 233109
 
 ANCHOR = 500           # anchor length
 REACH = 10000          # anchors cover this far inwards from each terminal repeat
+DEEP_REACH = 50000     # ...and this far when none of those matches (#309)
 MIN_IDENTITY = 85.0    # a match is accepted at this % identity or more...
 MIN_MATCH = 400        # ...over at least this many bp of the anchor
 THRESHOLD = 1000       # a shortfall over this is a missing end
@@ -45,15 +52,16 @@ def read_fasta(path):
         return "".join(l.strip() for l in fh if not l.startswith(">"))
 
 
-def _anchors(reference):
+def _anchors(reference, reach=REACH):
     """(name, Merlin start, Merlin end, sequence) for each anchor, 1-based inclusive; outermost first."""
-    five = [("a5_%d" % s, s, s + ANCHOR - 1) for s in range(TRL_END + 1, TRL_END + 1 + REACH, ANCHOR)]
-    three = [("a3_%d" % e, e - ANCHOR + 1, e) for e in range(TRS_START - 1, TRS_START - 1 - REACH, -ANCHOR)]
+    five = [("a5_%d" % s, s, s + ANCHOR - 1) for s in range(TRL_END + 1, TRL_END + 1 + reach, ANCHOR)]
+    three = [("a3_%d" % e, e - ANCHOR + 1, e) for e in range(TRS_START - 1, TRS_START - 1 - reach, -ANCHOR)]
     return [[(n, s, e, reference[s - 1:e]) for n, s, e in side] for side in (five, three)]
 
 
-def _matches(runner, anchors, genome_path, workdir):
-    """Best accepted forward-strand match per anchor: name -> (qstart, qend, sstart, send)."""
+def _matches(runner, anchors, genome_path, workdir, both_strands=False):
+    """Best accepted match per anchor: name -> (qstart, qend, sstart, send). Forward-strand matches
+    only, unless both_strands; a reverse-strand match has sstart > send."""
     query = os.path.join(workdir, "anchors.fasta")
     with open(query, "w") as fh:
         for name, _, _, seq in anchors:
@@ -64,7 +72,7 @@ def _matches(runner, anchors, genome_path, workdir):
     for line in out.splitlines():
         name, pident, length, qs, qe, ss, se, bits = line.split("\t")
         qs, qe, ss, se = int(qs), int(qe), int(ss), int(se)
-        if float(pident) < MIN_IDENTITY or int(length) < MIN_MATCH or se < ss:
+        if float(pident) < MIN_IDENTITY or int(length) < MIN_MATCH or (se < ss and not both_strands):
             continue
         if name not in best or float(bits) > best[name][0]:
             best[name] = (float(bits), (qs, qe, ss, se))
@@ -74,6 +82,41 @@ def _matches(runner, anchors, genome_path, workdir):
 def _outcome(end, shortfall, reference_position):
     outcome = MISSING if shortfall > THRESHOLD else COMPLETE
     return EndCheck(end, outcome, shortfall, reference_position, None)
+
+
+def _measure(end, anchors, hits, reference_length, genome_length):
+    """The end's outermost matching anchor: (shortfall, the Merlin position of the genome's end base, the
+    genome bases beyond the anchor), or ("reverse",) if that match is on the reverse strand; None if no
+    anchor matches."""
+    for name, m_start, m_end, _ in anchors:
+        if name not in hits:
+            continue
+        qs, qe, ss, se = hits[name]
+        if se < ss:
+            return ("reverse",)
+        if end == "5'":
+            beyond = ss - (qs - 1) - 1                # genome bases before the anchor
+            shortfall = (m_start - 1) - beyond
+            return shortfall, 1 + shortfall, beyond
+        beyond = genome_length - (se + (ANCHOR - qe))   # genome bases after the anchor
+        shortfall = (reference_length - m_end) - beyond
+        return shortfall, reference_length - shortfall, beyond
+    return None
+
+
+def _deep_outcome(end, measured):
+    """An end the REACH check found no anchor for, measured with DEEP_REACH's anchors on both strands."""
+    if measured is None:
+        return EndCheck(end, UNCHECKED, None, None,
+                        "no reference anchor found within %d kb of the end" % (DEEP_REACH // 1000))
+    if measured == ("reverse",):
+        return EndCheck(end, UNCHECKED, None, None, "this part of the genome is arranged differently from the reference")
+    shortfall, position, beyond = measured
+    if shortfall > THRESHOLD:
+        return _outcome(end, shortfall, position)
+    return EndCheck(end, UNCHECKED, None, None,
+                    "about the expected length, but its %s %d kb or so doesn't match the reference"
+                    % ("first" if end == "5'" else "last", max(1, round(beyond / 1000))))
 
 
 def check_ends(genome_path, runner):
@@ -96,36 +139,23 @@ def check_ends(genome_path, runner):
 def _check_ends(genome_path, runner):
     reference = read_fasta(runner.installation_directory + REFERENCE)
     genome_length = len(read_fasta(genome_path))
-    five_anchors, three_anchors = _anchors(reference)
     workdir = tempfile.mkdtemp(prefix="genomeends_")
     try:
-        hits = _matches(runner, five_anchors + three_anchors, genome_path, workdir)
+        sides = _anchors(reference)
+        hits = _matches(runner, sides[0] + sides[1], genome_path, workdir)
+        checks = []
+        for end, anchors in zip(("5'", "3'"), sides):
+            measured = _measure(end, anchors, hits, len(reference), genome_length)
+            checks.append(None if measured is None else _outcome(end, measured[0], measured[1]))
+        if None in checks:   # no anchor within REACH of an end: look further in, on both strands (#309)
+            deep = _anchors(reference, DEEP_REACH)
+            deep_hits = _matches(runner, deep[0] + deep[1], genome_path, workdir, both_strands=True)
+            for i, (end, anchors) in enumerate(zip(("5'", "3'"), deep)):
+                if checks[i] is None:
+                    checks[i] = _deep_outcome(end, _measure(end, anchors, deep_hits, len(reference), genome_length))
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
-
-    no_anchor = "no reference anchor found within %d kb of the end" % (REACH // 1000)
-    five = EndCheck("5'", UNCHECKED, None, None, no_anchor)
-    three = EndCheck("3'", UNCHECKED, None, None, no_anchor)
-
-    # 5' end: the outermost anchor found; the genome position of its first base.
-    for name, m_start, _, _ in five_anchors:
-        if name in hits:
-            qs, _, ss, _ = hits[name]
-            g_start = ss - (qs - 1)
-            shortfall = (m_start - 1) - (g_start - 1)
-            five = _outcome("5'", shortfall, 1 + shortfall)
-            break
-
-    # 3' end: the outermost anchor found; the genome position of its last base.
-    for name, _, m_end, _ in three_anchors:
-        if name in hits:
-            _, qe, _, se = hits[name]
-            g_end = se + (ANCHOR - qe)
-            shortfall = (len(reference) - m_end) - (genome_length - g_end)
-            three = _outcome("3'", shortfall, len(reference) - shortfall)
-            break
-
-    return five, three
+    return tuple(checks)
 
 
 HEADER = "WARNING! Genome ends shorter than the reference (Merlin):\n"

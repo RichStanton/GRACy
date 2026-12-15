@@ -322,11 +322,25 @@ short form of each warning, and the sample's `logFile.log` has the details.
 | **885 bases (0.4%) covered by fewer than 10 reads** | Those bases rest on little evidence, and some may be wrong. [See below](#low-coverage). |
 | **low coverage not checked** | GRACy couldn't count the reads over the finished genome. The log says why, and the masked copy and the list aren't there. |
 | **5' missing end, about 2,500 bp** | The genome starts later than Merlin does (or, for **3'**, ends earlier) by more than 1,000 bases, because no reads reached that far. |
-| **5' end not checked** | GRACy couldn't compare that end with Merlin, because it found nothing similar near it. Align the genome to Merlin and look at the end yourself. |
+| **5' end not checked** | GRACy couldn't measure that end against Merlin. `logFile.log` gives one of three reasons, [below](#an-end-not-checked). Align the genome to Merlin and look at the end yourself. |
 | **2.5 kb in the genome twice, including UL9 and UL11: possible mixed infection** | The genome holds a region twice, one copy after the other. No virus does. [See below](#mixed-infections). |
 | **duplicated regions not checked** | GRACy couldn't look for regions that are in the genome twice. The log says why. |
 | **3 of 10 SPAdes runs failed (out of memory)** | Stage 2 runs SPAdes ten times, on different numbers of reads, and keeps the best result. Some of those runs failed, so the best of the others was used. `logFile.log` lists them. If they ran out of memory, choose a higher **Memory limit (GB)** and run the sample again. |
 | **intermediate files not all removed** | The genome is fine. Some files couldn't be deleted. |
+
+### An end not checked
+
+To measure an end, GRACy looks for stretches of Merlin near it, first within 10 kb of the end, then up to 50
+kb in. A large missing end is measured too. If it still can't measure the end, the log says why:
+
+| In `logFile.log` | What it means |
+|:---|:---|
+| `about the expected length, but its last 12 kb or so doesn't match the reference` | The end is as long as it should be, but unlike Merlin. The strain may really differ there, or the assembly may be wrong there. |
+| `this part of the genome is arranged differently from the reference` | Near the end, the genome runs the opposite way to Merlin. Some strains have a segment the other way round. |
+| `no reference anchor found within 50 kb of the end` | Nothing near the end resembles Merlin. A very large stretch may be missing, or the genome may be very unlike Merlin there. |
+
+The log says `first` instead of `last` for the 5' end. The size is rough, and includes the repeat at the
+end, which is between 1 and 3 kb long.
 
 A line such as `5' end rebuilt from the fill reads` in the log isn't a warning. It tells you which reads
 that end came from, in case it looks unusual.

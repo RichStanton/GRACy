@@ -787,9 +787,13 @@ or malformed records, a file with no reads (#289) and mates with different recor
 repeats, so it doesn't place them on Merlin directly: it matches unique 500 bp Merlin anchors, reaching
 10 kb inwards from each terminal repeat (TRL 1–1,324, TRS 233,109–235,646), with blastn (≥ 85%
 identity over ≥ 400 bp). The outermost anchor found gives the shortfall against Merlin. Over 1,000 bp
-is a missing end; no anchor found is "could not check". Its own WARNING block goes to `logFile.log`,
+is a missing end. When no anchor within 10 kb matches an end, it looks in to 50 kb, on both strands
+(#309), and takes the outermost match: forward and over 1,000 bp short is a missing end; forward and about
+the expected length, reverse, or none at all are "could not check", each with its own reason in the log
+(both strands, because a forward-only search that deep gave false losses of 28–41 kb in genomes with a
+flipped segment). Its own WARNING block goes to `logFile.log`,
 apart from the gap warning. It's best effort: a check that can't run reports "could not check" and
-never fails the sample. The grill decisions and the 320-strain calibration are on #116.
+never fails the sample. The grill decisions and the 320-strain calibration are on #116 and #309.
 `duplicatedregions.py` (#282) then looks for a **duplicated region** in the same genome, in two ways.
 Against Merlin: blastn hits (≥ 500 bp, ≥ 80% identity) in the same direction that share Merlin but not
 genome bases, 1,000 bp or more of Merlin in all, outside its repeats. By genotype: one of the 13

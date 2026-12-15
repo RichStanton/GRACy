@@ -38,7 +38,7 @@ class ProjectXml(Install):
 
 SAMPLE_TAGS = ("geographic location (country and/or sea)", "host common name", "host health state",
                "isolation source host associated", "host sex", "host scientific name", "collector name",
-               "collecting institution", "isolate")
+               "collecting institution", "isolate", "collection date")
 
 
 class SampleXml(Install):
@@ -47,8 +47,10 @@ class SampleXml(Install):
         return ET.parse(self.out(alias + "_sample.xml")).getroot().find("SAMPLE")
 
     def test_awkward_characters_reach_the_sample_as_typed(self):
-        # The alias is the sample's name, so it stays plain; every other column carries them.
-        values = ["%s %d" % (AWKWARD, n) for n in range(1, 14)]
+        # The alias is the sample's name, so it stays plain; so do the country and the collection date,
+        # which must be on ENA's list (#349). Every other column carries them.
+        values = ["%s %d" % (AWKWARD, n) for n in range(1, 14)] + ["2019-03-15"]
+        values[4] = "United Kingdom"
         with open(self.samples, "a") as fh:
             fh.write("\t".join(["s1"] + values) + "\n")
         self.reads_row("s1")
@@ -61,7 +63,8 @@ class SampleXml(Install):
         self.assertEqual([attributes[tag] for tag in SAMPLE_TAGS], values[4:])
 
 
-SAMPLE_ROW = ["s1", "C", "T", "10359", "HCMV", "UK", "human", "sick", "blood", "F", "Homo sapiens", "me", "us", "i1"]
+SAMPLE_ROW = ["s1", "C", "T", "10359", "HCMV", "United Kingdom", "human", "sick", "blood", "F", "Homo sapiens", "me", "us",
+              "i1", "2019-03-15"]
 READS_ROW = ["PRJEB9", "ERS9", "s1", "Illumina", "300", "GENOMIC", "RANDOM", "WGS", "s1_1.fastq.gz", "s1_2.fastq.gz"]
 
 
@@ -75,7 +78,7 @@ class AsASpreadsheetSavesThem(Install):
     def run_all(self, project, sample, reads, encoding="utf-8"):
         self.write(self.project, "alias\tname\ttitle\tdescription\n", project, encoding)
         self.write(self.samples, "alias\tcenter\ttitle\ttaxon\tname\tgeo\thost\thealth\tsource\tsex\thostname"
-                   "\tcollector\tinstitution\tisolate\n", sample, encoding)
+                   "\tcollector\tinstitution\tisolate\tdate\n", sample, encoding)
         self.write(self.reads, "project\tsample\talias\tinstrument\tinsert\tsource\tselection\tstrategy"
                    "\tfq1\tfq2\n", reads, encoding)
         results = self.run_batch([self.pair("s1")], new_project=True, new_samples=True)
@@ -129,7 +132,7 @@ class AsASpreadsheetSavesThem(Install):
 
     def run_all_but_project(self, sample):
         self.write(self.samples, "alias\tcenter\ttitle\ttaxon\tname\tgeo\thost\thealth\tsource\tsex\thostname"
-                   "\tcollector\tinstitution\tisolate\n", sample, "utf-8")
+                   "\tcollector\tinstitution\tisolate\tdate\n", sample, "utf-8")
         self.write(self.reads, "project\tsample\talias\tinstrument\tinsert\tsource\tselection\tstrategy"
                    "\tfq1\tfq2\n", READS_ROW, "utf-8")
         results = self.run_batch([self.pair("s1")], new_project=True, new_samples=True)

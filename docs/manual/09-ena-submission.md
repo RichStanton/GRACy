@@ -23,7 +23,8 @@ numbers, then discards it all within 24 hours. A test submission is the default.
 
 ## How it works
 
-When you press **Submit**, GRACy checks your choices. If something is missing, it says what and sends
+When you press **Submit**, GRACy checks your choices, and, if you asked for new samples, each sample's
+collection date and country. If something is missing or ENA would refuse it, it says what and sends
 nothing. Then:
 
 1. **If you asked for a new project,** it sends the first row of the project table to ENA, and gets the
@@ -77,7 +78,7 @@ anything is sent. Their reads are simulated, so they don't belong in ENA, not ev
    |:---|:---|:---|:---|
    | GRACY_TEST | GRACy test | HCMV test reads from GRACy | Simulated reads of HCMV Merlin and of a variant of it, from the GRACy test dataset |
 
-   `samples.txt`, describing the new samples. It has 14 columns, which are too many to show across the
+   `samples.txt`, describing the new samples. It has 15 columns, which are too many to show across the
    page, so here each line of the table is one column of the file, in order. In the file, the headings
    are its first line, and each sample is one line:
 
@@ -97,6 +98,7 @@ anything is sent. Their reads are simulated, so they don't belong in ENA, not ev
    | collectorName | not provided | not provided |
    | collectingInstitution | My institute | My institute |
    | isolate | Merlin | MerlinVar |
+   | collectionDate | not collected | not collected |
 
    `reads.txt`, describing the reads, shown the same way. As GRACy registers the project and the samples,
    their accessions aren't known yet, so the first two columns can hold anything, here `new`:
@@ -197,7 +199,7 @@ The rules for all three:
 | description | A longer description. |
 
 **The sample table** is needed only with **Create new sample(s)** = Yes. It needs a row for every sample
-you submit, with all 14 columns:
+you submit, with all 15 columns:
 
 | Column | What to put |
 |:---|:---|
@@ -206,7 +208,7 @@ you submit, with all 14 columns:
 | title | A short description of the sample. |
 | taxonID | `10359`, ENA's number for HCMV. |
 | scientificName | `Human betaherpesvirus 5`. |
-| location | The country the sample comes from, such as `United Kingdom`. |
+| location | The country the sample comes from, spelled as in [ENA's list](https://www.ebi.ac.uk/ena/browser/view/ERC000011), such as `United Kingdom` (not `UK`). |
 | hostCommonName | `human`. |
 | hostHealthState | The patient's state, such as `congenitally infected infant`, or `not provided`. |
 | isolationSource | Where in the body the sample was taken, such as `urine`. |
@@ -215,12 +217,16 @@ you submit, with all 14 columns:
 | collectorName | Who took the sample, or `not provided`. |
 | collectingInstitution | The institution that took the sample. |
 | isolate | The isolate's name. |
+| collectionDate | When the sample was taken: `2019-03-15`, `2019-03` or `2019`. If it isn't known, `not collected`, `not provided` or `restricted access`. |
 
-**ENA may refuse samples registered this way.** Since 2023, ENA has required every new sample to have a
-collection date ([ENA's
-rules](https://ena-docs.readthedocs.io/en/latest/faq/spatiotemporal-metadata.html)), and the sample table
-has no column for it. If a test submission is refused for this reason, register the samples in the Webin
-portal instead, then submit with **Create new sample(s)** = No.
+**ENA requires the collection date and the country** for every new sample. GRACy checks both before it
+sends anything, and lists every sample whose date or country ENA would refuse, with what to change.
+
+**Write the date as text.** A spreadsheet saves a cell it thinks is a date in your computer's own style,
+such as `15/03/2019`, which ENA refuses. GRACy doesn't guess what such a date means, because `03/04/2019`
+could be March or April. Format the column as text before typing, as it is in the worksheet.
+
+If a table of yours has 14 columns, from before GRACy asked for the date, add the 15th.
 
 **The reads table** is always needed. It needs a row for every sample you submit:
 
@@ -347,7 +353,6 @@ The batch summary gives the reason, and the stage it failed in:
 
 | Stage | Reason | What to do |
 |:---|:---|:---|
-| sample registration | `IndexError: list index out of range` | The sample's row in the sample table has fewer than 14 columns. |
 | sample registration | `Sample … was not found in the sample table` | Add a row whose alias is the sample's name. |
 | sample registration | `ENA's receipt has no sample accession for …` | ENA refused the sample. Its receipt, `…_sampleReceipt.txt`, says why. |
 | reads submission | `Sample … has no row in the reads table` | Add the row, or remove a blank line above it. |

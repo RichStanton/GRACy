@@ -602,7 +602,7 @@ harness calls `annotate_batch()` directly, or through the window with `--via-win
 runs without a window (#137, ADR-0007's shape). The window pairs the selected gzipped FASTQs and builds
 the run settings (the three Yes/No choices, the three tables, the Webin username and password, which is
 a `repr=False` field and never logged, the batch folder and the reads' folder); `check_inputs()` holds
-eight checks. Since #163 the batch folder is the window's **Output folder** (a blank entry is no
+nine checks. Since #163 the batch folder is the window's **Output folder** (a blank entry is no
 folder, as #150), which `submit_batch()` makes; a folder that already holds a submission's records
 (`accessionNumbersTable.txt`, or a file with `Receipt` in its name) is refused, as a re-run would
 overwrite them. webin-cli reads the FASTQs from the reads' folder (`-inputDir`); before, they were
@@ -621,7 +621,11 @@ project's accession is in `projectReceipt`). Before #173 the table was written o
 sample. The three tables are read by one function, `_read_table()` (#348): as a spreadsheet saves
 tab-delimited text (`csv`'s `excel-tab`: a quoted cell reads as typed), a line break or tab inside a cell
 made one space, in UTF-8 or else Windows-1252 (Excel's); the first line skipped and reading stopped at the
-first blank row, as before. Every value written into `project.xml` and `<sample>_sample.xml` goes
+first blank row, as before. With new samples, `check_inputs()` also checks each selected sample's row
+against ENA's default checklist (ERC000011), copied into `dbsubmission/utils/enachecklist.py` from the
+checklist itself (#349): the collection date (column 15, sent as `collection date`) against its pattern,
+the country (column 6) against its list, exactly. Every bad row is listed in one problem and nothing is
+sent; a spreadsheet's `15/03/2019` is refused, not converted. Every value written into `project.xml` and `<sample>_sample.xml` goes
 through `_xml()`, which writes `&`, `<`, `>` and both quotes as entities; ordinary tables give the same
 bytes as before. The smoke
 harness calls `submit_batch()` directly, or through the window with `--via-window`; `--awkward-tables`
@@ -635,7 +639,7 @@ that packages genomes; no such file exists.)*
 webin-cli (`<sample>_manifestFile.txt`). "Test submission" = Yes uses ENA's test server
 (`wwwdev.ebi.ac.uk`, webin `-test`), whose submissions are discarded within 24 hours.
 
-**Inputs:** paired gzipped FASTQs; project, sample (14 columns) and reads (10 columns) tables; Webin
+**Inputs:** paired gzipped FASTQs; project, sample (15 columns, the 15th the collection date since #349) and reads (10 columns) tables; Webin
 username and password  
 **Outputs (the batch folder, the output folder the user chose, #163; before, the folder GRACy was started
 from):** XMLs, receipts (`projectReceipt`, and per sample `<sample>_sampleReceipt.txt` and

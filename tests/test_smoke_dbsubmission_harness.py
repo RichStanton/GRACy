@@ -326,7 +326,7 @@ class BatchChecks(unittest.TestCase):
         self.assertEqual({len(r) for r in rows}, {10})
         srows = [l.split("\t") for l in Path(samples).read_text().splitlines()]
         self.assertEqual([r[0] for r in srows[1:]], [h.BROKEN] + list(h.SAMPLES))
-        self.assertEqual({len(r) for r in srows}, {14})
+        self.assertEqual({len(r) for r in srows}, {15})   # with the collection date (#349)
 
     def test_broken_calls_are_split_off(self):
         h = load()
@@ -343,8 +343,8 @@ class Fixtures(unittest.TestCase):
         return [l.split("\t") for l in (FIXTURES / name).read_text().splitlines()]
 
     def test_table_shapes(self):
-        # project: alias, name, title, description; samples: 14 columns; reads: 10 columns
-        for name, width in (("project.tsv", 4), ("samples.tsv", 14), ("reads.tsv", 10)):
+        # project: alias, name, title, description; samples: 15 columns (the date since #349); reads: 10 columns
+        for name, width in (("project.tsv", 4), ("samples.tsv", 15), ("reads.tsv", 10)):
             with self.subTest(table=name):
                 rows = self.rows(name)
                 self.assertGreater(len(rows), 1)

@@ -10,6 +10,13 @@ the ones it ran before; only bowtie2's option order is now fixed (see align_pe).
 """
 
 
+# bowtie2 options for an alignment whose pairs feed a pileup (#321, ADR-0012): mpileup leaves out pairs
+# bowtie2 calls improper, and by default bowtie2 calls pairs over 500 bases apart improper, and pairs whose
+# reads run past each other (short fragments after trimming). In some clinical samples that left out most
+# pairs. With these, 99-100% of mapped pairs count.
+PILEUP_PAIRS = ("-X", "1000", "--dovetail")
+
+
 def bowtie2_index(runner, installation_directory, fasta, name, quiet=False):
     """`bowtie2-build [-q] fasta name` (a Python wrapper, run by its env's python: toolrunner.TOOLS).
 

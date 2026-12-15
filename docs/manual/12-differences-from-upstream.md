@@ -17,7 +17,7 @@ the same inputs where you rely on them:
 | [Genotyping](05-genotyping.md#minimum-genotype-share) | About half of the database's k-mers were never counted, so genotypes could be missed, and a genotype could be called on a single k-mer. Small second genotypes were kept or hidden depending on the sample's coverage. |
 | [De novo assembly](06-de-novo-assembly.md#is-the-genome-good) | Gaps left open, missing genome ends, poorly covered bases and regions held twice went unreported, so a genome could look complete when it wasn't. The same reads could also give a different genome on each run. |
 | [Annotation](07-annotation.md#the-coding-sequences-and-proteins) | RNAs on the minus strand are in the wrong direction. Absent genes could be annotated on weak matches, and some shortened genes were called valid. Stop codons were treated differently. |
-| [SNP calling](08-snp-calling.md#results-from-older-versions-of-gracy) | The effects in minus-strand genes with introns are wrong, the last 40 bases of every read were ignored, and the effects file's column names are one out. |
+| [SNP calling](08-snp-calling.md#results-from-older-versions-of-gracy) | The effects in minus-strand genes with introns are wrong, the last 40 bases of every read were ignored, about half the read pairs didn't count, and the effects file's column names are one out. |
 
 ## Installing
 
@@ -131,6 +131,9 @@ the same inputs where you rely on them:
   index.
 - **The reference's annotation and coding sequences are checked** against the genome, and SNP calling
   refuses files that don't belong together.
+- **More of the reads count**: pairs from pieces of DNA up to 1,000 bases long, and pairs whose reads run
+  past each other. Upstream GRACy left out both, about half the pairs in the test data, so it needed more
+  coverage and missed rarer variants.
 - **Warnings** for samples with too few usable reads, and for reads too short to use.
 - Nothing is written next to your reference genome, which can be in a read-only folder.
 

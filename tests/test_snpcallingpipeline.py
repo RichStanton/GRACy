@@ -396,3 +396,24 @@ class TrimGaloreIsGivenTheRunnersCutadapt(FakeTools):
             (args,) = [line.split()[1:] for line in fh if line.startswith("trim_galore ")]
         cutadapt = self.inst.dir + "src/%s/bin/cutadapt" % toolrunner.TOOLS["cutadapt"][0]
         self.assertEqual(args[:3], ["--path_to_cutadapt", cutadapt, "--paired"])
+
+
+class PairsUpTo1000BasesApartCount(FakeTools):
+    """#344: lofreq leaves out pairs bowtie2 calls improper, and bowtie2's defaults call pairs over 500
+    bases apart improper, and pairs whose reads run past each other. At 13-fold `merlinVar` that left 74
+    of 3,893 known SNPs found. SNP calling aligns with the options assembly's consensus uses (#321),
+    from the one place they live."""
+
+    def bowtie2_args(self):
+        self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
+                       reference_fasta=self.reference)
+        with open(self.calls) as fh:
+            (args,) = [line.split()[1:] for line in fh if line.startswith("bowtie2 ")]
+        return args[:args.index("-1")]
+
+    def test_the_options_live_in_alignment(self):
+        import alignment
+        self.assertEqual(alignment.PILEUP_PAIRS, ("-X", "1000", "--dovetail"))
+
+    def test_snp_calling_aligns_end_to_end_with_them(self):
+        self.assertEqual(self.bowtie2_args(), ["--end-to-end", "-X", "1000", "--dovetail"])

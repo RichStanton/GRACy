@@ -111,7 +111,7 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   CDS from #67, with **threads pinned at 4** (lofreq's threshold depends on it, #63), base quality 30
   and deduplication on. Sanity: merlin ≤ 5 passing SNVs (actual: 0); merlinVar recovers ≥ 95% of the
   truth set `tests/fixtures/snpcalling/merlinVar_vs_merlin_snps.tsv` (nucmer, outside repeats; actual:
-  3,893/3,893) with ≤ 5% of calls outside it (actual: 25 of 3,918; 28 of 3,921 before #337). Normalised: the VCF date, the run
+  3,893/3,893) with ≤ 5% of calls outside it (actual: 28 of 3,921; 25 of 3,918 before #344, 28 of 3,921 before #337). Normalised: the VCF date, the run
   folder and lofreq's random temp folder; BAMs are compared as header + sorted records (multi-threaded
   bowtie2 emits tied reads in varying order). Since the command-runner migration (#48), `<sample>_logFile.txt`,
   `<sample>_tools.log` and `batch_summary.txt` are left out of the fingerprint (the golden predates
@@ -155,6 +155,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   the typical depth at a known SNP rose from 46 to 64 reads. `--read-length 100` (#337, CI's
   `snpcalling-100` job) cuts both samples' reads to 100 bases first and applies the same checks, with
   no golden: before #337 it gave no SNPs at all.
+  Both were re-recorded again for #344, which aligns with `alignment.PILEUP_PAIRS` (`-X 1000 --dovetail`):
+  pairs up to 1,000 bases apart, and pairs whose reads run past each other, now count, so the BAMs and
+  calls changed, within the limits the maintainer approved in advance. `merlin` still has no calls.
+  `merlinVar` still finds all 3,893 known SNPs, gained 3 calls in the repeats (1013, 194733, 197276) and
+  lost none; the typical depth at a known SNP rose from 64 to 125 reads. `--read-length 100` gives 3,922.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it

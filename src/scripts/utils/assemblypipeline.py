@@ -36,7 +36,7 @@ import pathcheck
 import gapreport
 import pileupcap
 import endrebuild
-from alignment import bowtie2_index, align_pe
+from alignment import PILEUP_PAIRS, bowtie2_index, align_pe
 from bamfastq import bam_to_fastq
 import batch
 
@@ -84,11 +84,11 @@ def insert_size(metricsFile):
 	raise RuntimeError("no insert size in insert_size_metrics.txt (picard CollectInsertSizeMetrics)")
 
 
-def bowtiePE(reference,read1,read2,numTh,runner):
+def bowtiePE(reference,read1,read2,numTh,runner,bowtie2_args=()):
 	installationDirectory = runner.installation_directory
 	# Through the command runner (#42), so a failed alignment fails the sample; the shared chain (#13).
 	bowtie2_index(runner, installationDirectory, reference, "reference", quiet=True)
-	align_pe(runner, "reference", read1, read2, "test", threads=numTh)
+	align_pe(runner, "reference", read1, read2, "test", threads=numTh, bowtie2_args=bowtie2_args)
 
 def consensusPortion(runner, installationDirectory, threads, log, start, end, label, vcfName, filteredVcfName):
 	"""Consensus on one portion of finalScaffold.fasta, in the current folder (stages 4 and 6, #60):
@@ -100,7 +100,7 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", start, end, "f")
 
 	log("*  *  Aligning reads to the assembly")
-	bowtiePE(reference,"../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner)
+	bowtiePE(reference,"../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner,PILEUP_PAIRS)   # #321
 
 	log("*  *  Extracting mapped reads")
 	runner.run("samtools", "view", "-bF", "4", "test_sorted.bam", stdout="mapped.bam")
@@ -118,7 +118,11 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	# -d 8000: samtools' default since 1.9, pinned (#208; 1.3.1's 250 was kept by #194 until then).
 	runner.run("samtools", "mpileup", "-d", "8000", "-f", reference, "dedupped.bam", stdout="pileup.txt")
 	atCap = pileupcap.positions_at_cap("pileup.txt")
-	runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", stdout="output.vcf")
+	# A base is called from 2 reads (#321, ADR-0012): varscan's defaults wanted 8, and about 5 agreeing ones
+	# (its p-value), so at low coverage bases most reads contradict were kept. varscanFilter.py keeps a change
+	# only where more reads show it than the current base, and an insertion or deletion only with the
+	# evidence these defaults asked for.
+	runner.run("varscan", "mpileup2cns", "pileup.txt", "--variants", "--output-vcf", "1", "--strand-filter", "0", "--p-value", "1", "--min-coverage", "2", stdout="output.vcf")
 	runner.run("python3", installationDirectory+"src/scripts/assembly/utils/varscanFilter.py", "-i", "output.vcf", "-o", "output_filtered.vcf")
 	runner.run("perl", installationDirectory+"src/scripts/assembly/utils/vcf-sort", "output_filtered.vcf", stdout="temp.vcf")
 	shutil.move("temp.vcf", "output_filtered.vcf")
@@ -676,7 +680,7 @@ def _final_consensus(s):
 
 		log("*  *  Aligning reads to the assembly")
 
-		bowtiePE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner)
+		bowtiePE(projectName+"_genome.fasta","../1_cleanReads/qualityFiltered_1.fq","../1_cleanReads/qualityFiltered_2.fq",threads,runner,PILEUP_PAIRS)   # #321; varscan below keeps its defaults
 
 		log("*  *  Extracting mapped reads")
 

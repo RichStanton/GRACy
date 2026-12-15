@@ -540,6 +540,11 @@ up to the genome's last base. Each gene's positions in the GFF must spell its CD
 **Exon order** (#342). `test_exon_order.py` moves a gene of two or three exons across position 10,000 or 100,000,
 on both strands and in either pass: its exons must be joined in the genome's order, not sorted as text.
 
+**Consensus evidence** (#321). `test_consensus_evidence.py` runs `varscanFilter.py` on written VCFs (a single-base
+change from 2 reads is kept; an insertion or deletion needs 8 reads and a p-value of at most 0.01), records
+`consensusPortion`'s commands (bowtie2 `-X 1000 --dovetail`, varscan `--p-value 1 --min-coverage 2`), and checks in
+the source that the last round aligns the same way and the other alignments don't change.
+
 **SNP effects** (#330). `test_snp_effects.py` runs `polyAn.py` on a made-up genome with one- and three-exon genes on
 both strands: every exon, codons split by an intron, the first and last base, an `N`, lowercase, a gene outside the
 genome. It also checks that files from different genomes fail the sample before any tool runs, and that a few

@@ -332,8 +332,17 @@ smoke harness and scripts call `assemble_batch()` directly.
 8. Fills gaps using original reads (`completeGenome2.py`)
 9. Calls first consensus (stage 4) on three portions of the genome (1–15,001, 15,001–(length−10,000),
    the rest), each through one `consensusPortion()` (VarScan; #60)
-10. Refines, then calls the second consensus (stage 6) the same way, plus a whole-genome pass
+10. Refines, then calls the second consensus (stage 6) the same way, plus a whole-genome pass that applies
+   only insertions and deletions (`varscanFilter.py -g 1`)
 11. Writes final assembly FASTA + BAM + VCF
+
+**How much evidence a correction needs** (#321, ADR-0012). A single-base change needs 2 reads for it and more
+for it than against: varscan runs with `--p-value 1 --min-coverage 2` (its defaults wanted 8 reads, and about 5
+agreeing ones), and `varscanFilter.py` keeps `AD > RD`. Without `-g` it also drops an insertion or deletion with
+fewer than 8 reads of good quality (`DP`) or a p-value above 0.01, the evidence varscan's defaults asked for. The
+correction alignments (each portion and the whole-genome pass) use bowtie2 `-X 1000 --dovetail`
+(`alignment.PILEUP_PAIRS`): with bowtie2's defaults, mpileup left out pairs over 500 bases apart and pairs whose
+reads run past each other, up to 72% of a clinical sample's pairs. The other alignments keep bowtie2's defaults.
 
 **Repeat copies that differ are not kept apart** (#278). The consensus decides each position alone:
 `varscanFilter.py` keeps an SNV only when more reads carry the alternate base than the reference one

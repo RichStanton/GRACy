@@ -11,6 +11,8 @@ Arguments are passed as a list and never through a shell (no quoting or injectio
 Python 3.7.
 """
 
+import functools
+import glob
 import os
 import re
 import subprocess
@@ -59,6 +61,47 @@ TOOLS.update({
     # SPAdes 4.x lives in its own env and is run by that env's python (ADR-0002).
     "spades.py": ("condaSpades", "python", "spades.py"),
 })
+
+# Java tools whose jar the runner starts itself, with the table's `java` (#356): (the jar under that env's
+# share/, found by pattern so an upgrade doesn't break it; the bioconda wrapper's memory defaults).
+# bioconda's wrappers export LC_ALL=en_US.UTF-8, and where that locale isn't installed Java reads every
+# file name as ASCII, so a non-ASCII path isn't found; they also prefer $JAVA_HOME's Java to the env's.
+JARS = {
+    "picard": ("picard-*/picard.jar", ["-Xms512m", "-Xmx2g"]),
+    "varscan": ("varscan-*/VarScan.jar", ["-Xms1g", "-Xmx2g"]),
+}
+# Every Java tool gets LC_ALL set to a UTF-8 locale that exists here (utf8_locale), so Java reads
+# non-ASCII file names; `java` itself runs webin-cli. Other tools keep the user's locale.
+JAVA_TOOLS = {"picard", "varscan", "java"}
+NO_UTF8_LOCALE = "no UTF-8 locale on this machine: Java tools can't read non-ASCII paths"
+
+
+def _installed_locales():
+    """What `locale -a` lists ([] if it can't be run)."""
+    try:
+        return subprocess.run(["locale", "-a"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              universal_newlines=True, errors="replace").stdout.split()
+    except OSError:
+        return []
+
+
+def choose_utf8_locale(names):
+    """C.UTF-8, else en_US.UTF-8, else any UTF-8 locale in `names` (as listed), else None."""
+    def plain(name):
+        return name.lower().replace("-", "")
+    utf8 = [name for name in names if plain(name).endswith(".utf8")]
+    for wanted in ("c.utf8", "en_us.utf8"):
+        for name in utf8:
+            if plain(name) == wanted:
+                return name
+    return utf8[0] if utf8 else None
+
+
+@functools.lru_cache(maxsize=None)
+def utf8_locale():
+    """The UTF-8 locale Java tools run in, found once per run; None if the machine has none."""
+    return choose_utf8_locale(_installed_locales())
+
 
 # Tools that exit 0 when they fail, and the stderr line that gives them away (#52, ADR-0004
 # addendum). Kept narrow: a tool is listed only when it's known to do this, so other tools' stderr
@@ -120,6 +163,12 @@ class SampleLog:
                 fh.write("--- stderr\n" + stderr_text.rstrip("\n") + "\n")
 
 
+    def note(self, text):
+        """A line in tools.log that isn't a tool run's."""
+        with open(self.detail_path, "a") as fh:
+            fh.write(text + "\n")
+
+
 class _StderrLog:
     """Default when no SampleLog is given (e.g. inside a helper script): pass tool output to our
     own stderr, which the outer run() that started us captures into tools.log."""
@@ -128,6 +177,10 @@ class _StderrLog:
         for text in (stdout_text, stderr_text):
             if text:
                 sys.stderr.write(text if text.endswith("\n") else text + "\n")
+        sys.stderr.flush()
+
+    def note(self, text):
+        sys.stderr.write(text + "\n")
         sys.stderr.flush()
 
 
@@ -141,6 +194,7 @@ class ToolRunner:
         self.tools = TOOLS if tools is None else tools
         self.log = log if log is not None else _StderrLog()
         self.secrets = [str(x) for x in secrets if x]
+        self._said_no_utf8 = False
 
     def _hide(self, text):
         for secret in self.secrets:
@@ -155,6 +209,36 @@ class ToolRunner:
             raise UnknownToolError("unknown tool %r: add it to toolrunner.TOOLS" % tool) from None
         bindir = self.installation_directory + "src/" + env + "/bin/"
         return [bindir + n for n in names]
+
+    def _command(self, tool, args):
+        """The full command for `tool` with `args`, and the files it needs that may be missing."""
+        args = [str(a) for a in args]
+        if tool not in JARS:
+            command = self.argv(tool) + args
+            return command, [command[0]]
+        pattern, memory = JARS[tool]
+        java = self.argv("java")[0]
+        share = os.path.join(os.path.dirname(os.path.dirname(java)), "share", "")
+        jars = sorted(glob.glob(share + pattern))
+        jar = jars[-1] if jars else share + pattern
+        java_option = [a.startswith(("-D", "-XX", "-Xm")) for a in args]   # sorted as the wrapper does
+        options = [a for a, is_option in zip(args, java_option) if is_option]
+        if not any(a.startswith("-Xm") for a in options):
+            options = memory + options
+        command = [java] + options + ["-jar", jar] + [a for a, is_option in zip(args, java_option) if not is_option]
+        return command, [java, jar]
+
+    def _environment(self, tool, env):
+        """`env`, with a UTF-8 locale for a Java tool (#356)."""
+        if tool not in JAVA_TOOLS:
+            return env
+        locale = utf8_locale()
+        if locale is None:
+            if not self._said_no_utf8 and hasattr(self.log, "note"):
+                self.log.note(NO_UTF8_LOCALE)
+            self._said_no_utf8 = True
+            return env
+        return dict(env, LC_ALL=locale)
 
     def run(self, tool, *args, stdout=None, stdin=None):
         """Run `tool` with `args`. `stdout`/`stdin`: optional file paths (replace `>` / `<`).
@@ -189,13 +273,15 @@ class ToolRunner:
         commands = []
         for stage in stages:
             tool, args = stage[0], stage[1:]
-            command = self.argv(tool) + [str(a) for a in args]
+            command, needed = self._command(tool, args)
+            environment = tool
             if tool == "python3" and args and not str(args[0]).startswith("-"):
                 tool = "%s %s" % (tool, os.path.basename(str(args[0])))   # name the helper script
-            if not os.path.isfile(command[0]):
-                raise ToolError(tool, [self._hide(c) for c in command], None,
-                                "not installed at %s (run install.sh)" % command[0])
-            commands.append((tool, command))
+            for path in needed:
+                if not os.path.isfile(path):
+                    raise ToolError(tool, [self._hide(c) for c in command], None,
+                                    "not installed at %s (run install.sh)" % path)
+            commands.append((tool, command, environment))
 
         out_fh = open(stdout, "wb") if stdout is not None else None   # binary-safe (BAM)
         in_fh = open(stdin, "rb") if stdin is not None else None
@@ -207,12 +293,12 @@ class ToolRunner:
         started = time.monotonic()
         try:
             prev = in_fh
-            for i, (tool, command) in enumerate(commands):
+            for i, (tool, command, environment) in enumerate(commands):
                 last = i == len(commands) - 1
                 proc = subprocess.Popen(
                     command, stdin=prev,
                     stdout=(out_fh if out_fh else subprocess.PIPE) if last else subprocess.PIPE,
-                    stderr=err_fhs[i], env=env)
+                    stderr=err_fhs[i], env=self._environment(environment, env))
                 if procs:
                     procs[-1].stdout.close()   # so the upstream stage sees SIGPIPE if we exit
                 procs.append(proc)
@@ -233,7 +319,7 @@ class ToolRunner:
             fh.seek(0)
             stderrs.append(self._hide(fh.read().decode("utf-8", "replace")))
             fh.close()
-        shown = [(tool, [self._hide(c) for c in command]) for tool, command in commands]
+        shown = [(tool, [self._hide(c) for c in command]) for tool, command, _ in commands]
         failure = None
         for (tool, command), proc, err in zip(shown, procs, stderrs):
             if proc.returncode != 0:
@@ -244,7 +330,7 @@ class ToolRunner:
             if match:
                 failure = ToolError(tool, command, proc.returncode, _tail(err), stderr_failure=match.group(0).strip())
                 break
-        name = " | ".join(tool for tool, _ in commands)
+        name = " | ".join(tool for tool, _, _ in commands)
         full = [w for i, (_, c) in enumerate(shown) for w in (["|"] if i else []) + c]
         self.log.record(name if failure is None else failure.tool, full,
                         0 if failure is None else failure.returncode, seconds,

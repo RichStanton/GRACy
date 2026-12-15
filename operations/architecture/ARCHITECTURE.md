@@ -741,6 +741,15 @@ calls tools through `toolrunner.py` (argument lists, no shell, a failing tool ra
 Utilities), and since #16 the launcher starts modules the same way. No `os.system` call remains in
 `src/`. The tool's conda env comes from the runner's table, under `installDir`.
 
+**Java tools (#356).** The runner starts picard's and varscan's jars itself, with the env's `java`
+(`JARS`: the jar found by pattern under `share/`, the wrapper's memory defaults unless the call gives
+`-Xm…`), not through bioconda's wrappers. Those export `LC_ALL=en_US.UTF-8`, and where that locale isn't
+installed Java reads every file name as ASCII, so a path with `é` in it isn't found; they also prefer
+`$JAVA_HOME`'s Java. Every Java tool (picard, varscan, `java` for webin-cli) runs with `LC_ALL` set to a
+UTF-8 locale that exists here (`utf8_locale`: `C.UTF-8`, else `en_US.UTF-8`, else any, from `locale -a`,
+found once per run). Other tools keep the user's locale. With no UTF-8 locale, Java tools keep the user's,
+and the sample's `tools.log` says so once.
+
 ### Configuration Parsing
 
 Assembly config files are `Key value` lines (tab or spaces between key and value), `#` comment lines
@@ -911,8 +920,8 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
   prinseq, fastqc) run on it too. GapFiller is given the bwa to run (`-B`), and writes its output in
   capitals (#303; it left the bases of an overlap it joined in lowercase).
   #196 added tabix and bgzip (htslib 1.25's), picard 3.5.0 with r-base (the insert-size
-  histogram), varscan 2.4.6, and `java` (openjdk 21), which runs picard, varscan's wrapper (bare
-  `java`, found on PATH) and ENA submission's webin-cli 4.2.0. Assembly reads picard's mean insert
+  histogram), varscan 2.4.6, and `java` (openjdk 21), which runs picard's and varscan's jars (started by the
+  runner, not their wrappers: #356) and ENA submission's webin-cli 4.2.0. Assembly reads picard's mean insert
   size by column name (`assemblypipeline.insert_size`), not by line and column. #197 added bcftools
   1.25 (assembly's consensus, given its reference with `-f` and `-s -` so every ALT applies, never an IUPAC code), which pinned r-base at 4.2.3 and
   openjdk at 21.0.8: bcftools' only htslib-1.25 build needs gsl 2.6, and those are the versions that

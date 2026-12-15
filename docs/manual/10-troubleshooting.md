@@ -157,6 +157,10 @@ Some problems give **no warning**. Check for these yourself:
   whose path has a space or certain other characters in it. They tell you before anything runs. [Chapter
   3](03-launching-and-the-gui.md#naming-output-folders-and-samples) says which names always work. Input
   files can be anywhere, except for [SNP calling](08-snp-calling.md#the-reads).
+- **Accented letters in paths need a UTF-8 locale.** Assembly, SNP calling and ENA submission use Java
+  tools, which read a path with a letter such as `é` in it only in a UTF-8 locale. GRACy finds one on the
+  computer itself. A computer with none can't use such paths in those modules, and each sample's `tools.log`
+  says so.
 
 **Running batches**
 

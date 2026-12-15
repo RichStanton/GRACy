@@ -177,6 +177,17 @@ UL55: 423 of 2,724 bases under 10 usable reads
 A stretch of one or a few bases is usually a place where some reads have a low-quality base. The ends of the
 genome usually have one, as the reads run out there.
 
+**Against another strain, the genes that differ from it count too.** Reads from a part of the sample's genome
+that is too unlike the reference don't align, so no SNP can be found there either. Against Merlin, this was
+4 to 5% of the reference in three well-covered clinical samples, mostly in its most variable genes, such as
+*RL13*, *UL1*, *UL9*, *UL11* and *UL146*. A strain more unlike Merlin can go over 5% and warn with plenty of
+reads. The gene lines in the log show which genes it is, and the median shows whether the reads are deep
+enough.
+
+Against the sample's own genome, as when you [run the whole pipeline](11-running-the-whole-pipeline.md), the
+reads align almost everywhere, so the share shows the depth alone. The same three samples had 0.2 to 2.6%.
+Any `N` bases in the genome count as low coverage, as no read aligns there.
+
 ### The three reference files
 
 The genome, the annotation and the coding sequences must belong to each other. The easiest way to be sure is

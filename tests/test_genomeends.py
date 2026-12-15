@@ -5,7 +5,9 @@ the genome is shorter than the reference and nothing said so. Stage 6 now checks
 genome against Merlin. Several unique Merlin stretches (anchors) per end, reaching ~10 kb inwards
 from the terminal repeat, are matched with tolerance; the outermost one found gives how much
 shorter that end is than Merlin's (the shortfall). Per end: complete (shortfall up to 1,000 bp),
-missing end (more), or could not check (no anchor matches, or the check itself failed).
+missing end (more), or could not check (no anchor matches, or the check itself failed). When no anchor
+within 10 kb matches, the check looks in to 50 kb on either strand (#309): a large missing end is
+measured, and an end it still can't measure gets its reason.
 
 The real-sequence tests run blastn from its env (toolrunner.TOOLS), so they skip where it isn't
 installed; the tool-failure test uses a fake tool and runs everywhere.
@@ -31,6 +33,15 @@ MERLIN_FASTA = os.path.join(REPO, "data", "merlinReference", "hcmv_genome.fasta"
 def merlin():
     with open(MERLIN_FASTA) as fh:
         return "".join(l.strip() for l in fh if not l.startswith(">"))
+
+
+def scrambled(length, seed=116):
+    rng = random.Random(seed)
+    return "".join(rng.choice("ACGT") for _ in range(length))
+
+
+def reverse_complement(seq):
+    return seq.translate(str.maketrans("ACGT", "TGCA"))[::-1]
 
 
 class QuietLog:
@@ -93,14 +104,53 @@ class RealSequence(unittest.TestCase):
         self.assertEqual(three.outcome, genomeends.COMPLETE)
 
     def test_no_anchor_matching_is_could_not_check_not_a_missing_end(self):
-        # A divergent end (e.g. Towne's 3' end): every 5' anchor (Merlin 1,325-11,324) is replaced.
-        rng = random.Random(116)
-        scrambled = "".join(rng.choice("ACGT") for _ in range(12000))
-        five, three = self.check(scrambled + self.merlin[12000:])
+        # A divergent end (e.g. Towne's 3' end): every 5' anchor (Merlin 1,325-11,324) is replaced. The
+        # deeper search (#309) finds Merlin again further in, with about the right length before it.
+        five, three = self.check(scrambled(12000) + self.merlin[12000:])
         self.assertEqual(five.outcome, genomeends.UNCHECKED)
         self.assertIsNone(five.shortfall)
-        self.assertIn("no reference anchor", five.reason)
+        self.assertEqual(five.reason, "about the expected length, but its first 12 kb or so doesn't match the reference")
         self.assertEqual(three.outcome, genomeends.COMPLETE)
+
+    # #309: when the 10 kb check finds no anchor, the check looks in to 50 kb, on either strand.
+
+    def test_a_large_missing_3_prime_end_is_measured(self):
+        # The #309 case: about 15 kb gone, more than the first check reaches.
+        five, three = self.check(self.merlin[:-15000])
+        self.assertEqual(three.outcome, genomeends.MISSING)
+        self.assertEqual(three.shortfall, 15000)
+        self.assertEqual(three.reference_position, len(self.merlin) - 15000)
+        self.assertEqual(five.outcome, genomeends.COMPLETE)
+        self.assertEqual(genomeends.summary_warnings((five, three)), ["3' missing end, about 15,000 bp"])
+
+    def test_a_large_missing_5_prime_end_is_measured(self):
+        five, three = self.check(self.merlin[15000:])
+        self.assertEqual(five.outcome, genomeends.MISSING)
+        self.assertEqual(five.shortfall, 15000)
+        self.assertEqual(five.reference_position, 15001)
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+
+    def test_a_scrambled_3_prime_end_of_the_right_length_is_unlike_the_reference(self):
+        five, three = self.check(self.merlin[:-14000] + scrambled(14000))
+        self.assertEqual(three.outcome, genomeends.UNCHECKED)
+        self.assertIsNone(three.shortfall)
+        self.assertEqual(three.reason, "about the expected length, but its last 14 kb or so doesn't match the reference")
+        self.assertEqual(five.outcome, genomeends.COMPLETE)
+
+    def test_a_flipped_end_is_arranged_differently(self):
+        # The last 20 kb reversed and complemented, as in genomes with an inverted segment.
+        five, three = self.check(self.merlin[:-20000] + reverse_complement(self.merlin[-20000:]))
+        self.assertEqual(three.outcome, genomeends.UNCHECKED)
+        self.assertIsNone(three.shortfall)
+        self.assertEqual(three.reason, "this part of the genome is arranged differently from the reference")
+        self.assertEqual(five.outcome, genomeends.COMPLETE)
+
+    def test_nothing_matching_within_50_kb_is_no_anchor(self):
+        five, three = self.check(scrambled(55000) + self.merlin[55000:])
+        self.assertEqual(five.outcome, genomeends.UNCHECKED)
+        self.assertEqual(five.reason, "no reference anchor found within 50 kb of the end")
+        self.assertEqual(three.outcome, genomeends.COMPLETE)
+        self.assertEqual(genomeends.summary_warnings((five, three)), ["5' end not checked"])
 
 
 class WarningBlock(unittest.TestCase):

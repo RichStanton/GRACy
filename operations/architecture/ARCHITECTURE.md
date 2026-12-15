@@ -76,6 +76,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Usable reads**: in SNP calling, the reads at a base that lofreq counts: properly paired, not duplicates,
   and with that base at or above the base-quality cutoff (#338). Usually far fewer than all the reads that
   cover the base. (Not "depth" alone.)
+- **SNP frequency**: the share of the reads at a base (properly paired, not duplicates, any base quality)
+  that have the new base, from lofreq's `DP4`. It's what GRACy's SNP files report. Not lofreq's `AF`, which
+  counts only new bases at or above the base-quality cutoff against all the reads, and so reads low (#362).
+  (Not "AF" or "allele frequency"; a genotype's **share** is a different thing.)
 - **Duplicate pair**: one of two or more read pairs that are probably copies of one DNA fragment. Reads
   filtering's deduplication finds them by identical sequences and keeps one; SNP calling's finds them by
   aligning to the same place, marks all but the best and ignores them, keeping them in the BAM (#340).

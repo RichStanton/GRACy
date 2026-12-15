@@ -244,7 +244,7 @@ class FakeTools(Batch):
     """A fake installation whose tools record their arguments (#155): a sample whose reads pass the
     input check runs every step up to lofreq, which writes no VCF, so it fails there."""
 
-    TOOLS = ("python", "trim_galore", "fastuniq", "prinseq-lite.pl", "bowtie2", "samtools", "picard", "lofreq")
+    TOOLS = ("python", "trim_galore", "fastuniq", "prinseq-lite.pl", "bowtie2", "samtools", "java", "lofreq")
 
     def setUp(self):
         super().setUp()
@@ -255,6 +255,9 @@ class FakeTools(Batch):
             for tool in self.TOOLS:
                 self.inst.tool(env, tool, 'echo "$(basename "$0") $*" >> %s' % self.calls)
         self.inst.tool("condaTools", "bowtie2-build", "")   # a script run by the env's python
+        jar = os.path.join(self.inst.root, "src", "condaCurrent", "share", "picard-3.5.0-1", "picard.jar")
+        os.makedirs(os.path.dirname(jar))   # picard is its jar, run by the env's java (#356)
+        open(jar, "w").close()
         # prinseq writes its -out_good pair, as the real one does: the poly-G/C step reads it in-process (#337).
         for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades", "condaLofreq"):
             self.inst.tool(env, "prinseq-lite.pl", 'echo "$(basename "$0") $*" >> %s\n'

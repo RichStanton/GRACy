@@ -72,8 +72,11 @@ run current bgzip       "$CC/bgzip" --version
 run current tabix       "$CC/tabix" --version
 run current java        "$CC/java" -version
 run current webin-cli   "$CC/java" -jar "$R/src/scripts/dbsubmission/utils/webin-cli-4.2.0.jar" -version   # ENA submission's, on this java (#196)
-run current picard      "$CC/picard" SortVcf --version
-run current varscan     "$CC/varscan"   # a wrapper running bare `java` (#33)
+# picard and varscan as the runner starts them: their jars on this java, not bioconda's wrappers (#356)
+PICARD_JAR=$(ls -d "$R"/src/condaCurrent/share/picard-*/picard.jar 2>/dev/null | tail -1)
+VARSCAN_JAR=$(ls -d "$R"/src/condaCurrent/share/varscan-*/VarScan.jar 2>/dev/null | tail -1)
+run current picard      "$CC/java" -Xms512m -Xmx2g -jar "${PICARD_JAR:-$R/src/condaCurrent/share/picard-*/picard.jar}" SortVcf --version
+run current varscan     "$CC/java" -Xms1g -Xmx2g -jar "${VARSCAN_JAR:-$R/src/condaCurrent/share/varscan-*/VarScan.jar}"
 run current bcftools    "$CC/bcftools" --version
 run current perl        "$CC/perl" -e 'require Getopt::Std; require threads'   # GapFiller's (#200)
 run current curl        "$CC/curl" --version

@@ -54,7 +54,7 @@ echo "INFO : The submission has been completed successfully. The following run a
 """
 
 READS_HEADER = "project\tsample\talias\tinstrument\tinsert\tsource\tselection\tstrategy\tfq1\tfq2\n"
-SAMPLES_HEADER = "alias\tcenter\ttitle\ttaxon\tname\tgeo\thost\thealth\tsource\tsex\thostname\tcollector\tinstitution\tisolate\n"
+SAMPLES_HEADER = "alias\tcenter\ttitle\ttaxon\tname\tgeo\thost\thealth\tsource\tsex\thostname\tcollector\tinstitution\tisolate\tdate\n"
 
 
 class Install(unittest.TestCase):
@@ -212,7 +212,7 @@ class ABatch(Install):
     def test_new_project_and_samples(self):
         self.reads_row("s1")
         with open(self.samples, "a") as fh:
-            fh.write("s1\tC\tT\t10359\tHCMV\tUK\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\n")
+            fh.write("s1\tC\tT\t10359\tHCMV\tUnited Kingdom\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\t2019-03-15\n")
         results = self.run_batch([self.pair("s1")], new_project=True, new_samples=True)
         self.assertEqual([r.ok for r in results], [True])
         self.assertIn("A project was created on ENA with the accession number: PRJEB0001\n\n", self.lines)
@@ -279,7 +279,7 @@ class ABatch(Install):
         with open(self.samples, "a") as fh:
             for name in ("s1", "s2"):
                 self.reads_row(name)
-                fh.write(name + "\tC\tT\t10359\tHCMV\tUK\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\n")
+                fh.write(name + "\tC\tT\t10359\tHCMV\tUnited Kingdom\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\t2019-03-15\n")
         self.run_batch([self.pair("s1"), self.pair("s2")], new_project=True, new_samples=True)
         receipts = sorted(f for f in os.listdir(self.batch_dir) if "Receipt" in f)
         self.assertEqual(receipts, ["projectReceipt", "s1_fastqReceipt.txt", "s1_sampleReceipt.txt",
@@ -322,7 +322,7 @@ class TheAccessionTableAsTheBatchRuns(Install):
     def test_a_registered_sample_is_on_disk_before_its_upload(self):
         self.reads_row("s1")
         with open(self.samples, "a") as fh:
-            fh.write("s1\tC\tT\t10359\tHCMV\tUK\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\n")
+            fh.write("s1\tC\tT\t10359\tHCMV\tUnited Kingdom\thuman\tsick\tblood\tF\tHomo sapiens\tme\tus\ti1\t2019-03-15\n")
         os.environ["STUB_TABLE"] = os.path.join(self.dir, "seen.txt")
         self.run_batch([self.pair("s1")], new_samples=True)
         with open(os.environ["STUB_TABLE"]) as fh:

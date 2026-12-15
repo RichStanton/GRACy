@@ -40,6 +40,7 @@ from readpairs import get_prefix
 import batch
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dbsubmission", "utils"))
 import enasubmit
+import enachecklist
 
 
 @dataclass(frozen=True)
@@ -122,6 +123,10 @@ def check_inputs(pairs, settings):
 	if settings.sample_table == "" and settings.new_samples:
 		problems.append(Problem("A valid sample info table should be provided",
 		                        "It seems like you chose to create a new sample for each dataset on the ENA database. You should provide a table reporting the samples information to do so (see manual) "))
+	if settings.new_samples and settings.sample_table != "" and os.path.isfile(settings.sample_table):
+		refused = _sample_table_problems(pairs, settings.sample_table)
+		if refused:   # #349: what ENA's checklist would refuse, for every sample, before anything is sent
+			problems.append(Problem("The sample table has values ENA would refuse", "\n".join(refused)))
 	if settings.reads_table == "":
 		problems.append(Problem("A valid reads info table should be provided",
 		                        "You should provide a table with all the required read datasets information in order to submit them to ENA (see manual) "))
@@ -132,6 +137,30 @@ def check_inputs(pairs, settings):
 		problems.append(Problem("A valid ENA password was not provided",
 		                        "You should insert your ENA username and password (see manual) "))
 	return problems
+
+
+def _sample_table_problems(pairs, sample_table):
+	"""What ENA's default checklist would refuse in the rows of the samples being submitted (#349): a
+	collection date (column 15) and a country (column 6) it doesn't accept. One line per problem, naming
+	the row as a spreadsheet numbers it (the headings are row 1). Rows for other samples aren't checked."""
+	names = {get_prefix(os.path.basename(pair[0]), gz=True) for pair in pairs}
+	lines = []
+	for number, row in enumerate(_read_table(sample_table), start=2):
+		if not row or row[0] not in names:
+			continue
+		where = "Row %d (%s)" % (number, row[0])
+		date = row[14] if len(row) > 14 else ""
+		if date == "":
+			lines.append(where+': no collection date. Put it in column 15, or "not collected" if it isn\'t known.')
+		elif not enachecklist.COLLECTION_DATE.fullmatch(date):
+			lines.append(where+': collection date "%s" isn\'t a form ENA accepts. Write it as 2019-03-15, 2019-03 or '
+			             '2019, with the column formatted as text in your spreadsheet.' % date)
+		country = row[5] if len(row) > 5 else ""
+		if country not in enachecklist.COUNTRIES:
+			same = [c for c in enachecklist.COUNTRIES if c.lower() == country.lower()]
+			lines.append(where+': country "%s" isn\'t on ENA\'s list of countries and seas (column 6).%s'
+			             % (country, ' ENA spells it "%s".' % same[0] if same else ""))
+	return lines
 
 
 def _submission_records(folder):
@@ -181,6 +210,7 @@ def _create_new_sample(sampleName, runner, settings, sampleAccession):
 		collectorName = fields[11]
 		collectingInstitution = fields[12]
 		isolate = fields[13]
+		collectionDate = fields[14]   # #349: mandatory at ENA; check_inputs has checked it
 
 		if alias == sampleName:
 			xmlfile = open(alias+"_sample.xml","w",encoding="utf-8")
@@ -195,7 +225,8 @@ def _create_new_sample(sampleName, runner, settings, sampleAccession):
 			xmlfile.write("<TAG>host scientific name</TAG>\n<VALUE>"+_xml(hostScientificName)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
 			xmlfile.write("<TAG>collector name</TAG>\n<VALUE>"+_xml(collectorName)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
 			xmlfile.write("<TAG>collecting institution</TAG>\n<VALUE>"+_xml(collectingInstitution)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
-			xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+_xml(isolate)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
+			xmlfile.write("<TAG>isolate</TAG>\n<VALUE>"+_xml(isolate)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n<SAMPLE_ATTRIBUTE>\n")
+			xmlfile.write("<TAG>collection date</TAG>\n<VALUE>"+_xml(collectionDate)+"</VALUE>\n</SAMPLE_ATTRIBUTE>\n</SAMPLE_ATTRIBUTES>\n</SAMPLE>\n</SAMPLE_SET>\n")
 			xmlfile.close()
 			runner.run("curl", "-u", settings.username+":"+settings.password, "-F", "SUBMISSION=@submission.xml", "-F", "SAMPLE=@"+alias+"_sample.xml", enasubmit.dropbox_url(settings.test_submission), stdout=sampleName+"_sampleReceipt.txt")
 			accession = enasubmit.receipt_accession(sampleName+"_sampleReceipt.txt", ["ERS", "SRS", "DRS"])

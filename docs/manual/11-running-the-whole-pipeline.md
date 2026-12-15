@@ -26,8 +26,6 @@ ENA submission isn't part of the run: it publishes data, so it stays a [delibera
 - **The host genome's bowtie2 index**, to remove human reads ([chapter
   4](04-reads-filtering.md#host-reference-bowtie2-index)). Without one, you must say so with
   `--no-host-removal`.
-- **Full paths.** Give every folder and file as a full path, starting with `/`. With a relative path such as
-  `raw/` for the reads, every sample fails with `No such file or directory`.
 - **Names:** the output folder and the samples need [plain
   names](03-launching-and-the-gui.md#naming-output-folders-and-samples), without spaces.
 - **Time:** each test sample took about 11 minutes with 8 threads, nearly all of it in assembly and

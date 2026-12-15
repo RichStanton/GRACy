@@ -1,23 +1,32 @@
--- Links for the PDF (#267). In the chapters a link is a path that works on GitHub; in the one PDF those
--- files aren't there. A link to a chapter (04-reads-filtering.md) becomes a link to its heading in the
--- PDF, one to a heading in it (….md#some-heading) to that heading, and one to another file of the repo
--- (../../operations/…) its page on GitHub. build.sh stops on any link this leaves pointing at a file.
+-- Links for the PDF (#267, #370). In the chapters a link is a path that works on GitHub; in the one PDF
+-- those files aren't there. build.sh reads each chapter on its own (pandoc's --file-scope), so its
+-- headings' ids start with its file's name ("de-novo-assembly.md__warnings") and pandoc already points a
+-- link to a heading (….md#some-heading, or #some-heading in the same chapter) at the right chapter's one,
+-- even where chapters share a heading's name. This filter does the rest: a link to a whole chapter
+-- (04-reads-filtering.md) goes to its title, and one to another file of the repo (../../operations/…) to its
+-- page on GitHub. build.sh stops on any link this leaves pointing at a file, and typst on one to a heading
+-- that isn't there.
 local GITHUB = "https://github.com/RichStanton/GRACy/blob/master/"
 
-local chapters = {}   -- "04-reads-filtering.md" -> its heading's id
-for _, path in ipairs(PANDOC_STATE.input_files) do
-  local file = io.open(path)
-  local title = pandoc.read(file:read("l"), "markdown").blocks[1]
-  file:close()
-  chapters[path:match("[^/]+$")] = title.identifier
-end
-
-function Link(link)
-  local name, anchor = link.target:match("^([^/#]+%.md)#?(.*)$")
-  if chapters[name] then
-    link.target = "#" .. (anchor ~= "" and anchor or chapters[name])
-  elseif link.target:match("^%.%./%.%./") then
-    link.target = GITHUB .. link.target:sub(7)
-  end
-  return link
+function Pandoc(doc)
+  local titles = {}   -- "reads-filtering.md" -> its title's id, "reads-filtering.md__4.-reads-filtering"
+  doc:walk({
+    Header = function(header)
+      local chapter = header.identifier:match("^(.-)__")
+      if header.level == 1 and chapter then
+        titles[chapter] = header.identifier
+      end
+    end,
+  })
+  return doc:walk({
+    Link = function(link)
+      local chapter = link.target:match("^#(.*)$")
+      if chapter and titles[chapter] then
+        link.target = "#" .. titles[chapter]
+      elseif link.target:match("^%.%./%.%./") then
+        link.target = GITHUB .. link.target:sub(7)
+      end
+      return link
+    end,
+  })
 end

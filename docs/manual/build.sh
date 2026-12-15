@@ -7,6 +7,7 @@
 # Both come from the docs env (envs/docs.yml), which install.sh doesn't install: the first run creates it
 # as src/condaDocs from envs/docs.lock with GRACy's Miniforge, and a later run rebuilds it if its
 # packages differ from the lock. DOCS_ENV and CONDA point elsewhere (CI uses its own Miniforge).
+# MANUAL_TYP=path keeps the typst source that pandoc makes there, to see where each link goes.
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out=${1:-$here/_build/GRACy-manual.pdf}
@@ -42,16 +43,21 @@ elif ! { test -x "$docsEnv/bin/pandoc" && matches_lock; }; then
 	fi
 fi
 
-chapters=("$here"/[0-9][0-9]-*.md)
+chapters=()
+for chapter in "$here"/[0-9][0-9]-*.md; do chapters+=("${chapter##*/}"); done
 mkdir -p "$(dirname "$out")"
 # pandoc writes the typst source next to the chapters, so their image paths (img/...) resolve, and
 # typst compiles it with the manual's folder as its root.
 typ="$here/.GRACy-manual.typ"
 trap 'rm -rf "$scratch" "$typ"' EXIT
-"$docsEnv/bin/pandoc" --standalone --from markdown --to typst \
+# --file-scope reads each chapter on its own and starts its headings' ids with its file's name, so chapters
+# can share a heading's name and a link still goes to its own chapter's (#370). pandoc matches a link's file
+# against the names it was given, so it runs in the manual's folder and is given the bare names.
+(cd "$here" && "$docsEnv/bin/pandoc" --standalone --file-scope --from markdown --to typst \
 	--metadata title="GRACy — Genome Reconstruction and Annotation of Cytomegalovirus" \
-	--metadata subtitle="User manual" --toc --toc-depth=1 --lua-filter "$here/pdf-links.lua" \
-	-o "$typ" "${chapters[@]}" || { echo "pandoc failed" >&2; exit 1; }
+	--metadata subtitle="User manual" --toc --toc-depth=1 --lua-filter pdf-links.lua \
+	-o "$typ" "${chapters[@]}") || { echo "pandoc failed" >&2; exit 1; }
+if test -n "$MANUAL_TYP"; then cp "$typ" "$MANUAL_TYP" || exit 1; fi
 # A link to a file would lead nowhere in the PDF (pdf-links.lua turns the chapters' links into its own).
 if dead=$(grep -oE '#link\("[^"]*"' "$typ" | grep -vE '"(https?:|mailto:)'); then
 	echo "These links lead nowhere in the PDF:" >&2

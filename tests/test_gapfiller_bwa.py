@@ -77,7 +77,7 @@ class GracyPassesBwaFromTheRunner(unittest.TestCase):
                                 with self.subTest(file=name, line=line.strip()[:80]):
                                     self.assertIn('"-B", runner.argv("bwa")[0]', line)
                                     self.assertNotIn('"-q"', line)
-        self.assertEqual(sites, 3)
+        self.assertEqual(sites, 2)   # stages 3 and 6 share assemblypipeline.gap_fill since #383; the centre scaffold's
 
 
 if __name__ == "__main__":

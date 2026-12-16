@@ -550,6 +550,16 @@ up to the genome's last base. Each gene's positions in the GFF must spell its CD
 **Exon order** (#342). `test_exon_order.py` moves a gene of two or three exons across position 10,000 or 100,000,
 on both strands and in either pass: its exons must be joined in the genome's order, not sorted as text.
 
+**N blocks close together** (#383). `test_close_n_blocks.py` checks `nblocks.merge_close` (blocks 1, 2, 49 and
+50 bases apart, three in a row, at the genome ends, lowercase, the length kept), that `assemblypipeline.gap_fill`
+gives GapFiller the merged genome and logs each merge, and that all three GapFiller runs merge first. The real
+GapFiller: `src/condaApp/bin/python tests/harness/gapfiller_close_blocks.py [--pairs 8000 --skip 8000]` (~1 min)
+puts a 5-N and an 8-N block 1 to 60 bases apart at 60 sites of Merlin, runs GapFiller on the genome as given
+and merged, and judges each site against Merlin; it fails if a merged site is wrong or lost. At 16,000, 8,000
+and 4,000 pairs none was (as given: 29, 28 and 15 sites wrong or lost). It counts *overlap* separately: one `N`
+between two extensions GapFiller didn't join, a few bases written twice, which happens with any gap. At 2,000
+pairs one site 52 apart is lost either way: a single block there is lost too.
+
 **Consensus evidence** (#321). `test_consensus_evidence.py` runs `varscanFilter.py` on written VCFs (a single-base
 change from 2 reads is kept; an insertion or deletion needs 8 reads and a p-value of at most 0.01), records
 `consensusPortion`'s commands (bowtie2 `-X 1000 --dovetail`, varscan `--p-value 1 --min-coverage 2`), and checks in

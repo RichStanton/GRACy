@@ -34,6 +34,7 @@ import genomeends
 import intermediates
 import pathcheck
 import gapreport
+import nblocks
 import pileupcap
 import endrebuild
 from alignment import PILEUP_PAIRS, bowtie2_index, align_pe
@@ -136,6 +137,16 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	remove_files("test*")
 	remove_files("*.dict")
 	return atCap
+
+def gap_fill(runner, installationDirectory, genome, insertSize, threads, logFile):
+	"""GapFiller on `genome`, which it reads from the working folder, with the assembly reads. N blocks fewer
+	than nblocks.MIN_APART bases apart are merged first, each merge logged (#383)."""
+	for merge in nblocks.merge_file(genome, SeqIO):
+		logFile.write(nblocks.log_line(merge))
+	with open("gapfillerlib.txt", "w") as gfFile:
+		gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
+	runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", genome, "-T", threads)
+
 
 def bwaPE(reference,read1,read2,alName,numThreads,editDist,runner):
 	installationDirectory = runner.installation_directory
@@ -311,7 +322,10 @@ def _scaffold(s):
 
 		log("*  Aligning contigs to reference")
 
-		runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, threads, s.settings.memory_gb)
+		centre = runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, threads, s.settings.memory_gb)
+		for line in (centre or "").splitlines():   # its N block merges (#383)
+			if line.startswith(nblocks.LOG_START):
+				logFile.write(line+"\n")
 		shutil.copy("newFinalScaffold.fasta", "longestScaffold.fasta")
 
 		log("*  Filling gaps from existing sequences")
@@ -330,10 +344,7 @@ def _scaffold(s):
 
 			log("*  Filling gaps with existing sequences")
 
-			gfFile = open("gapfillerlib.txt","w")
-			gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
-			gfFile.close()
-			runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", "filledGenome.fasta", "-T", threads)
+			gap_fill(runner, installationDirectory, "filledGenome.fasta", insertSize, threads, logFile)
 			shutil.move("finalScaffold.fasta", "finalScaffold.fasta_beforeGapfilling")
 			shutil.copy("standard_output/standard_output.gapfilled.final.fa", "./finalScaffold.fasta")
 
@@ -644,10 +655,7 @@ def _final_consensus(s):
 				runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
 				insertSize = insert_size("insert_size_metrics.txt")
 				log(insertSize)
-				gfFile = open("gapfillerlib.txt","w")
-				gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
-				gfFile.close()
-				runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", "newGenome2.fasta", "-T", threads)
+				gap_fill(runner, installationDirectory, "newGenome2.fasta", insertSize, threads, logFile)
 				shutil.copy("./standard_output/standard_output.gapfilled.final.fa", "newGenome2.fasta")
 				for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 					newGenome2seq = str(seq_record.seq)

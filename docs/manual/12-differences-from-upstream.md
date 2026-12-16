@@ -116,6 +116,9 @@ the same inputs where you rely on them:
   `merlin` at 10-fold, now 2 ([How much coverage is
   enough?](06-de-novo-assembly.md#how-much-coverage-is-enough)). An insertion or deletion still needs 8
   reads.
+- **Blocks of `N` close together are joined before gap filling.** Upstream GRACy's gap filling could drop
+  the bases between two blocks fewer than about 35 bases apart, or write some twice, so the genome could be a
+  few bases short or long there ([Gaps left open](06-de-novo-assembly.md#gaps-left-open)).
 
 ### Annotation
 

@@ -68,6 +68,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   with its position in the delivered genome. A
   genome's first and last few bases, where reads always run out (under 100 bp), aren't gaps. (Not
   "low-coverage range", "N range" or "region"; not "refined" or "filled".)
+- **N block**: a run of `N` in a genome, standing for sequence the assembly doesn't know; its length is
+  an estimate. Gap filling (stages 3 and 6) works on N blocks, and a **gap** left open is delivered as one.
+  Two N blocks fewer than 50 bases apart are joined into one before gap filling (#383). (Not "N range" or
+  "N run".)
 - **Low-coverage stretch**: a part of a genome that fewer than 10 reads cover. In assembly, the delivered
   genome, counting the assembly reads or the fill reads, whichever are more (#297); it is listed beside the
   genome and is `N` in the **masked copy**. A **gap** is what stage 5 finds and tries to close (fewer than 3

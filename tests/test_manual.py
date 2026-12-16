@@ -134,6 +134,30 @@ class TheReadme(unittest.TestCase):
                 self.assertIn(text, read("docs", "manual", chapter))
 
 
+class TheCitation(unittest.TestCase):
+    """How to cite GRACy (#380): the original paper and this fork, the same in CITATION.cff and chapter 1."""
+
+    DOI = "10.1093/ve/veaa099"
+    REPO_URL = "https://github.com/RichStanton/GRACy"
+
+    def test_citation_cff_names_the_paper_first_and_this_fork(self):
+        cff = read("CITATION.cff")
+        self.assertRegex(cff, r'(?m)^cff-version: 1\.2\.0$')
+        self.assertRegex(cff, r'(?m)^repository-code: "?%s"?$' % re.escape(self.REPO_URL))
+        preferred = cff.split("preferred-citation:", 1)[1].split("\nreferences:", 1)[0]
+        self.assertIn(self.DOI, preferred)
+        self.assertIn("Virus Evolution", preferred)
+        self.assertIn(self.DOI, cff.split("\nreferences:", 1)[1])
+
+    def test_chapter_1_gives_both_and_the_readme_links_it(self):
+        chapter = read("docs", "manual", "01-what-gracy-is.md")
+        self.assertIn("citing-gracy", anchors(chapter))
+        section = chapter.split("## Citing GRACy", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("https://doi.org/" + self.DOI, section)
+        self.assertIn(self.REPO_URL, section)
+        self.assertIn("(docs/manual/01-what-gracy-is.md#citing-gracy)", read("README.md"))
+
+
 class TheDocsEnv(unittest.TestCase):
     def test_pandoc_and_typst_from_conda_forge_in_an_explicit_lock(self):
         self.assertRegex(read("envs", "docs.yml"), r"(?m)^\s*-\s*pandoc=")

@@ -65,3 +65,19 @@ GRACy was created by Salvo Camiolo, and the original is at
 [a fork](https://github.com/RichStanton/GRACy) of it, maintained separately.
 [Chapter 12](12-differences-from-upstream.md) is for readers who know the original. GRACy is free
 software under the GPL-3.0 licence (`license.txt`).
+
+## Citing GRACy
+
+If you use GRACy in a publication, please cite both the paper that describes GRACy and this fork, the
+version you used:
+
+- Camiolo S, Suárez NM, Chalka A, Venturini C, Breuer J, Davison AJ. GRACy: A tool for analysing human
+  cytomegalovirus sequence data. *Virus Evolution* 7(1): veaa099 (2021).
+  [https://doi.org/10.1093/ve/veaa099](https://doi.org/10.1093/ve/veaa099)
+- GRACy — Genome Reconstruction and Annotation of Cytomegalovirus, the fork at
+  [https://github.com/RichStanton/GRACy](https://github.com/RichStanton/GRACy). Give the date you
+  downloaded it, or the output of `git log -1 --format='%h %cs'` in the GRACy folder, which names the exact
+  version.
+
+The paper describes the original GRACy. Where your results depend on something this fork changed
+([chapter 12](12-differences-from-upstream.md)), cite the fork for it.

@@ -29,6 +29,12 @@ to date.` If it says that the installation is INCOMPLETE instead, run `bash inst
 [Launching and the GUI](docs/manual/03-launching-and-the-gui.md) covers running your first batch. To try
 GRACy without your own data, use the simulated reads in `testDataset/reads/`.
 
+## Citing GRACy
+
+If you use GRACy in a publication, please cite both the original GRACy paper and this repository:
+[Citing GRACy](docs/manual/01-what-gracy-is.md#citing-gracy) gives both. GitHub's **Cite this repository**
+button, from [`CITATION.cff`](CITATION.cff), gives them in APA and BibTeX.
+
 ## Help
 
 Report a problem or ask a question in [Issues](https://github.com/RichStanton/GRACy/issues). Developers:

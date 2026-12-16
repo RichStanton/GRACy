@@ -13,6 +13,12 @@ parser.add_argument("-p","--installationDirectory",required=False,help="Full pat
 parser.add_argument("-t","--threads",required=False,default="1",help="Threads for indel validation")
 
 
+# Without -g: the evidence an insertion or deletion needs, as varscan's defaults set it (--min-coverage 8 reads
+# of base quality 15 or more, its DP; a p-value of 0.01, whatever its help says). The varscan step that feeds
+# this script asks for less, so that a single-base change needs only 2 reads (#321, ADR-0012).
+INDEL_MIN_READS = 8
+INDEL_MAX_P = 0.01
+
 args = vars(parser.parse_args())
 inputFile = args['input']
 outputFile = args['output']
@@ -136,6 +142,10 @@ while True:
 
 		
 	else:
+		# info: GT:GQ:SDP:DP:RD:AD:FREQ:PVAL:... RD reads show the current base, AD the new one.
+		indel = len(fields[3]) > 1 or len(fields[4]) > 1
+		if indel and (int(info[3]) < INDEL_MIN_READS or float(info[7]) > INDEL_MAX_P):
+			continue   # varscan runs with --min-coverage 2 --p-value 1 (#321); an indel keeps its old evidence
 		if int(info[5]) > int(info[4]): #the alternate allele has a highe number of reads than the reference allele
 			outfile.write(line+"\n")
 

@@ -20,8 +20,9 @@ Each sample goes through six stages:
 3. **Scaffolding.** The pieces are put in order along the Merlin reference. Where two pieces don't meet,
    GRACy looks for a published HCMV genome that your reads match there, and uses its sequence *only at
    positions your own reads cover*. All other unknown bases are written as `N`.
-4. **First consensus.** The reads are aligned to the draft, and each position gets the base that most of
-   the reads carry. This replaces anything borrowed in stage 3 that differs from your sample.
+4. **First consensus.** The reads are aligned to the draft, and a base is changed where at least 2 reads
+   show another base and more reads show it than the current one. An insertion or deletion needs at least
+   8 reads. This replaces anything borrowed in stage 3 that differs from your sample.
 5. **Refine assembly.** GRACy looks for **gaps**, which are stretches that fewer than 3 reads cover. It
    tries to close each one by building across it with the **fill reads** (below).
 6. **Final consensus.** The two ends of the genome are rebuilt, and the consensus is made again. The
@@ -301,12 +302,14 @@ four were 235,645 bases long, and none had an `N`:
 |:---|:---|:---|:---|:---|
 | 121 | 0 | 0 | 0 | 0 |
 | 39 | 0 | 0 | 0 | 0 |
-| 19 | 0 | 2 | 740 (0.3%) | 0 |
-| 10 | 8 | 46 | 103,826 (44.1%) | 34 |
+| 19 | 0 | 0 | 740 (0.3%) | 0 |
+| 10 | 8 | 2 | 103,828 (44.1%) | 2 |
 
-So a complete-looking genome at low coverage can still have mistakes. The warning tells you that a sample
-is thin, but the list doesn't hold every wrong base: at 19-fold it has neither of the two. Treat a sample
-with this warning as one to check, or to sequence again, and not only at the listed positions. These are
+So a complete-looking genome at low coverage can still have mistakes, and they are where the reads are
+thinnest: here both were in the list. That holds less well in real samples. Where a sample's reads disagree
+with each other, a base can be wrong even though 10 or more reads cover it, so the list doesn't hold every
+wrong base. Treat a sample with this warning as one to check, or to sequence again, and not only at the
+listed positions. These are
 also ideal reads, spread evenly. In real samples some regions get far fewer reads
 than the average, so look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads
 filtering as well.
@@ -395,9 +398,9 @@ files beside it show where they are:
   would matter more than a missing one, such as when you compare strains base by base. For annotation and SNP
   calling, use the normal genome: the `N` would break genes.
 
-The list and the masked copy show where the evidence is thinnest, not every mistake. In our
-[thinned samples](#how-much-coverage-is-enough) some wrong bases had 10 or more reads, so they aren't
-listed, and the masked copy still has them.
+The list and the masked copy show where the evidence is thinnest, not every mistake. A base can be
+wrong where 10 or more reads cover it, if they disagree ([How much coverage is
+enough?](#how-much-coverage-is-enough)), so it isn't listed, and the masked copy still has it.
 
 Duplicate reads aren't counted. The fill reads are counted too, so a gap that they closed isn't listed. The
 first and last few bases aren't listed either, because reads always run out there.

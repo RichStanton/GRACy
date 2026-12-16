@@ -3,7 +3,7 @@
 Architecture Decision Records — append-only. A decision earns an ADR if it gates work or a future
 reader would otherwise have to reverse-engineer it from code/PRs.
 
-Next free number: **ADR-0012**.
+Next free number: **ADR-0013**.
 
 Use `_template.md` as the starting point for a new record.
 
@@ -20,3 +20,4 @@ Use `_template.md` as the starting point for a new record.
 - [ADR-0009](ADR-0009-markdown-user-manual.md) — A Markdown user manual in `docs/manual/`, built to PDF with pandoc and typst from a docs env, scripted offscreen screenshots, kept current in the PR that changes behaviour (accepted, 2026-12-11; #118). Addendum 2026-12-11: the env is `envs/docs.yml`; the Tkinter launcher can't be captured offscreen (#266). Addendum 2026-12-12: it is grabbed from a private Xvfb (#267).
 - [ADR-0010](ADR-0010-assembly-memory-is-a-limit.md) — Assembly's memory setting is a limit, given to SPAdes and the read normalisation; the threads setting reaches every step; jellyfish starts at `-s 10M` (accepted, 2026-12-13; #298; supersedes ADR-0003). Addendum 2026-12-14: stage 1 no longer holds the reads (#323).
 - [ADR-0011](ADR-0011-resume-from-a-run-record.md) — A stopped whole-pipeline run is resumed by whole stages, from an append-only run record (`run_state.jsonl`); one GRACy version per run by default (accepted, 2026-12-14; #236).
+- [ADR-0012](ADR-0012-consensus-corrections-from-two-reads.md) — A consensus correction of one base needs 2 reads; insertions and deletions keep varscan's default evidence; the correction alignments count pairs up to 1,000 bases apart and reads that run past each other (`-X 1000 --dovetail`) (accepted, 2026-12-15; #321; #344 to share).

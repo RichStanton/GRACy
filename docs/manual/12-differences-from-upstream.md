@@ -110,6 +110,12 @@ the same inputs where you rely on them:
 - **Leave intermediate files = No** removes the files of every stage, not only the third.
 - **The consensus counts up to 8,000 reads** at a position, not 250, and the same reads always give the
   same genome.
+- **At low coverage the consensus corrects a base from 2 reads**, and counts read pairs up to 1,000 bases
+  apart and pairs whose reads overlap past each other. Upstream GRACy needed about 5 reads that agreed, and
+  left many pairs out, so a thin sample's genome kept bases that most of its reads contradicted: 46 in
+  `merlin` at 10-fold, now 2 ([How much coverage is
+  enough?](06-de-novo-assembly.md#how-much-coverage-is-enough)). An insertion or deletion still needs 8
+  reads.
 
 ### Annotation
 

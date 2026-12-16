@@ -1,0 +1,63 @@
+cff-version: 1.2.0
+message: >-
+  If you use GRACy in a publication, please cite both the original GRACy paper (the preferred
+  citation below) and this repository, the fork of GRACy that you used.
+title: "GRACy: Genome Reconstruction and Annotation of Cytomegalovirus (fork)"
+type: software
+authors:
+  - family-names: Camiolo
+    given-names: Salvatore
+  - family-names: Stanton
+    given-names: Rich
+repository-code: "https://github.com/RichStanton/GRACy"
+license: GPL-3.0-only
+keywords:
+  - human cytomegalovirus
+  - genome assembly
+  - genome annotation
+  - genotyping
+  - bioinformatics
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Camiolo
+      given-names: Salvatore
+    - family-names: Suárez
+      given-names: Nicolás M.
+    - family-names: Chalka
+      given-names: Antonia
+    - family-names: Venturini
+      given-names: Cristina
+    - family-names: Breuer
+      given-names: Judith
+    - family-names: Davison
+      given-names: Andrew J.
+  title: "GRACy: A tool for analysing human cytomegalovirus sequence data"
+  journal: Virus Evolution
+  volume: 7
+  issue: "1"
+  start: veaa099
+  year: 2021
+  doi: 10.1093/ve/veaa099
+references:
+  - type: article
+    authors:
+      - family-names: Camiolo
+        given-names: Salvatore
+      - family-names: Suárez
+        given-names: Nicolás M.
+      - family-names: Chalka
+        given-names: Antonia
+      - family-names: Venturini
+        given-names: Cristina
+      - family-names: Breuer
+        given-names: Judith
+      - family-names: Davison
+        given-names: Andrew J.
+    title: "GRACy: A tool for analysing human cytomegalovirus sequence data"
+    journal: Virus Evolution
+    volume: 7
+    issue: "1"
+    start: veaa099
+    year: 2021
+    doi: 10.1093/ve/veaa099

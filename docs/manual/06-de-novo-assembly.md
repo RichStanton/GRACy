@@ -381,6 +381,20 @@ have replaced that sequence, so a position can also read:
 show. In the 10-fold sample above, all 8 gaps have bases and not `N`. The [masked copy](#low-coverage) has
 `N` in all 8, but in the three longest only in the parts that fewer than 10 reads cover.
 
+**Blocks of `N` close together are joined first.** Stages 3 and 6 try to fill each block of `N` from the
+reads, with a tool called GapFiller. GapFiller mishandles two blocks close together: it can drop the bases
+between them, or write some twice, and that can upset the gaps after them too. So two blocks fewer than 50
+bases apart are joined into one block of the same length first, and the log says so:
+
+```
+N blocks at 230615-230616 and 230619-230629, 2 bases apart, joined into one before gap filling (GapFiller mishandles blocks this close)
+```
+
+The few bases between the blocks become `N`, and GapFiller then fills what it can from the reads. The
+positions are in the genome as it was at that point, so they can differ a little from the delivered
+genome's. A line ending `of the scaffold across the central repeats` comes from stage 3's separate
+assembly of the middle of the genome, and its positions are in that piece.
+
 To close a gap, you need reads that cover it. Try fill reads that were filtered less strictly, or
 sequence the sample more deeply. If the gap falls in a gene you are interested in, don't rely on that
 gene.

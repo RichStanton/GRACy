@@ -348,6 +348,17 @@ correction alignments (each portion and the whole-genome pass) use bowtie2 `-X 1
 (`alignment.PILEUP_PAIRS`): with bowtie2's defaults, mpileup left out pairs over 500 bases apart and pairs whose
 reads run past each other, up to 72% of a clinical sample's pairs. The other alignments keep bowtie2's defaults.
 
+**N blocks close together are merged before gap filling** (#383). GapFiller (v1.11) runs three times: on
+stage 3's scaffold across the central repeats (`createCenterScaffold.py`), on stage 3's genome and on stage 6's
+(`assemblypipeline.gap_fill`). It cuts 10 bases from each side of every N block. Two blocks up to 20 bases
+apart lost the bases between them; further apart, up to 35 at 4-fold, sequence was repeated or lost; and the
+damage threw off gaps further along the genome. So `nblocks.merge_close` first merges blocks fewer than 50
+bases apart into one block of the same length, and each merge gets a `logFile.log` line (the centre scaffold's
+are printed by its script and copied over). #321's 2-read corrections made such blocks more likely: they can
+fill a few bases inside a block. Two other GapFiller faults remain: a gap within a few hundred bases of the
+genome's start loses or garbles the start (#384), and two extensions that overlap but aren't joined leave one
+`N` with a few bases written twice.
+
 **Repeat copies that differ are not kept apart** (#278). The consensus decides each position alone:
 `varscanFilter.py` keeps an SNV only when more reads carry the alternate base than the reference one
 (`AD > RD`). In stage 4 the scaffold usually holds one copy of a repeat, so both copies' reads pile onto

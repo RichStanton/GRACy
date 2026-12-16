@@ -56,10 +56,19 @@ pairs count. Those left in the simulated samples are all in #297's low-coverage 
 - **Mixed samples:** a lower limit could switch bases between strains. In a 50:50 mix of `merlin` and
   `merlinVar`, bases matching neither went from 6 to 1, with no sign of more switching.
 
+Measured again on the built change (2026-12-16), each sample assembled in full on `master` and on the branch:
+six thinned simulated samples 108 wrong bases to 10 (outside `merlinVar`'s repeats), none made wrong; the
+mix 7 bases matching neither strain to 0, switches 1,022 to 1,020; `merlin` at 39- and 121-fold unchanged
+(byte-identical at 121); five clinical samples at about 25-fold 165 to 49, none made wrong.
+
 ## Consequences
 
-- Full-depth samples barely move: `merlin` is byte-identical; `merlinVar` changes in its terminal repeats.
-  Goldens that move are re-recorded in #321's PR, each change listed.
+- Full-depth samples barely move: `merlin` is byte-identical; `merlinVar` changes at 45 bases, all in its
+  terminal repeats. The coverage-gap and missing-end goldens gain 1 and 2 corrected bases. All re-recorded in
+  #321's PR.
+- Two reads can now fill bases inside a block of `N` that a gap left. Stage 6's GapFiller then sees two
+  shorter blocks and may re-size them (in one thinned sample the gap came out 3 bases shorter than the
+  reference). The gap is still reported, and its length was a guess before.
 - SNP calling aligns the same way and leaves out the same pairs (#344). It uses `alignment.PILEUP_PAIRS` too,
   and records its own measurements here as an addendum.
 - Bases with 1 read are still not corrected, and #297's low-coverage list remains the way to find them.

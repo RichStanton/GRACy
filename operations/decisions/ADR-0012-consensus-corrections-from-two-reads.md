@@ -69,6 +69,29 @@ mix 7 bases matching neither strain to 0, switches 1,022 to 1,020; `merlin` at 3
 - Two reads can now fill bases inside a block of `N` that a gap left. Stage 6's GapFiller then sees two
   shorter blocks and may re-size them (in one thinned sample the gap came out 3 bases shorter than the
   reference). The gap is still reported, and its length was a guess before.
-- SNP calling aligns the same way and leaves out the same pairs (#344). It uses `alignment.PILEUP_PAIRS` too,
-  and records its own measurements here as an addendum.
+- SNP calling had the same fault: lofreq leaves out the pairs bowtie2 calls improper. It aligns with
+  `alignment.PILEUP_PAIRS` too (#344); its measurements are in the addendum below.
 - Bases with 1 read are still not corrected, and #297's low-coverage list remains the way to find them.
+
+## Addendum: SNP calling (#344, 2026-12-15)
+
+SNP calling's bowtie2 runs with `--end-to-end` and `alignment.PILEUP_PAIRS` (PR #375), so lofreq counts pairs up
+to 1,000 bases apart and pairs whose reads run past each other. With bowtie2's defaults it left out about half
+the pairs. The SNP-calling thresholds are unchanged; only the reads they see change.
+
+Measured as the module runs, `master` run with the options taken out (it reproduced chapter 8's numbers exactly):
+
+| Test data | Before | After |
+|---|---|---|
+| Median usable reads, full `merlinVar` | 58 | 114 |
+| Every 4th pair (32-fold): known SNPs found, of 3,893 | 3,761 | 3,893 |
+| Every 8th pair (16-fold) | 1,068 | 3,671 |
+| 5% mixture: known SNPs found | 1,621 | 3,093 |
+| 2% / 1% mixture | 291 / 66 | 767 / 121 |
+| Time, 1 / 8 threads | 52 s / 26 s | 58 s / 30 s |
+
+- No mixture gave a false SNP. The goldens kept all 3,893 known SNPs and gained 3 calls, all in the repeats.
+- In five clinical samples (A, B, F, G, H), 100,000 virus pairs each, judged against each sample's own
+  genome: calls rose in four and held in one. A lost 2 of 120 calls and F 9 of 281. At those 11 sites the SNP
+  reads are the same as before; a few more reference reads took the borderline calls under lofreq's
+  threshold. The maintainer accepted these losses.

@@ -60,9 +60,7 @@ The reads must be uncompressed for every module except ENA submission, which nee
 
 ### Naming output folders and samples
 
-Your input files can be in any folder and have any name, except in [SNP
-calling](08-snp-calling.md#the-reads), which needs plain names for those too. For output folders and sample
-names, use only:
+Your input files can be in any folder and have any name. For output folders and sample names, use only:
 
 - letters without accents
 - digits

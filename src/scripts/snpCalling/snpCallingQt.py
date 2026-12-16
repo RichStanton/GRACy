@@ -10,6 +10,7 @@ from PyQt5 import QtCore, QtGui, QtWidgets
 from PyQt5.QtWidgets import QFileDialog 
 from PyQt5.QtWidgets import QMessageBox
 import sys,os
+import dataclasses
 
 # GRACy's bundled conda bins must be on PATH before any tool runs (issue #33):
 # tools are invoked by absolute path, but wrappers such as varscan shell out to a
@@ -20,6 +21,7 @@ from toolpath import ensure_tool_path
 import uiscale
 # The pipeline runs headless in utils/snpcallingpipeline.py (#135, ADR-0007); this window is a thin layer over it.
 import snpcallingpipeline
+import scratchfolder
 # The batch runs off the GUI thread (#140, as #126 does for assembly).
 import qtbatch
 from readpairs import accepted_names, get_prefix, pair_reads
@@ -266,7 +268,7 @@ class Ui_Form(object):
 			cds_fasta=self.cdsFileEntry.text(),
 			batch_dir=self.outputFolderEntry.text(),
 			installation_directory=self.installationDirectory,
-			scratch_dir=os.getcwd())
+			scratch_dir=None)   # the batch's own, made when it starts (job)
 		problems = snpcallingpipeline.check_inputs(self.onlyfiles, settings)
 		if problems:
 			msg = QMessageBox()
@@ -279,7 +281,12 @@ class Ui_Form(object):
 			return
 
 		def job(log, on_sample):
-			return snpcallingpipeline.call_snps_batch(self.onlyfiles, settings, log=log, on_sample=on_sample)
+			# Never the folder GRACy was started from: a fresh one inside the output folder, removed when the
+			# batch ends, finished or crashed, with a failed sample's temp folder (#341, as #144).
+			with scratchfolder.fresh(settings.batch_dir, "snpcalling") as scratch:
+				return snpcallingpipeline.call_snps_batch(
+					self.onlyfiles, dataclasses.replace(settings, scratch_dir=scratch),
+					log=log, on_sample=on_sample)
 
 		self.batch = qtbatch.Batch(job)
 		self.batch.line.connect(self.showLine)

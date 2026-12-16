@@ -49,7 +49,7 @@ class InputCheckWiring(unittest.TestCase):
         self.assertChecksFirst(source(os.path.join("utils", "snpcallingpipeline.py")),
                                "check_pair(read1, read2)",
                                after="ctx.logFile = logFile",
-                               before="os.makedirs(sampleTempFolder, exist_ok=True)")
+                               before="os.makedirs(TEMP)")
 
     def test_assembly_checks_both_read_pairs_its_conf_names(self):
         """The conf names the reads to assemble and the reads stage 5 fills gaps with; both are

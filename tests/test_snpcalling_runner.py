@@ -40,7 +40,7 @@ class Deliverables(unittest.TestCase):
         self.src = open(PIPELINE).read()
 
     def test_bam_lofreq_used_is_indexed_and_delivered(self):
-        marked = 'sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam"'
+        marked = 'TEMP+"/sample_markedDuplicates.bam"'   # plain names inside the temp folder (#341)
         self.assertIn('runner.run("samtools", "index", %s)' % marked, self.src)
         self.assertIn('shutil.move(%s, os.path.join(outputFolder, sampleName+"_alignment_sorted.bam"))' % marked, self.src)
         self.assertIn('shutil.move(%s+".bai", os.path.join(outputFolder, sampleName+"_alignment_sorted.bam.bai"))' % marked,
@@ -49,18 +49,18 @@ class Deliverables(unittest.TestCase):
     def test_bam_is_indexed_before_lofreq(self):
         """With Deduplication = No nothing indexed the BAM, and `lofreq call-parallel` needs an index:
         it exited 1 ("fail to load the index"), hidden by os.system before #48, so No never called SNPs."""
-        index = self.src.index('runner.run("samtools", "index", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")')
+        index = self.src.index('runner.run("samtools", "index", TEMP+"/sample_markedDuplicates.bam")')
         self.assertLess(index, self.src.index('runner.run("lofreq", "call-parallel"'))
-        self.assertGreater(index, self.src.index('sampleName+"_alignment_sorted.bam", sampleTempFolder+"/"+sampleName+"_markedDuplicates.bam")'))
+        self.assertGreater(index, self.src.index('os.replace(TEMP+"/sample_alignment_sorted.bam", TEMP+"/sample_markedDuplicates.bam")'))
 
     def test_snp_table_is_delivered_per_sample(self):
-        self.assertIn('shutil.move(sampleTempFolder+"/file2Plot_snpTable.txt", '
+        self.assertIn('shutil.move(TEMP+"/file2Plot_snpTable.txt", '
                       'os.path.join(outputFolder, sampleName+"_snpTable.txt"))', self.src)
 
     def test_no_relative_output_folder_or_optional_moves(self):
         self.assertNotIn('"./"+outputFolderText', self.src)
         self.assertNotIn("leftovers", self.src)
-        self.assertNotIn('if os.path.isfile(sampleTempFolder+"/"+sampleName+"_alignment_sorted.bam")', self.src)
+        self.assertNotIn('if os.path.isfile(TEMP+"/sample_alignment_sorted.bam")', self.src)
 
 
 if __name__ == "__main__":

@@ -160,6 +160,10 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   calls changed, within the limits the maintainer approved in advance. `merlin` still has no calls.
   `merlinVar` still finds all 3,893 known SNPs, gained 3 calls in the repeats (1013, 194733, 197276) and
   lost none; the typical depth at a known SNP rose from 64 to 125 reads. `--read-length 100` gives 3,922.
+  Since #341 the tools see plain names in the sample's temp folder (`sample_tempFolder/sample_…`), which
+  the BAMs' `@PG` lines and lofreq's `##source` name; `fingerprints()` maps them back to the names before
+  (`<sample>_4864985345_tempFolder/<sample>_…`), so the goldens didn't change. `--via-window` also checks
+  that the folder the window was started from (the run's `work/`) is empty afterwards.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it
@@ -547,7 +551,12 @@ fail at the reference index, drive the batch (`<sample>_FAILED` markers, `batch_
 order, `on_sample`, the temp folder in the scratch folder) and each of `check_inputs()`'s five checks, in
 order. `test_snpcalling_window.py` drives the window offscreen with `call_snps_batch` replaced by fakes,
 which run on the window's worker thread (#140): the window keeps answering, its 13 inputs are disabled
-and closing is refused while the batch runs, and a crash is reported in the log and on the terminal.
+and closing is refused while the batch runs, and a crash is reported in the log and on the terminal. Each
+batch works in a fresh `.scratch_snpcalling_*` folder inside the output folder, removed when it ends, so
+nothing is left where GRACy was started (#341). `test_snpcalling_any_name.py` runs SNP calling with the
+real tools (about 15 s) on reads named `s 1 (x)&[y]é` in a folder `a b (1)é`, a genome
+`g h(1)&'[é].fasta` and an output folder whose name holds every character `test_path_characters.py`
+tries: the sample completes, its results are named after it, and its VCF names the user's genome (#341).
 
 **The headless reads filtering pipeline** (#133). `test_readsfilteringpipeline.py` runs `filter_batch()`
 with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,

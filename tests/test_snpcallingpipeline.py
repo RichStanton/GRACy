@@ -172,7 +172,7 @@ class ABatch(Batch):
         self.assertEqual((results[0].ok, results[0].stage), (False, "reference index"))
         self.assertEqual(os.getcwd(), self.caller)
         self.assertEqual(os.listdir(self.caller), [])
-        self.assertEqual(os.listdir(self.scratch), ["a_4864985345_tempFolder"])
+        self.assertEqual(os.listdir(self.scratch), ["sample_tempFolder"])   # plain names inside (#341)
 
     def test_the_callers_folder_is_given_back_when_the_batch_raises(self):
         def boom(pair):   # Ctrl-C still stops the run: the batch catches only Exception
@@ -292,7 +292,7 @@ class TheReferenceIsIndexedAsACopy(FakeTools):
         self.assertEqual(len(faidx), 1)   # the second, after lofreq, is gone
         self.assertEqual(len(lofreq), 1)
         copy = faidx[0][2]
-        self.assertEqual(copy, "a_4864985345_tempFolder/merlin.fasta")
+        self.assertEqual(copy, "sample_tempFolder/reference.fasta")   # any genome name works (#341)
         self.assertEqual(lofreq[0][lofreq[0].index("-f") + 1], copy)
         for c in faidx + lofreq:
             self.assertNotIn(self.reference, c)
@@ -377,8 +377,8 @@ class PolyTailsAreCutInProcess(FakeTools):
         with open(self.calls) as fh:
             (bowtie2,) = [line.split()[1:] for line in fh if line.startswith("bowtie2 ")]
         reads = [bowtie2[bowtie2.index(flag) + 1] for flag in ("-1", "-2")]
-        self.assertEqual(reads, ["a_4864985345_tempFolder/a_polytails_1.fastq",
-                                 "a_4864985345_tempFolder/a_polytails_2.fastq"])
+        self.assertEqual(reads, ["sample_tempFolder/sample_polytails_1.fastq",
+                                 "sample_tempFolder/sample_polytails_2.fastq"])
         with open(os.path.join(self.scratch, reads[0])) as fh:
             self.assertEqual(fh.read(), "@r1/1\n%s\n+\n%s\n" % (kept, "I" * 96) + short)
         with open(self.out("a_logFile.txt")) as fh:

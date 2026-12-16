@@ -75,6 +75,28 @@ def _link_reads(read1, read2, logFile):
 	return links[0], links[1]
 
 
+# What the sample's log says about duplicates (#340): how many pairs picard marked, or that none were.
+DUPLICATES_KEPT = "duplicates: kept, none marked (Perform deduplication: No)"
+
+
+def duplicates_line(metrics_path):
+	"""The log's line from picard MarkDuplicates' metrics: the pairs it marked, of the pairs it examined
+	(both reads aligned), summed over its libraries. lofreq ignores the marked pairs."""
+	with open(metrics_path) as fh:
+		lines = fh.read().splitlines()
+	start = next(i for i, line in enumerate(lines) if line.startswith("## METRICS CLASS")) + 1
+	columns = lines[start].split("\t")
+	pairs = marked = 0
+	for line in lines[start+1:]:
+		if not line.strip():
+			break
+		row = dict(zip(columns, line.split("\t")))
+		pairs += int(row["READ_PAIRS_EXAMINED"])
+		marked += int(row["READ_PAIR_DUPLICATES"])
+	share = " (%.1f%%)" % (100.0 * marked / pairs) if pairs else ""
+	return "duplicates: {:,} of {:,} pairs{} marked and ignored".format(marked, pairs, share)
+
+
 @dataclass(frozen=True)
 class RunSettings:
 	"""How a batch runs: what the window's fields set (#135). The pairs are the batch's other input."""
@@ -166,20 +188,15 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	runner.run("trim_galore", "--path_to_cutadapt", runner.argv("cutadapt")[0], "--paired", "-q", "0", read1, read2, "-o", TEMP)
 	prefix1, prefix2 = (os.path.splitext(os.path.basename(path))[0] for path in (read1, read2))
 
-	log("*  *  Performing deduplication....")
-
-	ctx.stage = "deduplication"
-	with open(TEMP+"/inputFastUniq", "w") as fh:
-		fh.write(TEMP+"/"+prefix1+"_val_1.fq\n"+TEMP+"/"+prefix2+"_val_2.fq\n")
-	runner.run("fastuniq", "-i", TEMP+"/inputFastUniq", "-t", "q", "-o", TEMP+"/sample_trimmed_dedup_1.fastq", "-p", TEMP+"/sample_trimmed_dedup_2.fastq")
-
 	log("*  Running Prinseq....")
 
 	ctx.stage = "quality filtering (prinseq)"
-	runner.run("prinseq-lite.pl", "-fastq", TEMP+"/sample_trimmed_dedup_1.fastq", "-fastq2", TEMP+"/sample_trimmed_dedup_2.fastq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", TEMP+"/sample_trimmed_dedup_pr")
+	# Straight from trim_galore: fastuniq, which removed every pair with identical sequences whatever
+	# "Perform deduplication" said, is gone; duplicates are picard's alone (#340).
+	runner.run("prinseq-lite.pl", "-fastq", TEMP+"/"+prefix1+"_val_1.fq", "-fastq2", TEMP+"/"+prefix2+"_val_2.fq", "-min_qual_mean", "25", "-trim_qual_right", "30", "-trim_ns_right", "20", "-trim_qual_window", "5", "-trim_qual_step", "1", "-min_len", "80", "-out_bad", "null", "-out_good", TEMP+"/sample_trimmed_pr")
 	# Only a read's poly-G/C tail is cut (#337): trimPolyN.py, which this replaced, cut 40 bases off every read.
 	ctx.stage = "poly-G/C tails"
-	cleaned = [TEMP+"/sample_trimmed_dedup_pr_%d.fastq" % n for n in (1, 2)]
+	cleaned = [TEMP+"/sample_trimmed_pr_%d.fastq" % n for n in (1, 2)]
 	reads = [TEMP+"/sample_polytails_%d.fastq" % n for n in (1, 2)]
 	trimmed = trim_poly_tails(cleaned[0], cleaned[1], reads[0], reads[1]).line()
 	log("*  "+trimmed)
@@ -206,9 +223,13 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 		ctx.stage = "marking duplicates"
 		runner.run("picard", "AddOrReplaceReadGroups", "I="+TEMP+"/sample_alignment_sorted.bam", "O="+TEMP+"/sample_rg_added_sorted.bam", "SO=coordinate", "RGID=id", "RGLB=library", "RGPL=Ilumina", "RGPU=machine", "RGSM=Consensus")
 		runner.run("picard", "MarkDuplicates", "I="+TEMP+"/sample_rg_added_sorted.bam", "O="+TEMP+"/sample_markedDuplicates.bam", "CREATE_INDEX=true", "VALIDATION_STRINGENCY=SILENT", "M="+TEMP+"/output.metrics")
+		duplicates = duplicates_line(TEMP+"/output.metrics")
 
 	else:
 		os.replace(TEMP+"/sample_alignment_sorted.bam", TEMP+"/sample_markedDuplicates.bam")
+		duplicates = DUPLICATES_KEPT
+	log("*  "+duplicates)   # no warning either way (#340)
+	logFile.write(duplicates+"\n")
 	# lofreq call-parallel needs an index. Only picard made one (CREATE_INDEX), so with deduplication off
 	# lofreq failed ("fail to load the index") and, behind os.system, no SNPs were ever called (#82).
 	runner.run("samtools", "index", TEMP+"/sample_markedDuplicates.bam")

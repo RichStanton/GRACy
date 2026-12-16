@@ -164,6 +164,11 @@ manifest in `tests/expected/`. Pure parts are unit-tested in `test_module_smoke.
   the BAMs' `@PG` lines and lofreq's `##source` name; `fingerprints()` maps them back to the names before
   (`<sample>_4864985345_tempFolder/<sample>_…`), so the goldens didn't change. `--via-window` also checks
   that the folder the window was started from (the run's `work/`) is empty afterwards.
+  Both were re-recorded for #340, which removes fastuniq from SNP calling, as approved in advance: with
+  Yes, picard marks the identical pairs fastuniq used to remove, so the calls, their depth and GRACy's
+  frequencies (DP4) are unchanged; only the BAMs and lofreq's QUAL at 11 calls (its own `AF` at 4) moved.
+  With No every pair is kept: the same 3,921 calls in `merlinVar`, depth up by at most 2, frequencies by
+  at most 0.0001. `merlin` still has no calls.
 
 - **Reads filtering** (#69): `bash tests/harness/smoke_readsfiltering.sh --golden tests/expected/smoke_readsfiltering.manifest`
   (~1.5 min). It calls `readsfilteringpipeline.filter_batch` directly, with no window (#133; before, it
@@ -567,6 +572,10 @@ nothing is left where GRACy was started (#341). `test_snpcalling_any_name.py` ru
 real tools (about 15 s) on reads named `s 1 (x)&[y]é` in a folder `a b (1)é`, a genome
 `g h(1)&'[é].fasta` and an output folder whose name holds every character `test_path_characters.py`
 tries: the sample completes, its results are named after it, and its VCF names the user's genome (#341).
+`test_snpcalling_duplicates.py` runs it with the real tools (about 25 s) on 8,000 `merlinVar` pairs, each
+there three times (#340): with No the median usable reads is about three times Yes's, and the log says
+duplicates were kept; with Yes the log's `duplicates:` line, from picard's metrics, says about two thirds
+were marked. On `master` No gave the same depth as Yes: fastuniq removed the copies whatever the setting.
 
 **The headless reads filtering pipeline** (#133). `test_readsfilteringpipeline.py` runs `filter_batch()`
 with no Qt, numpy, matplotlib or toolchain, so it runs in CI: with every step off a sample runs no tool,

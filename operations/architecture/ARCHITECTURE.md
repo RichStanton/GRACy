@@ -479,14 +479,16 @@ worker thread (`utils/qtbatch.py`, as assembly's does since #126), so it stays r
 harness calls `call_snps_batch()` directly, or through the window with `--via-window`.
 
 **What it does:**
-- Cleans the reads (trim_galore, fastuniq, prinseq), then cuts each read's **poly-G/C tail** and nothing else
+- Cleans the reads (trim_galore, prinseq), then cuts each read's **poly-G/C tail** and nothing else
   (`utils/polytails.py`, in-process, #337), dropping pairs with a read under 80 afterwards; one line in the
   sample's log says how many. Until #337, `trimPolyN.py` also cut the last 40 bases of every read, so reads
   under 120 bases gave no SNPs
 - Aligns the reads to the chosen reference (Bowtie2, end to end, `alignment.PILEUP_PAIRS`: `-X 1000 --dovetail`, as
   assembly's consensus does, #321/#344, ADR-0012). With bowtie2's defaults (500 bases, no dovetailing) lofreq
   left out about half the test pairs
-- Marks duplicates (picard) unless deduplication is off; fastuniq runs either way
+- Marks duplicates (picard) unless deduplication is off, so the setting is picard's alone (#340: fastuniq
+  removed identical pairs either way, so No still collapsed them). The log gets `duplicates_line()`, read
+  from picard's metrics (marked pairs of pairs examined), or `DUPLICATES_KEPT`; no warning
 - Calls SNPs with lofreq and its default filter: no indels, and only properly paired reads count
 - **Counts the usable reads** at each base (#338, `utils/usabledepth.py`): `samtools view -f 2 | samtools
   depth -aa -q <base quality>` on the BAM lofreq called from, so proper pairs, no duplicates or secondary

@@ -26,11 +26,11 @@ For each sample, GRACy:
 1. **Checks the inputs.** The reads are checked as in [reads filtering](04-reads-filtering.md#the-reads).
    The reference genome, its annotation and its coding sequences [must belong
    together](#the-three-reference-files).
-2. **Cleans the reads.** It removes adapters, exact duplicate pairs, low-quality ends and [poly-G
-   tails](#poly-g-tails). It then leaves out [pairs with a read shorter than 80 bases](#short-reads).
+2. **Cleans the reads.** It removes adapters, low-quality ends and [poly-G tails](#poly-g-tails). It then leaves out [pairs with a read shorter than 80 bases](#short-reads).
 3. **Aligns the reads** to the reference genome.
 4. **Marks duplicates,** unless you turn this off. These are pairs that align to exactly the same place, so
-   they are probably copies of one piece of DNA. They are ignored from here on.
+   they are probably copies of one piece of DNA. They are ignored from here on. The log says how many pairs
+   were marked, for example `duplicates: 111 of 99,907 pairs (0.1%) marked and ignored`.
 5. **Calls the SNPs.** A program called LoFreq looks at each position, and asks whether the different bases
    there could all be sequencing errors. It uses the quality of every base to decide.
 6. **Counts the usable reads** at each position, and [warns](#how-much-coverage-you-need) if too many
@@ -98,7 +98,7 @@ are new stop codons. A real strain has very few.
 
 SNP calling takes paired reads in uncompressed `.fastq` or `.fq` files, [named in
 pairs](03-launching-and-the-gui.md#how-read-files-are-paired). Use the reads that reads filtering made
-*before* deduplication, such as `sample_nh_tr_1.fastq` and `sample_nh_tr_2.fastq`. SNP calling removes
+*before* deduplication, such as `sample_nh_tr_1.fastq` and `sample_nh_tr_2.fastq`. SNP calling marks
 duplicates itself.
 
 The read files, the reference files and the output folder can have any name, in any folder.
@@ -262,8 +262,7 @@ leave this at **Yes** for ordinary sequencing.
 Choose **No** if your library was made from PCR amplicons. There, many different pieces of DNA start and end
 at the same places, so nearly all the reads would be taken for duplicates.
 
-**No doesn't keep every duplicate.** Pairs with exactly the same sequence are always removed, in step 2 of
-[How it works](#how-it-works). So in amplicon data, the frequencies are less reliable whichever you choose.
+With **No**, every pair is used, and the log says `duplicates: kept, none marked (Perform deduplication: No)`.
 
 ## Outputs
 
@@ -278,7 +277,7 @@ gives:
 | `merlin_tr_SNPs.vcf` | Every SNP in the standard VCF format, for use in other programs. |
 | `merlin_tr_alignment_sorted.bam` | The alignment: the reads that the SNPs were called from. |
 | `merlin_tr_alignment_sorted.bam.bai` | The index of the alignment. Genome viewers need it, so keep the two together. |
-| `merlin_tr_logFile.txt` | The log: how many genes matched, the [usable reads](#how-much-coverage-you-need), and when each step ran. |
+| `merlin_tr_logFile.txt` | The log: how many genes matched, how many duplicates were marked, the [usable reads](#how-much-coverage-you-need), and when each step ran. |
 | `merlin_tr_tools.log` | Every command run, with what it printed. |
 | `batch_summary.txt` | How each sample of the batch ended, with any warnings. |
 

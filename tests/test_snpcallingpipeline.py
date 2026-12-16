@@ -255,6 +255,13 @@ class FakeTools(Batch):
             for tool in self.TOOLS:
                 self.inst.tool(env, tool, 'echo "$(basename "$0") $*" >> %s' % self.calls)
         self.inst.tool("condaTools", "bowtie2-build", "")   # a script run by the env's python
+        # picard's MarkDuplicates writes its metrics (M=...), which the log's duplicates line is read from (#340)
+        metrics = os.path.join(self.dir, "fake.metrics")
+        with open(metrics, "w") as fh:
+            fh.write(METRICS % "library\t0\t2\t0\t0\t0\t1\t0\t0.5\t3\n")
+        for env in ("condaApp", "condaCurrent", "condaTools", "condaLegacy", "condaSpades", "condaLofreq"):
+            self.inst.tool(env, "java", 'echo "$(basename "$0") $*" >> %s\n'
+                           'for a in "$@"; do case "$a" in M=*) cp %s "${a#M=}";; esac; done' % (self.calls, metrics))
         jar = os.path.join(self.inst.root, "src", "condaCurrent", "share", "picard-3.5.0-1", "picard.jar")
         os.makedirs(os.path.dirname(jar))   # picard is its jar, run by the env's java (#356)
         open(jar, "w").close()
@@ -417,3 +424,78 @@ class PairsUpTo1000BasesApartCount(FakeTools):
 
     def test_snp_calling_aligns_end_to_end_with_them(self):
         self.assertEqual(self.bowtie2_args(), ["--end-to-end", "-X", "1000", "--dovetail"])
+
+
+class DeduplicationIsPicardsAlone(FakeTools):
+    """#340: fastuniq removed every pair with identical sequences, whatever "Perform deduplication" said,
+    so "No" still collapsed them. Now the setting controls picard alone: with No every pair is kept."""
+
+    def tools_run(self, deduplication):
+        self.run_batch([self.pair("a", read1=GOOD_1)], installation_directory=self.inst.dir,
+                       reference_fasta=self.reference, deduplication=deduplication)
+        with open(self.calls) as fh:
+            return [line.split()[0] for line in fh]
+
+    def test_no_fastuniq_either_way(self):
+        for deduplication in (True, False):
+            with self.subTest(deduplication=deduplication):
+                open(self.calls, "w").close()
+                self.assertNotIn("fastuniq", self.tools_run(deduplication))
+
+    def test_prinseq_cleans_trim_galores_reads(self):
+        self.tools_run(True)
+        with open(self.calls) as fh:
+            (args,) = [line.split()[1:] for line in fh if line.startswith("prinseq-lite.pl ")]
+        self.assertEqual([args[args.index("-fastq") + 1], args[args.index("-fastq2") + 1]],
+                         ["sample_tempFolder/reads_1_val_1.fq", "sample_tempFolder/reads_2_val_2.fq"])
+
+    def test_picard_marks_duplicates_only_with_yes(self):
+        self.assertIn("java", self.tools_run(True))
+        open(self.calls, "w").close()
+        self.assertNotIn("java", self.tools_run(False))
+
+
+# picard 3.5.0's MarkDuplicates metrics, as written for merlinVar (numbers from the smoke sample).
+METRICS = """## htsjdk.samtools.metrics.StringHeader
+# MarkDuplicates INPUT=[in.bam] OUTPUT=out.bam METRICS_FILE=m.txt
+## htsjdk.samtools.metrics.StringHeader
+# Started on: Wed Dec 16 08:29:29 GMT 2026
+
+## METRICS CLASS\tpicard.sam.DuplicationMetrics
+LIBRARY\tUNPAIRED_READS_EXAMINED\tREAD_PAIRS_EXAMINED\tSECONDARY_OR_SUPPLEMENTARY_RDS\tUNMAPPED_READS\tUNPAIRED_READ_DUPLICATES\tREAD_PAIR_DUPLICATES\tREAD_PAIR_OPTICAL_DUPLICATES\tPERCENT_DUPLICATION\tESTIMATED_LIBRARY_SIZE
+%s
+## HISTOGRAM\tjava.lang.Double
+BIN\tCoverageMult\tall_sets\tnon_optical_sets
+1.0\t1\t99685\t99685
+"""
+
+
+class TheDuplicatesLine(Batch):
+    """#340: the sample's log says how many pairs picard marked, from its metrics, or that duplicates were
+    kept. No warning either way."""
+
+    def metrics(self, *rows):
+        path = os.path.join(self.dir, "output.metrics")
+        with open(path, "w") as fh:
+            fh.write(METRICS % "".join(row + "\n" for row in rows))
+        return path
+
+    def test_marked_pairs_of_all_pairs(self):
+        path = self.metrics("library\t0\t99907\t0\t148\t0\t111\t0\t0.001111\t44927991")
+        self.assertEqual(scp.duplicates_line(path), "duplicates: 111 of 99,907 pairs (0.1%) marked and ignored")
+
+    def test_thousands_and_one_decimal(self):
+        path = self.metrics("library\t0\t25000\t0\t0\t0\t1204\t3\t0.04816\t300000")
+        self.assertEqual(scp.duplicates_line(path), "duplicates: 1,204 of 25,000 pairs (4.8%) marked and ignored")
+
+    def test_every_library_counts(self):
+        path = self.metrics("a\t0\t1000\t0\t0\t0\t100\t0\t0.1\t9000", "b\t0\t3000\t0\t0\t0\t900\t0\t0.3\t5000")
+        self.assertEqual(scp.duplicates_line(path), "duplicates: 1,000 of 4,000 pairs (25.0%) marked and ignored")
+
+    def test_no_pairs(self):
+        path = self.metrics("library\t0\t0\t0\t20\t0\t0\t0\t?\t0")
+        self.assertEqual(scp.duplicates_line(path), "duplicates: 0 of 0 pairs marked and ignored")
+
+    def test_with_no_nothing_is_marked(self):
+        self.assertEqual(scp.DUPLICATES_KEPT, "duplicates: kept, none marked (Perform deduplication: No)")
+

@@ -1,7 +1,7 @@
 # 12. Differences from upstream GRACy
 
 This chapter is for you if you have used [upstream GRACy](https://github.com/salvocamiolo/GRACy) or read
-its 2020 manual (v0.1). It lists what you will find different in this fork, and links to the chapter that
+its 2020 manual (v0.1). It lists what you will find different in GRACy-NG, this fork, and links to the chapter that
 describes each thing as it is now. The other chapters describe only this fork, without comparing it with
 upstream, so this is the one place that does. Changes you wouldn't notice, such as how the code is
 organised and tested, aren't listed.

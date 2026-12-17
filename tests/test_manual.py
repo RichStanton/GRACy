@@ -223,6 +223,7 @@ class TheBuild(unittest.TestCase):
             os.makedirs(manual)
             for name in ("build.sh", "pdf-links.lua"):
                 shutil.copy(os.path.join(MANUAL, name), manual)
+            shutil.copy(os.path.join(REPO, "pyproject.toml"), tmp)   # the title page's version (#394)
             for name, text in chapters.items():
                 with open(os.path.join(manual, name), "w") as fh:
                     fh.write(text)

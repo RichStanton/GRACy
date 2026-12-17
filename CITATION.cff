@@ -1,8 +1,9 @@
 cff-version: 1.2.0
 message: >-
-  If you use GRACy in a publication, please cite both the original GRACy paper (the preferred
-  citation below) and this repository, the fork of GRACy that you used.
-title: "GRACy: Genome Reconstruction and Annotation of Cytomegalovirus (fork)"
+  If you use GRACy-NG in a publication, please cite both the original GRACy paper (the preferred
+  citation below) and GRACy-NG, the version you used.
+title: "GRACy-NG: Genome Reconstruction and Annotation of Cytomegalovirus, a fork of GRACy"
+version: "1.0.0"
 type: software
 authors:
   - family-names: Camiolo

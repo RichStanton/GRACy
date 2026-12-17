@@ -10,7 +10,8 @@ work** and **where things live**; depth lives in `operations/` (don't restate it
 
 **GRACy** (Genome Reconstruction and Annotation of Cytomegalovirus) — a desktop bioinformatics
 pipeline app for end-to-end HCMV genome analysis. Wraps ~25 CLI bioinformatics tools in a
-Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This clone is a fork of
+Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This fork is **GRACy-NG**, versioned
+from 1.0.0 in `pyproject.toml` (ADR-0013). This clone is a fork of
 [salvocamiolo/GRACy](https://github.com/salvocamiolo/GRACy) (`upstream` remote) with bugfixes/updates;
 `origin` is `RichStanton/GRACy`, where issues and PRs for this fork live.
 

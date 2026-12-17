@@ -1,6 +1,7 @@
 # 1. What GRACy is
 
-GRACy (Genome Reconstruction and Annotation of Cytomegalovirus) takes Illumina paired-end reads from
+GRACy-NG is a new generation of GRACy (Genome Reconstruction and Annotation of Cytomegalovirus), and this
+manual calls it GRACy for short. It takes Illumina paired-end reads from
 human cytomegalovirus (HCMV) samples through to annotated genomes. It cleans the reads, identifies the
 strain, assembles the genome, annotates its genes, finds variants, and submits the reads to the
 European Nucleotide Archive (ENA).
@@ -61,23 +62,24 @@ SNPs added. The walkthroughs in this manual use them.
 ## Origins
 
 GRACy was created by Salvo Camiolo, and the original is at
-[github.com/salvocamiolo/GRACy](https://github.com/salvocamiolo/GRACy). This manual describes
-[a fork](https://github.com/RichStanton/GRACy) of it, maintained separately.
+[github.com/salvocamiolo/GRACy](https://github.com/salvocamiolo/GRACy). GRACy-NG is
+[a fork](https://github.com/RichStanton/GRACy) of it, maintained separately, with its own version numbers,
+starting again at 1. The version you have is in `pyproject.toml` in the GRACy folder.
 [Chapter 12](12-differences-from-upstream.md) is for readers who know the original. GRACy is free
 software under the GPL-3.0 licence (`license.txt`).
 
 ## Citing GRACy
 
-If you use GRACy in a publication, please cite both the paper that describes GRACy and this fork, the
+If you use GRACy-NG in a publication, please cite both the paper that describes GRACy and GRACy-NG, the
 version you used:
 
 - Camiolo S, Suárez NM, Chalka A, Venturini C, Breuer J, Davison AJ. GRACy: A tool for analysing human
   cytomegalovirus sequence data. *Virus Evolution* 7(1): veaa099 (2021).
   [https://doi.org/10.1093/ve/veaa099](https://doi.org/10.1093/ve/veaa099)
-- Camiolo S, Stanton R, Keddie I. GRACy — Genome Reconstruction and Annotation of Cytomegalovirus, the fork at
-  [https://github.com/RichStanton/GRACy](https://github.com/RichStanton/GRACy). Give the date you
-  downloaded it, or the output of `git log -1 --format='%h %cs'` in the GRACy folder, which names the exact
-  version.
+- Camiolo S, Stanton R, Keddie I. GRACy-NG — Genome Reconstruction and Annotation of Cytomegalovirus, a
+  fork of GRACy, at [https://github.com/RichStanton/GRACy](https://github.com/RichStanton/GRACy). Give the
+  version you used, from `pyproject.toml`; if you used it between versions, give the output of `git log -1 --format='%h %cs'` in the GRACy folder, which names the exact
+  commit.
 
 The paper describes the original GRACy. Where your results depend on something this fork changed
 ([chapter 12](12-differences-from-upstream.md)), cite the fork for it.

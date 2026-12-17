@@ -109,7 +109,7 @@ class Toplevel1:
 		y = (hs/2) - (h/2)
 
 		top.geometry('%dx%d+%d+%d' % (w, h, x, y))
-		top.title("GRACy")
+		top.title("GRACy-NG")
 		top.configure(highlightcolor="black",background="white")
 
 		def scaledIcon(icon, size):

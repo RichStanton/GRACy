@@ -15,6 +15,12 @@ case "$out" in /*) ;; *) out="$(pwd)/$out" ;; esac
 docsEnv=${DOCS_ENV:-$repo/src/condaDocs}
 CONDA=${CONDA:-$repo/src/miniforge/bin/conda}
 lock="$repo/envs/docs.lock"
+# The title page gives the version, written once, in pyproject.toml's [project] (#394, ADR-0013).
+version=$(sed -n '/^\[project\]/,/^\[/s/^version = "\([^"]*\)"$/\1/p' "$repo/pyproject.toml" 2>/dev/null | head -1)
+if test -z "$version"; then
+	echo "No version in $repo/pyproject.toml ([project] version = \"...\")" >&2
+	exit 1
+fi
 
 matches_lock () {
 	diff -q <(grep '^http' "$lock" | sort) \
@@ -54,8 +60,8 @@ trap 'rm -rf "$scratch" "$typ"' EXIT
 # can share a heading's name and a link still goes to its own chapter's (#370). pandoc matches a link's file
 # against the names it was given, so it runs in the manual's folder and is given the bare names.
 (cd "$here" && "$docsEnv/bin/pandoc" --standalone --file-scope --from markdown --to typst \
-	--metadata title="GRACy — Genome Reconstruction and Annotation of Cytomegalovirus" \
-	--metadata subtitle="User manual" --toc --toc-depth=1 --lua-filter pdf-links.lua \
+	--metadata title="GRACy-NG — Genome Reconstruction and Annotation of Cytomegalovirus" \
+	--metadata subtitle="User manual, version $version" --toc --toc-depth=1 --lua-filter pdf-links.lua \
 	-o "$typ" "${chapters[@]}") || { echo "pandoc failed" >&2; exit 1; }
 if test -n "$MANUAL_TYP"; then cp "$typ" "$MANUAL_TYP" || exit 1; fi
 # A link to a file would lead nowhere in the PDF (pdf-links.lua turns the chapters' links into its own).

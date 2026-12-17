@@ -98,7 +98,8 @@ class MergeCloseBlocks(unittest.TestCase):
 
 
 class Recorder:
-    """A runner that records each command, and what the genome GapFiller is given holds when it runs."""
+    """A runner that records each command, and what the genome GapFiller is given holds when it runs. Its
+    GapFiller hands the genome back unchanged, so gap_fill's check of the ends (#384) passes."""
 
     def __init__(self):
         self.calls, self.given = [], None
@@ -108,6 +109,9 @@ class Recorder:
         if any("GapFiller" in str(a) for a in argv):
             with open(argv[argv.index("-s") + 1]) as fh:
                 self.given = fh.read()
+            os.makedirs("standard_output", exist_ok=True)
+            with open(os.path.join("standard_output", "standard_output.gapfilled.final.fa"), "w") as fh:
+                fh.write(self.given)
 
     def argv(self, tool):
         return ["/usr/bin/" + tool]

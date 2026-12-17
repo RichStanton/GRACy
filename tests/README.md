@@ -50,6 +50,17 @@ Two kinds of check live here:
   [ADR-0008](../operations/decisions/ADR-0008-miniforge-app-and-tool-envs.md); pairs with the
   `test_envs.py` unit guard). The clone is a full install: its own harnesses run its smoke tests.
 
+**install.sh's failures** (#398). `test_install_failures.py` runs the real `install.sh` with
+`test_install_updates_envs.py`'s fake conda, whose failing creates can print a chosen error
+(`creates_that(..., saying=[...])`): a full disk or quota (named, not retried, the rest `not tried`, shown
+even when the log can't be written), no network (retried once, then stop), anything else (conda's last
+lines, carry on); the free-space check on a fresh install (a stub `df`); `conda clean --tarballs` only
+after a complete install, and not on a `CONDA_PKGS_DIRS` cache; and chapter 2 giving `install.sh`'s `NEEDED_GB`. Checked once against real conda
+without root: no network with `unshare -rn bash install.sh` (and `HTTPS_PROXY` pointing nowhere); a full
+disk with a 3 GB tmpfs mounted over the install folder inside `unshare -rm` (refused fresh by the `df`
+check; with Miniforge installed by hand, filled and stopped; copied back to the same path on a real disk,
+the re-run completed and `verify_toolchain.sh` passed).
+
 A full end-to-end smoke test on `testDataset/` lives in `tests/harness/smoke_assembly.sh`
 (issue #11) — the pipeline-level safety net. It runs the real assembly pipeline by calling
 `assemblypipeline.assemble_batch()` directly, with no window or Qt (#14; before that it drove the Qt

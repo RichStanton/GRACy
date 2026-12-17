@@ -956,7 +956,10 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
 ## Installation & Runtime Environment
 
 **Installation (`install.sh`):**
-1. Rewrites the shebang line of `GRACy.py` to point to the app env's Python (`src/condaApp`)
+1. Rewrites the shebang line of `GRACy.py` to point to the app env's Python (`src/condaApp`). On a fresh
+   install (no Miniforge yet) it first checks that `df` shows `NEEDED_GB` free (9: a fresh install's
+   measured peak, 8.6 GB, rounded up; 7.1 GB once the downloads are deleted) and stops before downloading
+   anything if not (#398). A re-run doesn't check, and a quota isn't visible to `df`.
 2. Installs Miniforge (a pinned release, conda-forge only) in `src/miniforge` if absent (ADR-0008)
 3. Creates each missing env from its explicit lock, `envs/<env>.lock` (every build, nothing solved),
    with conda run under a scratch `HOME` so no user config adds a channel; it never writes conda
@@ -966,11 +969,21 @@ All other utilities in module-level `utils/` subdirectories are standalone scrip
    install --file`, which never removed what a lock dropped). Re-running adds any missing env. A new
    env is checked as strictly as a rebuilt one: it must match its lock, not only have its main program.
    An env that fails is deleted and tried once more, then the run carries on with the others (#283).
+   conda's output is kept in memory as well as logged, as a full disk can't take the log either, and
+   each failed try shows its last lines on the terminal with a plain sentence for two causes it
+   recognises (#398): a full disk or quota (`Disk quota exceeded`, `No space left on device`), which isn't
+   retried and stops the run, and no network (`CondaHTTPError`, `ProxyError` and the like), which stops
+   the run if the retry fails the same way. The envs left are listed as `not tried (…)`, so a re-run
+   picks them up. A disk-full failure leaves nothing to clear: on a filled 3 GB disk, the re-run
+   elsewhere with room completed and every tool ran (conda downloads a broken archive again).
 4. Applies the one-line lofreq patch to `src/condaLofreq` (ADR-0005, #198)
 5. Notes an old `src/conda` (Miniconda, before #193) or `src/conda2` as unused, and a `~/.condarc` that
    lists `defaults` (#226)
 6. Ends with `GRACy is installed: every environment is up to date.` and exit 0, only if every env matches
-   its lock and lofreq is patched. Otherwise the last lines say the installation is INCOMPLETE and name each part
+   its lock and lofreq is patched, after deleting conda's downloaded package files (`conda clean
+   --tarballs`, about 1.5 GB; the unpacked copies share their files with the envs through hard links, so
+   they stay, #398). Not when `CONDA_PKGS_DIRS` points conda at a cache of the user's own, such as CI's,
+   which keeps its downloads between runs. Otherwise the last lines say the installation is INCOMPLETE and name each part
    that failed, and it exits 1 (#283). A failed Miniforge stops the run there, the same way; its
    installer is downloaded under a temporary name (`.part`), and a failed install deletes it, so the
    next run never reuses a broken one.

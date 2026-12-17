@@ -34,8 +34,12 @@ the same inputs where you rely on them:
   can't handle. The 2020 manual only advised against spaces.
 - **It ends by saying whether everything installed**, and if not, what is missing. Running it again is
   safe: it brings every environment up to date and retries what failed.
+- **It says why a part failed**, on screen, and names a full disk or quota and a missing network in plain
+  words. Upstream GRACy only pointed to a log, which a full disk couldn't hold either.
+- **It checks the free space before a fresh install**, and deletes its downloads once everything is
+  installed.
 - **`tests/harness/verify_toolchain.sh`** checks that every tool starts.
-- It needs about 10 GB of disk, not 7 GB.
+- It needs about 9 GB of free disk while installing, and keeps 7.1 GB.
 
 ## Launching and the windows
 

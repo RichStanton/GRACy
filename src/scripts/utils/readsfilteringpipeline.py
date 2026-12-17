@@ -362,7 +362,7 @@ def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description):
 		from coverageplot import plot_coverage   # numpy and matplotlib only when a plot is drawn (#133)
 		plot_coverage("coverage_140875.txt", plotName)
 	s.log( "Done!")
-	print("Average coverage for "+description, avCov)
+	s.log("Average coverage for "+description+" "+str(avCov))
 	# Was `samtools view -F 4 | wc -l`: -c counts the same records.
 	readsMapping = float(int(s.runner.run("samtools", "view", "-c", "-F", "4", "alignment_140875.sam")))
 	breadthValue = float(count_lines("depth_140875.txt"))
@@ -445,7 +445,7 @@ def _trimming(s):
 		if s.noReadsLeft:
 			s.log( "Skipped: no reads left")   # trim_galore fails on empty files (#289)
 		else:
-			print("Performing trim_galore")
+			s.log("Performing trim_galore")
 			if s.settings.adapter1 and s.settings.adapter2:   # both or neither: check_inputs
 				adpt1 = s.settings.adapter1
 				adpt2 = s.settings.adapter2

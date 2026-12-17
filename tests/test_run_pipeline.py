@@ -34,6 +34,20 @@ class Main(unittest.TestCase):
         self.out, self.err = out.getvalue(), err.getvalue()
         return code
 
+    def test_each_message_is_a_line_as_the_windows_show_it(self):
+        # #399: messages were printed with end="", but most modules write a line per call without "\n", so they
+        # ran together. Each call is a line, as the windows print and append it; a "\n" in it is spacing.
+        def run_all(settings, log, **options):
+            for text in ("*  Analyzing first portion....", "*  *  Aligning reads", "\nPerforming scaffolding",
+                         "Found UL32\n"):
+                log(text)
+            return fp.RunResult([], [], 0)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            run_pipeline.main(["--reads", "raw", "--out", "results", "--no-host-removal"], run_all=run_all)
+        self.assertEqual(out.getvalue(),
+                         "*  Analyzing first portion....\n*  *  Aligning reads\n\nPerforming scaffolding\nFound UL32\n\n")
+
     def test_the_arguments_become_the_runs_settings(self):
         code = self.main("--reads", "raw", "--out", "results", "--host-index", "/ref/GRCh38", "--threads", "16",
                          "--memory-gb", "32", "--adapter1", "ACGT", "--adapter2", "TTGA",

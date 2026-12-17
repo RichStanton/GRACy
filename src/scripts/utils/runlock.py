@@ -43,7 +43,7 @@ class RunLock:
                 fh.close()
                 raise Busy("%s: another run is using this folder%s" % (self.out_dir, " (%s)" % who if who else ""))
             log("WARNING: the output folder's filesystem doesn't support locks (%s), so GRACy can't tell if another "
-                "run is using it: check that none is.\n" % exc.strerror)
+                "run is using it: check that none is." % exc.strerror)
         fh.truncate(0)
         fh.write("started %s on %s, process %d\n"
                  % (time.strftime("%Y-%m-%d %H:%M:%S"), socket.gethostname(), os.getpid()))

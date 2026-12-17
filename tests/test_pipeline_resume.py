@@ -479,6 +479,9 @@ class WhatChangedSince(Resume):
         self.assertEqual(self.stand_in.calls, [("a", stage) for stage in fp.STAGES] + [("b", G), ("b", N), ("b", S)])
         self.assertIn("New in %s: a" % self.reads, "".join(self.logged))
         self.assertEqual([row[0] for row in self.rows()], ["a"] * 5 + ["b"] * 5)
+        report = [text for text in self.logged if text.startswith("Resuming the run")]
+        self.assertEqual(len(report), 1)
+        self.assertFalse(report[0].endswith("\n"), report)   # #399: a line, as the windows print them
 
     def test_raw_reads_gone_or_compressed_after_filtering(self):
         for name in "abc":
@@ -595,6 +598,8 @@ class OneRunAtATime(Resume):
         self.assertEqual(self.result.exit_code, 0)
         self.assertIn("WARNING: the output folder's filesystem doesn't support locks (No locks available), so GRACy "
                       "can't tell if another run is using it", "".join(self.logged))
+        warning = [text for text in self.logged if text.startswith("WARNING")]
+        self.assertFalse(warning[0].endswith("\n"), warning)   # #399
 
 
 if __name__ == "__main__":

@@ -373,7 +373,17 @@ class RunAll(Run):
     def test_the_log_says_where_each_sample_is(self):
         self.sample("a")
         self.run_all()
-        self.assertIn("\n=== a: assembly ===\n", "".join(self.logged))
+        self.assertIn("\n=== a: assembly ===", self.logged)
+
+    def test_its_own_messages_are_lines_like_the_modules(self):
+        # #399: one line per call, as the windows and run_pipeline print them; a trailing "\n" would be a blank line.
+        self.sample("a")
+        self.sample("b")
+        self.run_all({("a", fp.ASSEMBLY): "raise"})
+        own = [text for text in self.logged if "===" in text or "raised:" in text or "Run summary" in text]
+        self.assertEqual(sum("raised:" in text for text in own), 1)
+        self.assertEqual(sum("Run summary" in text for text in own), 1)
+        self.assertEqual([text for text in own if text.endswith("\n")], [])
 
 
 class RelativePaths(Run):

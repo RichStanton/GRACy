@@ -1,7 +1,7 @@
-# GRACy user manual
+# GRACy-NG user manual
 
-**GRACy — Genome Reconstruction and Annotation of Cytomegalovirus.** This manual describes this fork
-of GRACy as it is now. If you know upstream GRACy or its 2020 manual, [chapter
+**GRACy-NG — Genome Reconstruction and Annotation of Cytomegalovirus.** This manual describes GRACy-NG,
+a fork of GRACy, as it is now. If you know upstream GRACy or its 2020 manual, [chapter
 12](12-differences-from-upstream.md) lists what is different.
 
 ## Chapters

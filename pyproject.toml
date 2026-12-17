@@ -1,6 +1,6 @@
 [project]
-name = "GRACy"
-version = "0.1.0"
+name = "GRACy-NG"
+version = "1.0.0"
 description = "GUI pipeline for HCMV genome assembly and analysis"
 requires-python = ">=3.8"
 

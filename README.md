@@ -1,10 +1,11 @@
-# GRACy — Genome Reconstruction and Annotation of Cytomegalovirus
+# GRACy-NG — Genome Reconstruction and Annotation of Cytomegalovirus
 
-GRACy takes Illumina reads from human cytomegalovirus (HCMV) samples through to annotated genomes:
+GRACy-NG ("new generation") takes Illumina reads from human cytomegalovirus (HCMV) samples through to annotated genomes:
 reads filtering, genotyping, de novo assembly, annotation, SNP calling and submission to ENA. Each step
 is a window, so you don't need the command line to use it.
 
-This is a fork of [Salvo Camiolo's GRACy](https://github.com/salvocamiolo/GRACy), with fixes and updates.
+GRACy-NG is a fork of [Salvo Camiolo's GRACy](https://github.com/salvocamiolo/GRACy), with fixes and updates.
+Its version is in [`pyproject.toml`](pyproject.toml).
 
 **[Read the user manual](docs/manual/README.md)** for how to use each module and read its results.
 

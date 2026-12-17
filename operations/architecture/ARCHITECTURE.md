@@ -355,9 +355,17 @@ apart lost the bases between them; further apart, up to 35 at 4-fold, sequence w
 damage threw off gaps further along the genome. So `nblocks.merge_close` first merges blocks fewer than 50
 bases apart into one block of the same length, and each merge gets a `logFile.log` line (the centre scaffold's
 are printed by its script and copied over). #321's 2-read corrections made such blocks more likely: they can
-fill a few bases inside a block. Two other GapFiller faults remain: a gap within a few hundred bases of the
-genome's start loses or garbles the start (#384), and two extensions that overlap but aren't joined leave one
-`N` with a few bases written twice.
+fill a few bases inside a block. Another GapFiller fault remains: two extensions that overlap but aren't
+joined leave one `N` with a few bases written twice (#387, documented in the manual, not fixed).
+
+**GapFiller's output is checked at the genome's ends** (#384). A gap within a few hundred bases of the start
+makes GapFiller (v1.11) lose bases *after* the gap: on Merlin, a gap 5 to 400 bases in lost 45 to 295 bases,
+at 600 none; the bases before the gap are never changed. So `assemblypipeline.gap_fill` (stages 3 and 6)
+checks with `gapends.ends_changed` that every stretch between gaps in the genome's first and last 1,000
+bases is still in the output, in order, less the 10 bases GapFiller trims next to each gap. If not, the
+output is moved aside (`standard_output.gapfilled.final.fa.rejected`), one `logFile.log` line is written, and
+`gap_fill` returns the genome as given, with its gaps, to carry forward. The 10 trimmed bases are its blind
+spot. The centre scaffold's GapFiller run isn't checked (#391 removes it).
 
 **Repeat copies that differ are not kept apart** (#278). The consensus decides each position alone:
 `varscanFilter.py` keeps an SNV only when more reads carry the alternate base than the reference one

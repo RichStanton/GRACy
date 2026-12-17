@@ -404,6 +404,21 @@ treat the 10 or so bases either side of a single `N` as uncertain, and check the
 you rely on them, for example where a gene's reading frame crosses it. GRACy doesn't join these sides
 itself: a match of fewer than 10 bases is too often chance.
 
+**Gap filling near the ends is checked.** GapFiller also mishandles a gap within a few hundred bases of the
+genome's start: in our tests it closed the gap but lost up to about 300 bases after it. So after each
+GapFiller run, GRACy checks that the genome's first and last 1,000 bases are all still there, apart from the
+10 bases either side of each gap that GapFiller rebuilds. If any are missing, GRACy keeps the genome as it
+was before that run, with its gaps, and the log says so:
+
+```
+GapFiller's output rejected: bases 126-1000 of the genome it was given aren't in it (a gap 100 bases from the start; GapFiller mishandles gaps this close). The genome before gap filling is kept.
+```
+
+The gaps then go on like any other: the next stage tries to close them, or they are reported as left open.
+GapFiller's rejected output is kept as `standard_output/standard_output.gapfilled.final.fa.rejected` in the
+stage's folder, if you keep intermediate files. The check can't see a loss of only those 10 bases either
+side of a gap: in our tests a gap 300 bases from the start lost them.
+
 To close a gap, you need reads that cover it. Try fill reads that were filtered less strictly, or
 sequence the sample more deeply. If the gap falls in a gene you are interested in, don't rely on that
 gene.

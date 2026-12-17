@@ -35,6 +35,7 @@ import intermediates
 import pathcheck
 import gapreport
 import nblocks
+import gapends
 import pileupcap
 import endrebuild
 from alignment import PILEUP_PAIRS, bowtie2_index, align_pe
@@ -138,14 +139,30 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	remove_files("*.dict")
 	return atCap
 
+GAPFILLER_OUTPUT = "standard_output/standard_output.gapfilled.final.fa"
+
+
+def _sequence(path):
+	"""The first record of the FASTA file `path`, as a string."""
+	return str(next(SeqIO.parse(path, "fasta")).seq)
+
+
 def gap_fill(runner, installationDirectory, genome, insertSize, threads, logFile):
-	"""GapFiller on `genome`, which it reads from the working folder, with the assembly reads. N blocks fewer
-	than nblocks.MIN_APART bases apart are merged first, each merge logged (#383)."""
+	"""GapFiller on `genome`, which it reads from the working folder, with the assembly reads; the file to carry
+	forward. N blocks fewer than nblocks.MIN_APART bases apart are merged first, each merge logged (#383). If
+	GapFiller changed the genome's ends (gapends, #384), its output is kept aside as GAPFILLER_OUTPUT +
+	".rejected", the line is logged, and `genome`, as given, goes forward with its gaps."""
 	for merge in nblocks.merge_file(genome, SeqIO):
 		logFile.write(nblocks.log_line(merge))
 	with open("gapfillerlib.txt", "w") as gfFile:
 		gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
 	runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", genome, "-T", threads)
+	change = gapends.ends_changed(_sequence(genome), _sequence(GAPFILLER_OUTPUT))
+	if change is None:
+		return GAPFILLER_OUTPUT
+	shutil.move(GAPFILLER_OUTPUT, GAPFILLER_OUTPUT + ".rejected")
+	logFile.write(gapends.log_line(change))
+	return genome
 
 
 def bwaPE(reference,read1,read2,alName,numThreads,editDist,runner):
@@ -344,9 +361,8 @@ def _scaffold(s):
 
 			log("*  Filling gaps with existing sequences")
 
-			gap_fill(runner, installationDirectory, "filledGenome.fasta", insertSize, threads, logFile)
 			shutil.move("finalScaffold.fasta", "finalScaffold.fasta_beforeGapfilling")
-			shutil.copy("standard_output/standard_output.gapfilled.final.fa", "./finalScaffold.fasta")
+			shutil.copy(gap_fill(runner, installationDirectory, "filledGenome.fasta", insertSize, threads, logFile), "./finalScaffold.fasta")
 
 		now = datetime.datetime.now()
 
@@ -655,8 +671,9 @@ def _final_consensus(s):
 				runner.run("picard", "CollectInsertSizeMetrics", "I=test_sorted.bam", "O=insert_size_metrics.txt", "H=insert_size_histogram.pdf", "M=0.5")
 				insertSize = insert_size("insert_size_metrics.txt")
 				log(insertSize)
-				gap_fill(runner, installationDirectory, "newGenome2.fasta", insertSize, threads, logFile)
-				shutil.copy("./standard_output/standard_output.gapfilled.final.fa", "newGenome2.fasta")
+				filled = gap_fill(runner, installationDirectory, "newGenome2.fasta", insertSize, threads, logFile)
+				if filled != "newGenome2.fasta":
+					shutil.copy(filled, "newGenome2.fasta")
 				for seq_record in SeqIO.parse("newGenome2.fasta","fasta"):
 					newGenome2seq = str(seq_record.seq)
 					break

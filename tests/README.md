@@ -560,6 +560,16 @@ and 4,000 pairs none was (as given: 29, 28 and 15 sites wrong or lost). It count
 between two extensions GapFiller didn't join, a few bases written twice, which happens with any gap. At 2,000
 pairs one site 52 apart is lost either way: a single block there is lost too.
 
+**GapFiller near the genome's ends** (#384). `test_gapfiller_ends.py` checks `gapends.ends_changed` (bases lost
+after a gap 100 and 400 in, as measured; changed or lost first bases; a gap near the end; a loss beyond the
+1,000-base window; the 10 trimmed bases; stretches out of order; ends that are `N`; no gaps), that
+`assemblypipeline.gap_fill` moves a damaged output aside, logs it and returns the genome as given, and that
+stages 3 and 6 carry forward what it returns. The real GapFiller:
+`src/condaApp/bin/python tests/harness/gapfiller_near_start.py [--pairs 8000 --skip 8000]` (~1 min) puts a
+15-N gap 5 to 1,500 bases from Merlin's start and 20 and 40 from its end; it fails unless every gap 5 to 400 in
+except 300 is rejected, 600 and 1,500 are right, and the end gaps pass. Skipping 0, 8,000 and 16,000 pairs gave
+the same result; at 300 only the 10 trimmed bases are lost, which the check can't see.
+
 **Consensus evidence** (#321). `test_consensus_evidence.py` runs `varscanFilter.py` on written VCFs (a single-base
 change from 2 reads is kept; an insertion or deletion needs 8 reads and a p-value of at most 0.01), records
 `consensusPortion`'s commands (bowtie2 `-X 1000 --dovetail`, varscan `--p-value 1 --min-coverage 2`), and checks in

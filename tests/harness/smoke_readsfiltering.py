@@ -405,7 +405,7 @@ def _module_fingerprints(out_dir):
 EXPECTED_OUTPUTS = {"summaryTable.txt"} | {
     "%s%s" % (s, suffix) for _, s in RENAMES for suffix in
     ["_nh_tr_1.fastq", "_nh_tr_2.fastq", "_nh_tr_dd_1.fastq", "_nh_tr_dd_2.fastq"] +
-    ["%s_covPlot.%s" % (part, ext) for part in ("", "_nh_tr", "_nh_tr_dd") for ext in ("png", "pdf", "eps", "svg")]}
+    ["_nh_tr_dd_covPlot.%s" % ext for ext in ("png", "pdf", "eps", "svg")]}   # the most-filtered reads only (#400)
 
 
 def main(argv=None):

@@ -331,10 +331,11 @@ def _count_left(s, reads1, step):
 		_warn(s, "no reads left after "+step, batch.NO_READS_LEFT)
 
 
-def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description):
-	"""Align a read pair to Merlin and plot its coverage. Returns the five summary values:
-	mean depth, reads mapping, % of readsNumber (the pair's own read count, #76), bases
-	covered, % of Merlin. All 0, with no plot, when there are no reads or none matches HCMV (#289)."""
+def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description, plot):
+	"""Align a read pair to Merlin and, if `plot`, plot its coverage: only the most-filtered reads are
+	plotted (#400). Returns the five summary values: mean depth, reads mapping, % of readsNumber (the
+	pair's own read count, #76), bases covered, % of Merlin. All 0, with no plot, when there are no reads
+	or none matches HCMV (#289)."""
 	if s.noReadsLeft:
 		return ["0.0", "0.0", "0.00", "0.0", "0.00"]
 	s.log( "Performing alignment for "+description)
@@ -357,8 +358,9 @@ def _merlin_statistics(s, reads1, reads2, plotName, readsNumber, description):
 		if s.ctx.no_reads is None:   # one warning, for the first reads with none
 			_warn(s, "no %s match HCMV (Merlin)" % ("reads" if description == "original reads" else description),
 			      batch.NO_HCMV_READS)
-		s.logFile.write("No coverage plot for "+description+": none of them match HCMV\n")
-	else:
+		if plot:
+			s.logFile.write("No coverage plot for "+description+": none of them match HCMV\n")
+	elif plot:
 		from coverageplot import plot_coverage   # numpy and matplotlib only when a plot is drawn (#133)
 		plot_coverage("coverage_140875.txt", plotName)
 	s.log( "Done!")
@@ -401,7 +403,7 @@ def _merlin_original(s):
 	# trimming replace tempReads_140875_* (#76); they are reported after the filtering rows.
 	if s.settings.merlin_alignment == True:
 		s.ctx.stage = "Merlin alignment (original reads)"
-		s.originalMerlinStatistics = _merlin_statistics(s, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq", s.prefix, s.originalReadsNumber, "original reads")
+		s.originalMerlinStatistics = _merlin_statistics(s, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq", s.prefix, s.originalReadsNumber, "original reads", plot=s.filteredReads is None and not s.settings.deduplication)
 
 
 def _host_removal(s):
@@ -499,11 +501,11 @@ def _merlin_filtered(s):
 		s.datasetStatistics.extend(s.originalMerlinStatistics)
 		if s.filteredReads is not None:
 			s.ctx.stage = "Merlin alignment (filtered reads)"
-			s.datasetStatistics.extend(_merlin_statistics(s, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq", s.prefix+s.suffixCode, s.filteredReadsNumber, s.filteredReads))
+			s.datasetStatistics.extend(_merlin_statistics(s, "tempReads_140875_1.fastq", "tempReads_140875_2.fastq", s.prefix+s.suffixCode, s.filteredReadsNumber, s.filteredReads, plot=not s.settings.deduplication))
 		if s.settings.deduplication == True:
 			# The plot is named after the reads it shows (was always "_nh_tr_dd", whatever ran).
 			s.ctx.stage = "Merlin alignment (deduplicated)"
-			s.datasetStatistics.extend(_merlin_statistics(s, s.dedupFileName1, s.dedupFileName2, s.prefix+s.suffixCode+"_dd", s.dedupReadsNumber, "deduplicated reads"))
+			s.datasetStatistics.extend(_merlin_statistics(s, s.dedupFileName1, s.dedupFileName2, s.prefix+s.suffixCode+"_dd", s.dedupReadsNumber, "deduplicated reads", plot=True))
 
 
 def _outputs(s):

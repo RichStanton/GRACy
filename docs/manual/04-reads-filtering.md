@@ -115,7 +115,7 @@ Every task is unticked when the window opens. Tick the ones you want.
 | **Adapters trimming** | Trims adapters and low-quality ends. **Adapter 1** and **Adapter 2** are optional. |
 | **Sample file name recoding** | Gives the samples new names. Needs the **Recoding file**. |
 | **Reads deduplication** | Removes duplicate pairs. |
-| **Merlin reference alignment** | Adds the coverage plots and the Merlin rows of the summary table. The reads themselves are the same with or without it. |
+| **Merlin reference alignment** | Adds a [coverage plot](#the-coverage-plot) and the Merlin rows of the summary table. The reads themselves are the same with or without it. |
 
 As a starting point for clinical samples, tick everything except recoding. Host removal
 matters most if you will share the reads, because human reads from a patient are personal data.
@@ -186,14 +186,12 @@ task ticked, a sample called `merlin` gives:
 |:---|:---|
 | `merlin_nh_tr_1.fastq`, `merlin_nh_tr_2.fastq` | The filtered reads, *before* deduplication. |
 | `merlin_nh_tr_dd_1.fastq`, `merlin_nh_tr_dd_2.fastq` | The filtered reads, deduplicated. |
-| `merlin_covPlot` | Coverage plot of the original reads. |
-| `merlin_nh_tr_covPlot` | Coverage plot of the filtered reads. |
 | `merlin_nh_tr_dd_covPlot` | Coverage plot of the deduplicated reads. |
 | `merlin_logFile.txt`, `merlin_tools.log` | The log, and every command run with what it printed. |
 | `summaryTable.txt` | The numbers for every sample of the batch that completed. |
 | `batch_summary.txt` | How each sample ended. |
 
-Each plot comes as `.png`, `.pdf`, `.eps` and `.svg`. The endings of steps you didn't tick are left out:
+The plot comes as `.png`, `.pdf`, `.eps` and `.svg`. The endings of steps you didn't tick are left out:
 the walkthrough had no host removal, so its files are called `merlin_tr_1.fastq` and so on.
 
 A failed sample leaves a file such as `merlin_FAILED`, which says why ([chapter
@@ -242,6 +240,13 @@ What to look for:
 
 ![Coverage of Merlin by the deduplicated reads of the merlin sample](img/readsfiltering-coverage.png)
 
+Each sample gets one plot, of its **most-filtered reads**: the deduplicated reads if you ticked
+deduplication, otherwise the reads after host removal and trimming, otherwise the reads as given. Its name
+says which, as the read files' names do. The deduplicated reads are plotted, and not those before
+deduplication, because a duplicate pair is a copy of one piece of DNA: it adds depth but no evidence.
+Genotyping and SNP calling remove duplicates themselves, so this is close to the coverage they work from.
+The summary table still has the Merlin rows of every set of reads.
+
 The plot runs along the Merlin genome from left to right. Its height is the average number of reads over
 each stretch of 200 bases. Check where the vertical axis starts, because it is often not at 0.
 
@@ -263,8 +268,8 @@ reads and its column in the summary table.
 
 | Warning | What it means |
 |:---|:---|
-| **no reads match HCMV (Merlin)** | None of the original reads match. The Merlin rows of the summary table are 0, and there are no coverage plots. |
-| **no reads after host reads removal match HCMV (Merlin)** | Some original reads matched, but filtering removed them all. The plot of the original reads shows where they were. |
+| **no reads match HCMV (Merlin)** | None of the original reads match. The Merlin rows of the summary table are 0, and there is no coverage plot. |
+| **no reads after host reads removal match HCMV (Merlin)** | Some original reads matched, but filtering removed them all. The Merlin rows of the original reads show how many there were. There is no coverage plot. |
 | **no reads left after host reads removal** | That step removed every read. The steps after it are skipped, their rows are 0 and the read files are empty. **After adaptor trimming** means the same for trimming. |
 
 Only the last kind is given without **Merlin reference alignment**, because the others need that task.

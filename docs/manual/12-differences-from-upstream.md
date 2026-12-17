@@ -78,6 +78,10 @@ the same inputs where you rely on them:
 - **The recoding file is checked** before anything runs, and any wrong line is named.
 - **A sample with no HCMV reads completes with a warning** that says so, instead of an unclear failure.
 - **The summary table** is correct (see [above](#results-you-made-with-upstream-gracy)).
+- **One coverage plot per sample**, of the most-filtered reads, named after them
+  ([The coverage plot](04-reads-filtering.md#the-coverage-plot)). Upstream GRACy drew two: one called
+  `<sample>_covPlot`, said to be of the original reads but of the reads after host removal and trimming,
+  and one always called `<sample>_nh_tr_dd_covPlot`, whichever tasks had run.
 
 ### Genotyping
 

@@ -138,7 +138,7 @@ class TheCitation(unittest.TestCase):
     """How to cite GRACy (#380): the original paper and this fork, the same in CITATION.cff and chapter 1."""
 
     DOI = "10.1093/ve/veaa099"
-    REPO_URL = "https://github.com/RichStanton/GRACy"
+    REPO_URL = "https://github.com/RichStanton/GRACy-NG"
 
     def test_citation_cff_names_the_paper_first_and_this_fork(self):
         cff = read("CITATION.cff")
@@ -255,7 +255,7 @@ class TheBuild(unittest.TestCase):
                 target = text.split("-")[1:]
                 expected = (target[0], target[1] if len(target) > 1 else target[0])
                 self.assertEqual(where[label], expected)
-        self.assertIn('#link("https://github.com/RichStanton/GRACy/blob/master/operations/x.md")',
+        self.assertIn('#link("https://github.com/RichStanton/GRACy-NG/blob/master/operations/x.md")',
                       "\n".join(lines))
 
     def test_ci_builds_the_pdf_on_a_pr_touching_the_manual(self):

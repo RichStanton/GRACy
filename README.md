@@ -16,7 +16,7 @@ space, and at least 5 GB of memory. Choose a folder that can stay where it is, b
 installed, then:
 
 ```bash
-git clone https://github.com/RichStanton/GRACy.git
+git clone https://github.com/RichStanton/GRACy-NG.git GRACy
 cd GRACy
 bash install.sh
 ./GRACy.py
@@ -38,7 +38,7 @@ button, from [`CITATION.cff`](CITATION.cff), gives them in APA and BibTeX.
 
 ## Help
 
-Report a problem or ask a question in [Issues](https://github.com/RichStanton/GRACy/issues). Developers:
+Report a problem or ask a question in [Issues](https://github.com/RichStanton/GRACy-NG/issues). Developers:
 start with [`operations/README.md`](operations/README.md).
 
 ## Licence

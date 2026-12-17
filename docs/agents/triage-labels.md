@@ -1,7 +1,7 @@
 # Triage Labels
 
 The skills speak in terms of five canonical triage roles. These map 1:1 to label strings on
-`RichStanton/GRACy` (no renaming needed — created directly with these names).
+`RichStanton/GRACy-NG` (no renaming needed — created directly with these names).
 
 | Canonical role   | Label in this repo | Meaning                                  |
 | ---------------- | ------------------- | ----------------------------------------- |

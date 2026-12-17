@@ -136,4 +136,4 @@ When you run the sample again, its old `FAILED` file is removed, so one that is 
 refers to the latest run. [Chapter 10](10-troubleshooting.md) covers common failures.
 
 If a message says that a module **stopped unexpectedly**, that is a fault in GRACy and not in your data.
-Please [report it](https://github.com/RichStanton/GRACy/issues) with the text from the log window.
+Please [report it](https://github.com/RichStanton/GRACy-NG/issues) with the text from the log window.

@@ -4,8 +4,8 @@ How change is delivered for GRACy. `CLAUDE.md` summarises this in a few lines; t
 
 ## The unit of work
 
-- **Work = a GitHub issue** on `RichStanton/GRACy` (this fork — see `docs/agents/issue-tracker.md`).
-  Always scope `gh` with `--repo RichStanton/GRACy` (this clone also has an `upstream` remote).
+- **Work = a GitHub issue** on `RichStanton/GRACy-NG` (this fork — see `docs/agents/issue-tracker.md`).
+  Always scope `gh` with `--repo RichStanton/GRACy-NG` (this clone also has an `upstream` remote).
 - **One issue → one PR.** Claude builds and verifies on a branch; **you own decisions, forks, and
   merges.** Only housekeeping (repo consolidation, docs) goes straight to `master`.
 - **Triage labels:** `needs-triage` · `needs-info` · `ready-for-agent` · `ready-for-human` · `wontfix`
@@ -109,7 +109,7 @@ When Claude works unattended, autonomy is bounded by the triage-label gate:
 
 - **`gh` is authenticated as `RichStanton`** via `~/.config/gh/hosts.yml` (token scopes `repo`,
   `workflow`, `read:org`, `gist`). `workflow` is needed to push changes under `.github/workflows/`.
-  Always pass `-R RichStanton/GRACy`, because default-repo resolution is ambiguous with `upstream` present.
+  Always pass `-R RichStanton/GRACy-NG`, because default-repo resolution is ambiguous with `upstream` present.
 - **Pushes go through Claude's Linux `git`**, which gets its credentials from `gh`
   (`credential.https://github.com.helper = !/usr/bin/gh auth git-credential` in `~/.gitconfig`). No
   token is stored in `~/.git-credentials`. (Before 2026-11-28 pushes used a stored PAT for another

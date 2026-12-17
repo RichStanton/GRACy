@@ -12,7 +12,7 @@ authors:
     given-names: Richard
   - family-names: Keddie
     given-names: Iain
-repository-code: "https://github.com/RichStanton/GRACy"
+repository-code: "https://github.com/RichStanton/GRACy-NG"
 license: GPL-3.0-only
 keywords:
   - human cytomegalovirus

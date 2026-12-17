@@ -63,7 +63,7 @@ SNPs added. The walkthroughs in this manual use them.
 
 GRACy was created by Salvo Camiolo, and the original is at
 [github.com/salvocamiolo/GRACy](https://github.com/salvocamiolo/GRACy). GRACy-NG is
-[a fork](https://github.com/RichStanton/GRACy) of it, maintained separately, with its own version numbers,
+[a fork](https://github.com/RichStanton/GRACy-NG) of it, maintained separately, with its own version numbers,
 starting again at 1. The version you have is in `pyproject.toml` in the GRACy folder.
 [Chapter 12](12-differences-from-upstream.md) is for readers who know the original. GRACy is free
 software under the GPL-3.0 licence (`license.txt`).
@@ -77,7 +77,7 @@ version you used:
   cytomegalovirus sequence data. *Virus Evolution* 7(1): veaa099 (2021).
   [https://doi.org/10.1093/ve/veaa099](https://doi.org/10.1093/ve/veaa099)
 - Camiolo S, Stanton R, Keddie I. GRACy-NG — Genome Reconstruction and Annotation of Cytomegalovirus, a
-  fork of GRACy, at [https://github.com/RichStanton/GRACy](https://github.com/RichStanton/GRACy). Give the
+  fork of GRACy, at [https://github.com/RichStanton/GRACy-NG](https://github.com/RichStanton/GRACy-NG). Give the
   version you used, from `pyproject.toml`; if you used it between versions, give the output of `git log -1 --format='%h %cs'` in the GRACy folder, which names the exact
   commit.
 

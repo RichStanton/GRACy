@@ -13,7 +13,7 @@ pipeline app for end-to-end HCMV genome analysis. Wraps ~25 CLI bioinformatics t
 Tkinter/PyQt5 GUI, targeting Linux HPC environments and wet-lab scientists. This fork is **GRACy-NG**, versioned
 from 1.0.0 in `pyproject.toml` (ADR-0013). This clone is a fork of
 [salvocamiolo/GRACy](https://github.com/salvocamiolo/GRACy) (`upstream` remote) with bugfixes/updates;
-`origin` is `RichStanton/GRACy`, where issues and PRs for this fork live.
+`origin` is `RichStanton/GRACy-NG`, where issues and PRs for this fork live.
 
 ## Where things live (the map)
 
@@ -36,7 +36,7 @@ from 1.0.0 in `pyproject.toml` (ADR-0013). This clone is a fork of
 
 ## How we work
 
-- **Work = a GitHub issue** on `RichStanton/GRACy`, taken **one issue → one PR**. Claude builds and
+- **Work = a GitHub issue** on `RichStanton/GRACy-NG`, taken **one issue → one PR**. Claude builds and
   verifies on a branch; **you own decisions and merges**.
 - **Execution is test-first (`/tdd`), not fix-first.** The full pipeline and the red→green loop live in
   **[`operations/delivery/README.md`](operations/delivery/README.md)** — read it before executing.
@@ -65,7 +65,7 @@ missing env. `testDataset/` has sample reads for smoke runs (`tests/README.md`).
 
 ### Issue tracker
 
-GitHub Issues on `RichStanton/GRACy` (this fork). See `docs/agents/issue-tracker.md`.
+GitHub Issues on `RichStanton/GRACy-NG` (this fork). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

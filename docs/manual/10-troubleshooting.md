@@ -98,7 +98,10 @@ Only ENA submission takes gzipped reads, and it doesn't check them this way: ENA
 
 | Problem | Where it is explained |
 |:---|:---|
-| The install ends with `GRACy's installation is INCOMPLETE` | [Chapter 2](02-installing.md#install): run `bash install.sh` again, and read `src/installation.log` if the same part fails twice. |
+| The install ends with `GRACy's installation is INCOMPLETE` | [Chapter 2](02-installing.md#install): run `bash install.sh` again, and read the lines above the list, or `src/installation.log`, if the same part fails twice. |
+| The install says `The disk or your quota is full` | [Chapter 2](02-installing.md#install): free some space or ask for a bigger quota (`df` doesn't show a quota), then run `bash install.sh` again. |
+| The install says `conda couldn't download GRACy's packages` | [Chapter 2](02-installing.md#install): check the network and any proxy settings, then run `bash install.sh` again. |
+| The install says `Not enough free space` | [Chapter 2](02-installing.md#what-you-need): a fresh install needs about 9 GB free. Nothing was installed. |
 | The installer refuses GRACy's folder | [Chapter 2](02-installing.md#choose-the-folder-first): its path can't have a space, or `"` `'` `\` `$` `` ` ``. |
 | GRACy stopped working after its folder was moved or renamed | [Chapter 2](02-installing.md#choose-the-folder-first): install it again. |
 | A tool doesn't start | [Chapter 2](02-installing.md#check-the-tools-run): `verify_toolchain.sh` checks every tool. |

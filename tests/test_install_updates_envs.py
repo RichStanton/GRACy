@@ -44,7 +44,10 @@ create|install)
     if [ "$left" -gt 0 ]; then echo $((left - 1)) > "$counter"; eval "$how=1"; fi
   done
   if [ -n "$fail" ]; then
-    echo "partial" > "$prefix/conda-meta/packages"; echo "Connection broken: IncompleteRead"; exit 1
+    # why_<folder>, if there, holds what each failing create prints, a line each, used up in turn (#398).
+    why="%(root)s/why_$(basename "$prefix")"; said="Connection broken: IncompleteRead"
+    if [ -s "$why" ]; then said=$(head -1 "$why"); tail -n +2 "$why" > "$why.next"; mv "$why.next" "$why"; fi
+    echo "partial" > "$prefix/conda-meta/packages"; echo "Preparing transaction: done"; echo -e "$said"; exit 1
   fi
   grep '^http' "$file" | if [ -n "$differ" ]; then head -1; else cat; fi >> "$prefix/conda-meta/packages"
   for b in python samtools bedtools spades.py ragout lofreq; do touch "$prefix/bin/$b"; chmod +x "$prefix/bin/$b"; done
@@ -120,9 +123,12 @@ class ScratchInstall(unittest.TestCase):
         for env in ENVS:
             self.installed(env)
 
-    def creates_that(self, how, env, times):
-        """The next `times` creates of `env` "fail" (break off) or "differ" (from the lock)."""
+    def creates_that(self, how, env, times, saying=()):
+        """The next `times` creates of `env` "fail" (break off) or "differ" (from the lock). A failing
+        create prints the next of `saying`, or a dropped download's error when they run out."""
         self.write("%s_%s" % (how, ENVS[env][0]), "%d\n" % times)
+        if saying:
+            self.write("why_%s" % ENVS[env][0], "".join(s + "\n" for s in saying))
 
     def install(self, **env):
         environ = dict(os.environ, HOME=self.home, **env)
@@ -244,7 +250,7 @@ class InstallSaysWhetherItIsComplete(ScratchInstall):
         self.assertEqual(out.splitlines()[-len(parts) - 3:],
                          ["GRACy's installation is INCOMPLETE:"] + ["  " + part for part in parts] +
                          ["Run `bash install.sh` again: it keeps what is already installed and retries the rest.",
-                          "If the same part fails again, the reason is in src/installation.log."])
+                          "If the same part fails again, the reason is above and in src/installation.log."])
         self.assertNotIn(self.COMPLETE, out)
         self.assertEqual(self.exit, 1)
 

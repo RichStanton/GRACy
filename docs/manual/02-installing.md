@@ -9,7 +9,13 @@ rights, and nothing else on the computer is changed.
   Windows, GRACy runs under WSL2.
 - **A graphical desktop**, or a remote connection that shows windows, for the module windows.
   [Running the whole pipeline](11-running-the-whole-pipeline.md) needs neither.
-- **About 10 GB of disk space.** A fresh install takes 9.1 GB, before any of your data.
+- **About 9 GB of free disk space** while installing, and about 240,000 files. Once finished, GRACy
+  takes 7.1 GB, before any of your data. The installer checks the free space before it starts.
+  - **On a cluster**, your home folder usually has a quota, a limit on how much you can store, and `df`
+    doesn't show it: it shows the whole shared file system. Check your quota with the cluster's own
+    command, or ask its support team. Many quotas also limit the number of files.
+  - Install GRACy somewhere with room that isn't cleaned automatically, so not in scratch space that is
+    emptied after a while: it [can't be moved](#choose-the-folder-first) once installed.
 - **At least 5 GB of memory for assembly**, counting RAM and swap together. The test samples and a large
   clinical sample (1.4 million pairs of 300-base reads) each needed just over 4 GB. Under WSL2, raise
   `memory=` and `swap=` in `.wslconfig` if needed.
@@ -51,19 +57,49 @@ GRACy is installed: every environment is up to date.
 
 **Check the last line.** If it says that GRACy is installed, everything worked.
 
-If something couldn't be installed, usually because a download broke off, the installer tries that part
-once more and then carries on with the rest. It ends with a list of what is missing:
+If something couldn't be installed, usually because a download broke off, the installer shows the last
+lines of conda's message, tries that part once more and then carries on with the rest. It ends with a list
+of what is missing:
 
 ```
 GRACy's installation is INCOMPLETE:
   condaCurrent: not installed
 Run `bash install.sh` again: it keeps what is already installed and retries the rest.
-If the same part fails again, the reason is in src/installation.log.
+If the same part fails again, the reason is above and in src/installation.log.
 ```
 
 **Don't use GRACy until the installation is complete**, even if its window opens. Run `bash install.sh`
-again. If the same part fails again, look at the end of `src/installation.log` for the reason, such as a
-full disk or a blocked connection.
+again. If the same part fails again, read the lines above the list, or the end of `src/installation.log`.
+
+Two causes are named in plain words, and stop the install, as going on wouldn't help. The parts it
+didn't get to are listed as `not tried`, and a later run installs them.
+
+- **The disk or your quota is full**:
+
+  ```
+  The disk or your quota is full where GRACy is being installed (/home/ana/GRACy): it needs about 9 GB. Free some space, or ask for a bigger quota, then run `bash install.sh` again.
+  ```
+
+  This happens on a cluster when your quota is smaller than the install, even though `df` shows plenty
+  of space (see [What you need](#what-you-need)). Free some space, ask for a bigger quota, or install
+  GRACy somewhere else. What the failed run left is cleared up by the next one.
+- **No network**:
+
+  ```
+  conda couldn't download GRACy's packages: there is no network, or a proxy or firewall is in the way. Check that this computer can reach https://conda.anaconda.org, then run `bash install.sh` again.
+  ```
+
+  The installer tried once more first. Check the connection, or any proxy settings (variables such as
+  `HTTPS_PROXY`), then run `bash install.sh` again.
+
+If the folder doesn't have room for a fresh install, the installer says so before it downloads anything:
+
+```
+Not enough free space where GRACy is being installed (/home/ana/GRACy): it needs about 9 GB, and 2.7 GB is free.
+```
+
+Once everything is installed, the installer deletes the package files it downloaded (about 1.5 GB). They
+aren't needed to run GRACy.
 
 In a script, check the exit code: it is 0 only if everything is installed.
 

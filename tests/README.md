@@ -402,6 +402,12 @@ small samples made from Merlin, a random host genome and random sequence: none m
 removes the only ones that do, or no reads are left; each completes with its warning. A file with no reads
 fails the input check in all four read modules, and a full run skips the later stages with exit code 0.
 
+**One coverage plot** (#400). `test_coverage_plot_choice.py`, with the same real-tools fixture, filters HCMV reads with
+each set of tasks (all three, no deduplication, trimming only, deduplication only, none) and checks that exactly
+one plot is drawn, of the most-filtered reads, while every set keeps its Merlin rows; and that with no HCMV in the
+most-filtered reads there is no plot, even if the original reads had some, and one log line. The reads filtering
+smoke golden has only the `_nh_tr_dd` plots.
+
 **Duplicated regions** (#282). `test_duplicatedregions.py` checks genomes built from Merlin and PAV11, with
 the real blastn and k-mer database: a PAV11 stretch after Merlin's own, PAV11's RL12 (too unlike Merlin to
 align) and the same genotype twice are found; Merlin itself, 4,000 SNPs, 950 bp, an opposite copy and AD169

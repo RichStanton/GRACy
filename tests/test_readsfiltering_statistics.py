@@ -58,13 +58,16 @@ class SourceGuard(unittest.TestCase):
         # #161: the steps' shared names are s.<name>.
         calls = [c.replace(" ", "") for c in re.findall(r"_merlin_statistics\(([^)]*)\)", self.src)]
         self.assertEqual(calls, [
-            "s,reads1,reads2,plotName,readsNumber,description",
-            's,"tempReads_140875_1.fastq","tempReads_140875_2.fastq",s.prefix,s.originalReadsNumber,"originalreads"',
-            's,"tempReads_140875_1.fastq","tempReads_140875_2.fastq",s.prefix+s.suffixCode,s.filteredReadsNumber,s.filteredReads',
-            's,s.dedupFileName1,s.dedupFileName2,s.prefix+s.suffixCode+"_dd",s.dedupReadsNumber,"deduplicatedreads"'])
+            "s,reads1,reads2,plotName,readsNumber,description,plot",
+            's,"tempReads_140875_1.fastq","tempReads_140875_2.fastq",s.prefix,s.originalReadsNumber,"originalreads",'
+            'plot=s.filteredReadsisNoneandnots.settings.deduplication',
+            's,"tempReads_140875_1.fastq","tempReads_140875_2.fastq",s.prefix+s.suffixCode,s.filteredReadsNumber,s.filteredReads,'
+            'plot=nots.settings.deduplication',
+            's,s.dedupFileName1,s.dedupFileName2,s.prefix+s.suffixCode+"_dd",s.dedupReadsNumber,"deduplicatedreads",plot=True'])
+        # #400: only the most-filtered reads are plotted.
 
     def test_original_reads_are_aligned_before_host_removal(self):
-        self.assertLess(self.src.index("originalReadsNumber, \"original reads\")"),
+        self.assertLess(self.src.index("originalReadsNumber, \"original reads\", plot="),
                         self.src.index('ctx.stage = "host removal"'))
 
 

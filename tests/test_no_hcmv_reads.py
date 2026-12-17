@@ -137,7 +137,7 @@ class ReadsFiltering(WithTools):
     def test_filtering_removes_the_only_hcmv_reads(self):
         result, table = self.filter(self.hcmv_pairs + self.other_pairs, host_removal=True, trimming=False)
         self.assertEqual(result.warnings, ["no reads after host reads removal match HCMV (Merlin)"])
-        self.assertEqual(self.delivered(".png"), ["s_covPlot.png"])
+        self.assertEqual(self.delivered(".png"), [])   # only the most-filtered reads are plotted (#400)
         self.assertGreater(float(table["Merlin coverage for original reads"]), 0)
         self.assertEqual(float(table["Merlin coverage for reads after host reads removal"]), 0)
         self.assertEqual(float(table["Merlin coverage for deduplicated reads"]), 0)
@@ -178,7 +178,7 @@ class ReadsFiltering(WithTools):
     def test_a_few_hcmv_reads_are_enough_for_no_warning(self):
         result, table = self.filter(self.hcmv_pairs[:3] + self.other_pairs)
         self.assertEqual((result.warnings, result.no_reads), ([], None))
-        self.assertEqual(len(self.delivered(".png")), 3)
+        self.assertEqual(self.delivered(".png"), ["s_tr_dd_covPlot.png"])   # the most-filtered reads (#400)
 
 
 NO_HCMV_SHORT = "no reads match HCMV"

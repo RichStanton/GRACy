@@ -297,7 +297,9 @@ would write is already in the output folder, selected or not, or if two samples 
 replaced. A failed sample delivers no reads, so it can be run again in the same folder. A sample with no HCMV reads
 **completes with a warning** (#289): zeros in the summary table, no plot for those reads, and its filtered
 reads. So does one whose reads were all removed: the later steps are skipped and its reads files are empty.
-Either way `SampleResult.no_reads` says why the later modules have nothing to work on. The coverage plots are drawn by
+Either way `SampleResult.no_reads` says why the later modules have nothing to work on. Every read set is aligned to
+Merlin for its summary rows, but only the most-filtered reads get a coverage plot, named after them (#400;
+`_merlin_statistics`'s `plot`); if they match no HCMV there is none, whatever an earlier set had. The plot is drawn by
 `utils/coverageplot.py` (matplotlib's object API, no pyplot or Qt) and sample prefixes come from
 `utils/readpairs.py`. **Read pairs:** since #145 all four read windows (reads filtering, genotyping, SNP
 calling, ENA submission) pair the chosen files with `readpairs.pair_reads()`, by name: a file counts

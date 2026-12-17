@@ -6,7 +6,7 @@
 -- (04-reads-filtering.md) goes to its title, and one to another file of the repo (../../operations/…) to its
 -- page on GitHub. build.sh stops on any link this leaves pointing at a file, and typst on one to a heading
 -- that isn't there.
-local GITHUB = "https://github.com/RichStanton/GRACy/blob/master/"
+local GITHUB = "https://github.com/RichStanton/GRACy-NG/blob/master/"
 
 function Pandoc(doc)
   local titles = {}   -- "reads-filtering.md" -> its title's id, "reads-filtering.md__4.-reads-filtering"

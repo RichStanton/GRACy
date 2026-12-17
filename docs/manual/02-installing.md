@@ -29,7 +29,7 @@ anything else. If the path won't do, it says what is wrong and stops without cha
 ## Install
 
 ```bash
-git clone https://github.com/RichStanton/GRACy.git
+git clone https://github.com/RichStanton/GRACy-NG.git GRACy
 cd GRACy
 bash install.sh
 ```

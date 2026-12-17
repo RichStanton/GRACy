@@ -72,6 +72,33 @@ class TheName(unittest.TestCase):
         self.assertIn(adr[0], read("operations", "decisions", "README.md"))
 
 
+class TheRepository(unittest.TestCase):
+    """#396: the repository is RichStanton/GRACy-NG. Records of the past keep the links they were written with."""
+
+    OLD = re.compile(r"RichStanton/GRACy(?!-NG)")
+    HISTORY = ("operations/journal/", "operations/decisions/", "operations/HANDOFF.md", "operations/archive/",
+               "archive/", "agent_workspace/")
+
+    def test_no_current_file_names_the_old_repository(self):
+        files = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True).stdout.split()
+        old = []
+        for path in files:
+            if path.startswith(self.HISTORY) or path == "tests/test_name_and_version.py":
+                continue
+            try:
+                text = read(path)
+            except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
+                continue
+            old += ["%s: %s" % (path, m.group(0)) for m in self.OLD.finditer(text)]
+        self.assertEqual(old, [])
+
+    def test_the_clone_command_keeps_the_folder_called_gracy(self):
+        # Cloning GRACy-NG.git would make a GRACy-NG folder; the manual's examples are in /home/ana/GRACy.
+        clone = "git clone https://github.com/RichStanton/GRACy-NG.git GRACy\ncd GRACy\n"
+        self.assertIn(clone, read("README.md"))
+        self.assertIn(clone, read("docs", "manual", "02-installing.md"))
+
+
 class TheManualsTitlePage(unittest.TestCase):
     DOCS_ENV = os.environ.get("DOCS_ENV", os.path.join(REPO, "src", "condaDocs"))
 

@@ -395,6 +395,15 @@ positions are in the genome as it was at that point, so they can differ a little
 genome's. A line ending `of the scaffold across the central repeats` comes from stage 3's separate
 assembly of the middle of the genome, and its positions are in that piece.
 
+**Check the bases either side of a single `N`.** GapFiller builds into a gap from both sides. Where the two
+sides meet, it joins them only if they share at least 10 bases. If they share fewer, it keeps both sides
+whole with one `N` between them, so the bases they share are in the genome twice and the genome is a few
+bases too long there. In our tests at low coverage, up to 4 gaps in 60 ended like this, each with 3 to 8
+bases written twice. A single `N` can also mean the opposite, a gap with a few bases still missing. So
+treat the 10 or so bases either side of a single `N` as uncertain, and check them against the reads before
+you rely on them, for example where a gene's reading frame crosses it. GRACy doesn't join these sides
+itself: a match of fewer than 10 bases is too often chance.
+
 To close a gap, you need reads that cover it. Try fill reads that were filtered less strictly, or
 sequence the sample more deeply. If the gap falls in a gene you are interested in, don't rely on that
 gene.

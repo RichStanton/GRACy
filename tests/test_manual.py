@@ -149,6 +149,16 @@ class TheCitation(unittest.TestCase):
         self.assertIn("Virus Evolution", preferred)
         self.assertIn(self.DOI, cff.split("\nreferences:", 1)[1])
 
+    FORK_AUTHORS = [("Camiolo", "Salvatore"), ("Stanton", "Richard"), ("Keddie", "Iain")]
+
+    def test_the_fork_names_the_same_authors_in_both(self):
+        # #388: the fork's authors, in this order, in CITATION.cff and in chapter 1's entry for the fork.
+        cff = read("CITATION.cff").split("\nauthors:", 1)[1].split("\nrepository-code:", 1)[0]
+        self.assertEqual(re.findall(r"family-names: (.+)\n\s+given-names: (.+)", cff), self.FORK_AUTHORS)
+        section = read("docs", "manual", "01-what-gracy-is.md").split("## Citing GRACy", 1)[1]
+        entry = next(item for item in section.split("\n- ") if self.REPO_URL in item)
+        self.assertTrue(entry.startswith(", ".join(f"{family} {given[0]}" for family, given in self.FORK_AUTHORS) + ". "), entry)
+
     def test_chapter_1_gives_both_and_the_readme_links_it(self):
         chapter = read("docs", "manual", "01-what-gracy-is.md")
         self.assertIn("citing-gracy", anchors(chapter))

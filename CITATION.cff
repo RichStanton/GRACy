@@ -8,7 +8,9 @@ authors:
   - family-names: Camiolo
     given-names: Salvatore
   - family-names: Stanton
-    given-names: Rich
+    given-names: Richard
+  - family-names: Keddie
+    given-names: Iain
 repository-code: "https://github.com/RichStanton/GRACy"
 license: GPL-3.0-only
 keywords:

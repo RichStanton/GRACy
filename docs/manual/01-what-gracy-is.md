@@ -74,7 +74,7 @@ version you used:
 - Camiolo S, Suárez NM, Chalka A, Venturini C, Breuer J, Davison AJ. GRACy: A tool for analysing human
   cytomegalovirus sequence data. *Virus Evolution* 7(1): veaa099 (2021).
   [https://doi.org/10.1093/ve/veaa099](https://doi.org/10.1093/ve/veaa099)
-- GRACy — Genome Reconstruction and Annotation of Cytomegalovirus, the fork at
+- Camiolo S, Stanton R, Keddie I. GRACy — Genome Reconstruction and Annotation of Cytomegalovirus, the fork at
   [https://github.com/RichStanton/GRACy](https://github.com/RichStanton/GRACy). Give the date you
   downloaded it, or the output of `git log -1 --format='%h %cs'` in the GRACy folder, which names the exact
   version.

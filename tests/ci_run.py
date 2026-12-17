@@ -21,6 +21,8 @@ ALLOWED_SKIPS = {
         "recorded Python 2 order is still checked by the class's other tests",
     "test_manual.TheBuild.test_a_link_lands_in_its_own_chapter_when_chapters_share_a_heading":
         "needs the docs env (pandoc, typst), which this job doesn't install; runs in manual.yml (#370)",
+    "test_name_and_version.TheManualsTitlePage.test_names_gracy_ng_and_the_version_from_pyproject":
+        "needs the docs env (pandoc, typst), which this job doesn't install; runs in manual.yml (#394)",
 }
 
 

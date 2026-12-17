@@ -552,7 +552,7 @@ on both strands and in either pass: its exons must be joined in the genome's ord
 
 **N blocks close together** (#383). `test_close_n_blocks.py` checks `nblocks.merge_close` (blocks 1, 2, 49 and
 50 bases apart, three in a row, at the genome ends, lowercase, the length kept), that `assemblypipeline.gap_fill`
-gives GapFiller the merged genome and logs each merge, and that all three GapFiller runs merge first. The real
+gives GapFiller the merged genome and logs each merge, and that both GapFiller runs merge first (the third, on the centre scaffold, is gone: #391). The real
 GapFiller: `src/condaApp/bin/python tests/harness/gapfiller_close_blocks.py [--pairs 8000 --skip 8000]` (~1 min)
 puts a 5-N and an 8-N block 1 to 60 bases apart at 60 sites of Merlin, runs GapFiller on the genome as given
 and merged, and judges each site against Merlin; it fails if a merged site is wrong or lost. At 16,000, 8,000

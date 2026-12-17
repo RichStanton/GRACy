@@ -5,9 +5,8 @@ import shutil
 
 projectName = sys.argv[1]
 installationDirectory = sys.argv[2]
-insertSize = sys.argv[3]
-numThreads = sys.argv[4]
-memoryGb = sys.argv[5]
+numThreads = sys.argv[3]
+memoryGb = sys.argv[4]
 
 # This script is copied into 3_scaffoldsOrientation/ and run from there, so find the command
 # runner through the installation directory rather than this file's location (#42, ADR-0004).
@@ -15,7 +14,6 @@ sys.path.insert(0, installationDirectory + "src/scripts/utils")
 import assemblylimits  # noqa: E402
 from toolrunner import ToolRunner, ToolError  # noqa: E402
 from bamfastq import bam_to_fastq  # noqa: E402
-import nblocks  # noqa: E402
 runner = ToolRunner(installationDirectory)
 
 shutil.copy(installationDirectory+"data/merlinReference/hcmv_genome.fasta", ".")
@@ -109,19 +107,8 @@ for seq_record in SeqIO.parse(bestAlignment[0]+"_"+str(bestAlignment[3])+"_"+str
 
 print(len(centerScaffold))
 
-#Check for the presence of N stretches and, if present, run gapfiller:
-if "N" in centerScaffold:
-    print("Ns present in the center sequence. Now running gapfiller....")
-    gfFile = open("gapfillerlib.txt","w")
-    gfFile.write("lib1 bwa ../1_cleanReads/qualityFiltered_1.fq ../1_cleanReads/qualityFiltered_2.fq "+ insertSize+" 0.25 FR")
-    gfFile.close()
-    centerScaffoldFile = bestAlignment[0]+"_"+str(bestAlignment[3])+"_"+str(bestAlignment[4])+"_f.txt"
-    for merge in nblocks.merge_file(centerScaffoldFile, SeqIO):   # close N blocks merged first (#383)
-        print(nblocks.log_line(merge, "the scaffold across the central repeats"), end="")
-    runner.run("perl", installationDirectory+"src/scripts/assembly/utils/GapFiller", "-B", runner.argv("bwa")[0], "-l", "gapfillerlib.txt", "-s", centerScaffoldFile, "-T", numThreads)
-    shutil.copy("./standard_output/standard_output.gapfilled.final.fa", centerScaffoldFile)
-
-
+# The piece's gaps are left to stage 3's whole-genome gap filling. A gap-filling run on the piece was
+# here, but its output was never read back, so the unfilled piece was always spliced in (#391).
 
 
 #Get the 5' and 3' recombination coordinates for the central repetitive region centralScaffold

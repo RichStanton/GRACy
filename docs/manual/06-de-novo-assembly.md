@@ -392,8 +392,7 @@ N blocks at 230615-230616 and 230619-230629, 2 bases apart, joined into one befo
 
 The few bases between the blocks become `N`, and GapFiller then fills what it can from the reads. The
 positions are in the genome as it was at that point, so they can differ a little from the delivered
-genome's. A line ending `of the scaffold across the central repeats` comes from stage 3's separate
-assembly of the middle of the genome, and its positions are in that piece.
+genome's.
 
 **Check the bases either side of a single `N`.** GapFiller builds into a gap from both sides. Where the two
 sides meet, it joins them only if they share at least 10 bases. If they share fewer, it keeps both sides

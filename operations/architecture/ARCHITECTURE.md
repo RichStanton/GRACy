@@ -348,13 +348,13 @@ correction alignments (each portion and the whole-genome pass) use bowtie2 `-X 1
 (`alignment.PILEUP_PAIRS`): with bowtie2's defaults, mpileup left out pairs over 500 bases apart and pairs whose
 reads run past each other, up to 72% of a clinical sample's pairs. The other alignments keep bowtie2's defaults.
 
-**N blocks close together are merged before gap filling** (#383). GapFiller (v1.11) runs three times: on
-stage 3's scaffold across the central repeats (`createCenterScaffold.py`), on stage 3's genome and on stage 6's
-(`assemblypipeline.gap_fill`). It cuts 10 bases from each side of every N block. Two blocks up to 20 bases
+**N blocks close together are merged before gap filling** (#383). GapFiller (v1.11) runs twice: on
+stage 3's genome and on stage 6's (`assemblypipeline.gap_fill`). (A third run, on stage 3's scaffold across the
+central repeats in `createCenterScaffold.py`, was removed in #391: its output was never read back, so the
+unfilled piece was always spliced in, and the whole-genome run gets the same gaps.) It cuts 10 bases from each side of every N block. Two blocks up to 20 bases
 apart lost the bases between them; further apart, up to 35 at 4-fold, sequence was repeated or lost; and the
 damage threw off gaps further along the genome. So `nblocks.merge_close` first merges blocks fewer than 50
-bases apart into one block of the same length, and each merge gets a `logFile.log` line (the centre scaffold's
-are printed by its script and copied over). #321's 2-read corrections made such blocks more likely: they can
+bases apart into one block of the same length, and each merge gets a `logFile.log` line. #321's 2-read corrections made such blocks more likely: they can
 fill a few bases inside a block. Another GapFiller fault remains: two extensions that overlap but aren't
 joined leave one `N` with a few bases written twice (#387, documented in the manual, not fixed).
 
@@ -365,7 +365,7 @@ checks with `gapends.ends_changed` that every stretch between gaps in the genome
 bases is still in the output, in order, less the 10 bases GapFiller trims next to each gap. If not, the
 output is moved aside (`standard_output.gapfilled.final.fa.rejected`), one `logFile.log` line is written, and
 `gap_fill` returns the genome as given, with its gaps, to carry forward. The 10 trimmed bases are its blind
-spot. The centre scaffold's GapFiller run isn't checked (#391 removes it).
+spot.
 
 **Repeat copies that differ are not kept apart** (#278). The consensus decides each position alone:
 `varscanFilter.py` keeps an SNV only when more reads carry the alternate base than the reference one

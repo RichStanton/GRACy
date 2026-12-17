@@ -339,10 +339,7 @@ def _scaffold(s):
 
 		log("*  Aligning contigs to reference")
 
-		centre = runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, insertSize, threads, s.settings.memory_gb)
-		for line in (centre or "").splitlines():   # its N block merges (#383)
-			if line.startswith(nblocks.LOG_START):
-				logFile.write(line+"\n")
+		runner.run("python3", "createCenterScaffold.py", projectName, installationDirectory, threads, s.settings.memory_gb)
 		shutil.copy("newFinalScaffold.fasta", "longestScaffold.fasta")
 
 		log("*  Filling gaps from existing sequences")

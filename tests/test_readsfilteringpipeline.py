@@ -548,6 +548,18 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class EveryMessageGoesToTheLog(unittest.TestCase):
+    def test_the_only_print_is_the_batch_summary(self):
+        # #399: messages go through log, which the window shows and run_pipeline prints; "Average coverage for"
+        # and "Performing trim_galore" were print()ed, so the window never showed them.
+        import ast
+        with open(os.path.join(REPO, "src", "scripts", "utils", "readsfilteringpipeline.py")) as fh:
+            tree = ast.parse(fh.read())
+        prints = [ast.unparse(node) for node in ast.walk(tree) if isinstance(node, ast.Call)
+                  and isinstance(node.func, ast.Name) and node.func.id == "print"]
+        self.assertEqual(prints, ["print(summary)"])
+
+
 class TrimGaloreIsGivenTheRunnersCutadapt(Batch):
     """#200: trim_galore runs the cutadapt the runner's table names (`--path_to_cutadapt`), not a
     path built here, and is passed `--paired` (it was `-paired`, which only Perl's option parser
@@ -570,6 +582,11 @@ class TrimGaloreIsGivenTheRunnersCutadapt(Batch):
         self.run_batch([self.pair("a")], trimming=True, installation_directory=self.inst.dir, **overrides)
         with open(self.calls) as fh:
             return [line.split() for line in fh]
+
+    def test_its_message_goes_to_the_log(self):
+        # #399: it was print()ed, so the window never showed it.
+        self.trim_galore_args()
+        self.assertIn("Performing trim_galore", self.lines)
 
     def test_detected_adapters(self):
         (args,) = self.trim_galore_args()

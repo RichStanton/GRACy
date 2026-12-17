@@ -75,7 +75,7 @@ def main(argv=None, run_all=fullpipeline.run_all):
         installation_directory=INSTALLATION_DIRECTORY, threads=args.threads, memory_gb=args.memory_gb,
         adapter1=args.adapter1, adapter2=args.adapter2, assembly_template=args.assembly_template,
         genotyping_db=args.genotyping_db)
-    result = run_all(settings, log=lambda text: print(text, end="", flush=True), resume=args.resume,
+    result = run_all(settings, log=lambda text: print(text, flush=True), resume=args.resume,
                      allow_version_change=args.allow_version_change)
     if result.problems:
         sys.stderr.write("Nothing was run:\n" + "".join("  %s\n" % p for p in result.problems))

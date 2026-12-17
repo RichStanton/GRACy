@@ -384,7 +384,7 @@ def _run_stage(stage, run, sample, settings, log):
     except Skip as skip:
         return None, str(skip)
     except Exception as exc:   # a fault in the runner's own glue: that sample's stage fails, the run goes on
-        log("\n%s: %s raised:\n%s" % (sample.name, stage, traceback.format_exc()))
+        log("\n%s: %s raised:\n%s" % (sample.name, stage, traceback.format_exc().rstrip("\n")))
         return batch.SampleResult(sample.name, ok=False, reason=batch.short_reason(exc)), None
     finally:
         os.chdir(here)
@@ -449,7 +449,7 @@ class _Run:
             lines += ["%s: %s" % (title, "; ".join(left))] if left else []
         lines += ["New in %s: %s" % (self.settings.reads_dir, ", ".join(new))] if new else []
         lines += ["%s: %s runs again (some of what it made is gone)" % made for made in self.made_again]
-        self.log("\n".join(lines) + "\n")
+        self.log("\n".join(lines))
 
     def _status(self, sample, stage):
         """"done", "FAILED", "skipped", or None: never finished."""
@@ -525,7 +525,7 @@ class _Run:
             setattr(sample, attr, None)
         sizes = [[os.path.basename(path), os.path.getsize(path)] for path in (sample.read1, sample.read2)
                  ] if stage == FILTERING else None
-        self.log("\n=== %s: %s ===\n" % (sample.name, stage))
+        self.log("\n=== %s: %s ===" % (sample.name, stage))
         result, skipped = _run_stage(stage, self.stages[stage], sample, self.settings, self.log)
         if result is None:
             return self._finished(sample, stage, "skipped", "skipped (%s)" % skipped)
@@ -611,7 +611,8 @@ def run_all(settings, log=print, stages=None, command_line=None, resume=False,
     Sample. With `resume`, a run already in the output folder is carried on (#236): the stages its record
     says finished are kept, unless something has changed that could make them wrong (_Run.problems); with
     `allow_version_change`, another version of GRACy may finish it. In a new folder, it just starts one.
-    Gives the caller's working directory back."""
+    `log` gets one line per call, as every module's messages are and the windows show them: a "\n" inside
+    one is spacing, and none ends with one (#399). Gives the caller's working directory back."""
     lock = runlock.RunLock(settings.out_dir)
     try:
         if lock.exists():   # before the record is read: another run may be adding to it
@@ -660,8 +661,8 @@ def _run_all(settings, log, stages, command_line, resume, allow_version_change, 
     run.write_run_summary()
     run.run()
     run.write_batch_summaries()
-    log("\nRun summary (%s):\n" % os.path.join(settings.out_dir, SUMMARY_NAME)
-        + "".join("  %s\t%s\t%s\n" % row for row in run.rows()))
+    log("\n".join(["\nRun summary (%s):" % os.path.join(settings.out_dir, SUMMARY_NAME)]
+                  + ["  %s\t%s\t%s" % row for row in run.rows()]))
     return RunResult([], run.rows(), 0 if run.complete() else 1)
 
 

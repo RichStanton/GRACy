@@ -162,7 +162,7 @@ class Stage3(SpadesCase):
         self.tool("condaLegacy", "nucmer", 'echo "stand-in nucmer: stop here" >&2; exit 1')
 
     def scaffold(self):
-        return self.helper("createCenterScaffold.py", "s1", self.inst + "/", "450", "16", "8")
+        return self.helper("createCenterScaffold.py", "s1", self.inst + "/", "16", "8")
 
     def test_spades_gets_the_limits(self):
         self.scaffold()

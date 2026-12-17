@@ -123,6 +123,9 @@ the same inputs where you rely on them:
   the start, upstream GRACy's gap filling could drop up to about 300 bases after it without a word. GRACy
   now notices, keeps the genome as it was before that gap filling, and logs it
   ([Gaps left open](06-de-novo-assembly.md#gaps-left-open)).
+- **Stage 3 runs gap filling once fewer.** Upstream GRACy also filled the gaps of its separate assembly of the
+  middle of the genome, then used the unfilled copy anyway. That run is gone, so assembly is a little faster;
+  the genome is the same, as stage 3's gap filling of the whole genome still gets those gaps.
 
 ### Annotation
 

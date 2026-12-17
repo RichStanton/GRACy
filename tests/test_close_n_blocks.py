@@ -176,16 +176,21 @@ class EveryRun(unittest.TestCase):
         calls = re.findall(r"gap_fill\(runner, installationDirectory, \"(\w+\.fasta)\"", self.src)
         self.assertEqual(calls, ["filledGenome.fasta", "newGenome2.fasta"])
 
-    def test_the_centre_scaffold_is_merged_before_its_gapfiller_run(self):
-        merge = self.centre.find("nblocks.merge_file(centerScaffoldFile")
-        run = self.centre.find("GapFiller\"")
-        self.assertGreater(merge, 0)
-        self.assertGreater(run, merge)
-        self.assertIn("print(nblocks.log_line(merge, ", self.centre)
+    def test_the_centre_scaffold_has_no_gapfiller_run(self):
+        # #391: its output was never read (the unfilled piece was spliced in), so the run, its N block
+        # merge (#383) and its library file are gone; the whole-genome run gets the same gaps.
+        for gone in ("GapFiller", "gapfillerlib", "nblocks"):
+            with self.subTest(gone=gone):
+                self.assertNotIn(gone, self.centre)
 
-    def test_the_centre_scaffolds_merges_reach_the_log(self):
-        self.assertRegex(self.src, r"centre = runner\.run\(\"python3\", \"createCenterScaffold\.py\"")
-        self.assertIn("if line.startswith(nblocks.LOG_START):", self.src)
+    def test_it_takes_no_insert_size(self):
+        self.assertNotIn("insertSize", self.centre)
+        self.assertRegex(self.src, r'runner\.run\("python3", "createCenterScaffold\.py", projectName, '
+                                   r'installationDirectory, threads, s\.settings\.memory_gb\)')
+
+    def test_the_pipeline_no_longer_copies_its_log_lines(self):
+        self.assertNotIn("nblocks.LOG_START", self.src)
+        self.assertNotIn("centre = runner.run(", self.src)
 
 
 @unittest.skipIf(nblocks is None, "nblocks: %s" % _NB_ERR)

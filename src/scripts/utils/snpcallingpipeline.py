@@ -178,7 +178,7 @@ def _call_snps_sample(dataset, ctx, settings, log, outputFolder, on_sample=None)
 	ctx.stage = "reference index"
 	bowtie2_index(runner, installationDirectory, referenceFile, TEMP+"/reference", quiet=True)
 
-	log("Analising sample"+sampleName+"....")
+	log("Analysing sample "+sampleName+"....")
 
 	log("*  Reads quality filtering before alignment")
 

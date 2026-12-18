@@ -3,7 +3,7 @@ from Bio import SeqIO
 from Bio import Seq
 import argparse
 parser = argparse.ArgumentParser(description="Filter varscan output in vcf format by only keeping variants with the highest number of reads")
-parser.add_argument("-o","--output",required=True,help="The varscn output file")
+parser.add_argument("-o","--output",required=True,help="The varscan output file")
 parser.add_argument("-i","--input",required=True,help="The varscan input file")
 parser.add_argument("-g","--validateIndel",required=False,help="Validate indels by searching the flanking motif in the reads")
 parser.add_argument("-1","--read1",required=False,help="First fastq file in reads, needed for indel validation")

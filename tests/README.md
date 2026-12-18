@@ -419,6 +419,11 @@ one plot is drawn, of the most-filtered reads, while every set keeps its Merlin 
 most-filtered reads there is no plot, even if the original reads had some, and one log line. The reads filtering
 smoke golden has only the `_nh_tr_dd` plots.
 
+**Spelling** (#404). `test_message_spelling.py` reads every string in GRACy's own Python (not docstrings, not the
+envs, not the third-party `scaffold_builder.py`) and fails on the misspellings #404 corrected and the American
+spellings it replaced (*analyzing*, *normalizing*, *center*; ENA's `center` column is allowed). It catches only
+those words: add one when a new mistake is found.
+
 **Duplicated regions** (#282). `test_duplicatedregions.py` checks genomes built from Merlin and PAV11, with
 the real blastn and k-mer database: a PAV11 stretch after Merlin's own, PAV11's RL12 (too unlike Merlin to
 align) and the same genotype twice are found; Merlin itself, 4,000 SNPs, 950 bp, an opposite copy and AD169

@@ -98,7 +98,7 @@ def consensusPortion(runner, installationDirectory, threads, log, start, end, la
 	them. Leaves <portion>_con.fasta and the two VCFs (renamed to vcfName / filteredVcfName).
 	Returns how many of the portion's positions reached the mpileup cap (#208)."""
 	reference = portion_reference(start, end)
-	log("*  Analyzing "+label+" portion....")
+	log("*  Analysing "+label+" portion....")
 	runner.run("python3", "extractSeqByRange.py", "finalScaffold.fasta", "finalScaffold", start, end, "f")
 
 	log("*  *  Aligning reads to the assembly")
@@ -260,7 +260,7 @@ def _denovo_assembly(s):
 	if config.denovo_assembly:
 
 		log("\nPerforming denovo assembly on sample "+projectName+"")
-		log("*  Normalizing reads....")
+		log("*  Normalising reads....")
 
 		now = datetime.datetime.now()
 		logFile.write("De novo assembly started at "+now.strftime("%H:%M")+"\n")
@@ -286,7 +286,7 @@ def _denovo_assembly(s):
 		shutil.move("assemblyStatistics.txt", "./2_spadesAssembly/assemblyStatistics.txt")
 
 		log("De novo assembly completed on sample "+projectName+"!!")
-		log("Normalizing reads....")
+		log("Normalising reads....")
 
 	else:
 
@@ -312,7 +312,7 @@ def _scaffold(s):
 		now = datetime.datetime.now()
 		logFile.write("Scaffolding started at "+now.strftime("%H:%M")+"\n")
 
-		log("\nPerforming scaffodling on sample "+projectName)
+		log("\nPerforming scaffolding on sample "+projectName)
 
 		os.makedirs("3_scaffoldsOrientation", exist_ok=True)
 
@@ -335,7 +335,7 @@ def _scaffold(s):
 
 		log("*  Insert size = "+insertSize)
 
-		log("\nAligning the contigs to the merlin reference gneome......")
+		log("\nAligning the contigs to the merlin reference genome......")
 
 		log("*  Aligning contigs to reference")
 

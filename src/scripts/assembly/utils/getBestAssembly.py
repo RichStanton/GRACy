@@ -23,7 +23,7 @@ outfile = open(sys.argv[3],"w")
 outfile.write("RunNumber\tSubSampledReads\tN50\tLongestScaffold\n")
 
 #get total number of reads
-print("Retriving number of reads....")
+print("Retrieving number of reads....")
 with open(read1, "rb") as fh:   # was `wc -l`: count newline characters
     numReads = float(sum(chunk.count(b"\n") for chunk in iter(lambda: fh.read(1 << 20), b"")))/4
 print("The dataset contains ",numReads,"reads")

@@ -206,7 +206,7 @@ def greedyElongation(seq):
 
 		sc = fuseSequences2(reference,longestScaffold)
 		longestScaffold = sc
-		print("Elonged sequence has now a size of", len(longestScaffold),"nucleotides")
+		print("Elongated sequence has now a size of", len(longestScaffold),"nucleotides")
 
 
 		if len(longestScaffold) <= len(reference):
@@ -258,7 +258,7 @@ while True:
 	softClipped = open("softclippedReads","w")
 	numSoftClipped = 0
 	for overlap in range(100,30,-5):
-		print("Extending with overalp",overlap)
+		print("Extending with overlap",overlap)
 		alignment.seek(0)
 		while True:
 			line = alignment.readline().rstrip()

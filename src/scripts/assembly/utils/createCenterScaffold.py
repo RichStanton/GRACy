@@ -77,7 +77,7 @@ while True:
 
 
 print(bestAlignment)
-print("The center scaffold has length",str(bestAlignment[2]-bestAlignment[1]))
+print("The centre scaffold has length",str(bestAlignment[2]-bestAlignment[1]))
 #print "The best alignment is ",bestAlignment
 #Add the center repetitive region to the contigs files
 runner.run("python3", installationDirectory+"src/scripts/assembly/utils/extractSeqByRange.py", "sb2_Scaffold.fasta", bestAlignment[0], str(bestAlignment[3]), str(bestAlignment[4]), "f")

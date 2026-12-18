@@ -94,7 +94,7 @@ while a < len(seq2fill)-1:
             runner.run("samtools", "depth", "alignment_sorted.bam", stdout="coverage.txt")
 
             covValues = {}
-            print("Analyzing coverage data....")
+            print("Analysing coverage data....")
             cov = open("coverage.txt")
             while True:
                 covLine = cov.readline().rstrip()

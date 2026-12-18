@@ -140,7 +140,7 @@ def greedyElongation(seq):
 
 		sc = fuseSequences2(reference,longestScaffold)
 		longestScaffold = sc
-		print("Elonged sequence has now a size of",len(longestScaffold),"nucleotides")
+		print("Elongated sequence has now a size of",len(longestScaffold),"nucleotides")
 
 		if len(longestScaffold) <= len(reference):
 

@@ -130,6 +130,18 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
   which may blend the strains or hold a **duplicated region**. Genotyping flags a **likely mixed** sample, as a warning, when its ID
   card shows a second genotype at a share of 10% or more in at least 2 genes (#237). (Not "co-infection" or "multi-strain sample".)
+- **Average coverage**: the mean number of a sample's reads at each reference position that at least
+  one read reaches. Positions no read reaches are left out, so a sample with much of its genome
+  unsequenced can still show a high average. Read it with the **breadth** (#293, #409). (Not "depth"
+  alone.)
+- **Breadth**: the share of the reference (Merlin) that at least one of a sample's reads covers: reads
+  filtering's "percentage of bases covered". Because it is measured against Merlin, it never reaches
+  100%: in the hypervariable genes, reads from a strain unlike Merlin don't align, so a fully sequenced
+  sample reads about 94–99% (#409: 21 clinical samples), and how far short it falls depends on its
+  strain, not on how deeply it was sequenced. A breadth well below that range means parts of the genome
+  went unsequenced. In genotyping, under 85% warns that genes there may have no call, or a call on few of
+  its k-mers (#409). (Not "coverage" or "completeness"; not k-mer coverage, which is of one genotype's
+  k-mers.)
 - **K-mer coverage**: the fraction of one genotype's own k-mers (in the k-mer database) found in a
   sample's reads. A genotype the sample really carries has high coverage; one called on a few stray
   k-mers has low coverage, whatever its share of the reads (#254). (Not "k-mer count" or "k-mer

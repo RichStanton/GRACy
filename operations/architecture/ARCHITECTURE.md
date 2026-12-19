@@ -137,8 +137,10 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
 - **Reads per k-mer**: a call's matching reads divided by however many of its genotype's k-mers they
   matched. Set against the same figure for the gene's main call, it separates a genotype the sample
   carries, whose reads spread over its k-mers as the main call's do, from one whose reads all pile onto
-  a couple of k-mers that happen to sit where the sample is deeply covered (#406). (Not "k-mer depth":
-  depth, like coverage, is of sequencing.)
+  a couple of k-mers that happen to sit where the sample is deeply covered (#406). It is read with the
+  genotype's **k-mer coverage**, never alone: a genotype with few k-mers in the database shows a high
+  figure whenever it is genuinely there, and only low coverage says the sample was not looked at
+  properly. (Not "k-mer depth": depth, like coverage, is of sequencing.)
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
   which genotyping looks for in a sample's reads. Specific to the sequences the database was built
   from: a strain outside them can carry another genotype's k-mer, so a match on its own doesn't put

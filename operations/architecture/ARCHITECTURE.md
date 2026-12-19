@@ -141,6 +141,13 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   genotype's **k-mer coverage**, never alone: a genotype with few k-mers in the database shows a high
   figure whenever it is genuinely there, and only low coverage says the sample was not looked at
   properly. (Not "k-mer depth": depth, like coverage, is of sequencing.)
+- **Unsupported call**: a genotype called beside a gene's main call whose share isn't backed by k-mers —
+  its **reads per k-mer** is at least `unsupported_ratio` times the main call's *and* its **k-mer
+  coverage** is at most `unsupported_coverage`. Dropped from the ID card, and named in the sample's log
+  (#406). Both conditions are needed: a genotype with few k-mers in the database shows a high reads per
+  k-mer whenever it is genuinely there. The rule measures a call against the gene's main call, so it
+  never judges that call, nor a gene's only call (#409). (Not "false call": the rule says the evidence
+  doesn't support the share, not that the genotype is absent from the patient.)
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
   which genotyping looks for in a sample's reads. Specific to the sequences the database was built
   from: a strain outside them can carry another genotype's k-mer, so a match on its own doesn't put

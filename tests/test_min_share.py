@@ -22,7 +22,9 @@ Call = gp.Call
 
 
 def judge(calls, min_share=0.01):
-    return gp.judge_calls(calls, min_share, 0.01, 2)
+    kept, dropped, unsupported, low_share = gp.judge_calls(calls, min_share, 0.01, 2, 5.0, 0)
+    assert unsupported == [], unsupported
+    return kept, dropped, low_share
 
 
 def names(kept):

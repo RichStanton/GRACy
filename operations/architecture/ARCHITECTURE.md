@@ -123,7 +123,9 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   hypervariable genes, the genotypes whose k-mers the sample's reads carry, each with its share of
   the matching reads. The genotyping Plot action draws one ring per ID card.
 - **Share**: the part of a gene's matching reads that match one genotype, from 0 to 1, over the genotypes
-  reported for that gene. One under the **minimum genotype share** (0.01) isn't reported (#292). (Not
+  reported for that gene. One under the **minimum genotype share** (0.01) isn't reported (#292). A share
+  counts reads, not how much of the genotype was seen, so it is read beside that genotype's **k-mer
+  coverage** and **reads per k-mer** (#406). (Not
   "frequency", "percentage" or "detection threshold".)
 - **Mixed infection**: a sample holding more than one HCMV strain. Its assembly is still one consensus,
   which may blend the strains or hold a **duplicated region**. Genotyping flags a **likely mixed** sample, as a warning, when its ID
@@ -132,8 +134,24 @@ Terms used in code, logs, UI and docs. Use these, not synonyms.
   sample's reads. A genotype the sample really carries has high coverage; one called on a few stray
   k-mers has low coverage, whatever its share of the reads (#254). (Not "k-mer count" or "k-mer
   share": a share is of the matching reads, coverage is of the genotype's k-mers.)
+- **Reads per k-mer**: a call's matching reads divided by however many of its genotype's k-mers they
+  matched. Set against the same figure for the gene's main call, it separates a genotype the sample
+  carries, whose reads spread over its k-mers as the main call's do, from one whose reads all pile onto
+  a couple of k-mers that happen to sit where the sample is deeply covered (#406). It is read with the
+  genotype's **k-mer coverage**, never alone: a genotype with few k-mers in the database shows a high
+  figure whenever it is genuinely there, and only low coverage says the sample was not looked at
+  properly. (Not "k-mer depth": depth, like coverage, is of sequencing.)
+- **Unsupported call**: a genotype called beside a gene's main call whose share isn't backed by k-mers —
+  its **reads per k-mer** is at least `unsupported_ratio` times the main call's *and* its **k-mer
+  coverage** is at most `unsupported_coverage`. Dropped from the ID card, and named in the sample's log
+  (#406). Both conditions are needed: a genotype with few k-mers in the database shows a high reads per
+  k-mer whenever it is genuinely there. The rule measures a call against the gene's main call, so it
+  never judges that call, nor a gene's only call (#409). (Not "false call": the rule says the evidence
+  doesn't support the share, not that the genotype is absent from the patient.)
 - **K-mer database**: the table of k-mers specific to each genotype of the 13 hypervariable genes,
-  which genotyping looks for in a sample's reads. GRACy ships two (filtered, the default, and
+  which genotyping looks for in a sample's reads. Specific to the sequences the database was built
+  from: a strain outside them can carry another genotype's k-mer, so a match on its own doesn't put
+  that genotype in the sample (#406). GRACy ships two (filtered, the default, and
   unfiltered); a user may choose their own.
 - **Pseudogene**: in annotation, a gene whose coding sequence is interrupted by an early stop codon, or
   isn't a multiple of 3 bases long, even if it is also incomplete (#302). It is in the GFF and CDS files,

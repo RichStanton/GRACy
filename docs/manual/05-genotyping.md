@@ -190,6 +190,7 @@ than one. They are in the batch summary and the sample's log.
 | **low coverage (13.1-fold, below 40)** | There are few reads, so some genotypes, or a second strain, could be missed. | Treat the ID card as incomplete, and don't conclude from it that the sample has only one strain. To be sure, sequence it more deeply. |
 | **no call in 4 of 13 genes (ul9, ul11, ul20, ul73)** | 3 or more genes have no genotype. | If the coverage is low too, that is the likely reason. If not, the reads may cover only parts of the genome: look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads filtering. |
 | **likely mixed infection** | At least 2 genes have a clear second genotype. | See [below](#is-it-a-mixed-infection). |
+| **thin evidence where a genotype was dropped: 1 gene (rl6 G6 on 26 of 229 k-mers)** | A second genotype in that gene was dropped because its share rested on a couple of k-mers rather than on the genotype (see [below](#a-share-without-the-k-mers-behind-it)). The genotype left now reads as the gene's only one, but it was found on a fraction of its own k-mers. | Don't read that gene's genotype as settled. The other genes are unaffected. If several genes are named, sequence the sample more deeply. |
 | **no reads match HCMV (Merlin)** | There is no virus in the reads. The ID card lists the genes with no genotypes. | This is what a negative control should give. In any other sample, check that you chose the right files. |
 
 ### The ID card
@@ -213,6 +214,32 @@ a version that the database doesn't cover well, or may lack the gene. If 3 or mo
 **The number of k-mers** differs greatly between genotypes, because the database has few for some and
 hundreds for others. So 5 for `rl5a` `G1` is nearly all there are (6), and no reason for doubt. Be more
 careful with a small number when the same genotype has many in your other samples.
+
+### A share without the k-mers behind it
+
+A share counts **reads**, not how much of the genotype was seen. The two can disagree completely. If two
+of a genotype's k-mers happen to sit where your sample is deeply covered, every read crossing them
+matches, and those reads can take a large share of the gene — while almost none of that genotype's own
+k-mers were found. In one clinical sample, `rl6` `G2` reached a share of 0.48 on **2 of its 29 k-mers**,
+and the sample's own assembled genome carried both of them: there was no second strain.
+
+GRACy drops such a call. Beside a gene's main genotype, a second one is dropped when **both**:
+
+- its reads are concentrated on far fewer k-mers than the main genotype's are — at least 5 times as many
+  reads per k-mer; and
+- it was found on **no more than 10%** of its own k-mers.
+
+Both are needed, because a genotype with only one or two k-mers in the database shows a high reads per
+k-mer whenever it really is there. `ul73` `G4C` has a single k-mer, so every read crossing it matches —
+but it found the one k-mer there is, and it is kept.
+
+The sample's log names every call dropped this way and why. If dropping one leaves the gene's remaining
+genotype on less than half of its own k-mers, the sample gets the **thin evidence** [warning](#warnings):
+the gene now shows a single genotype at a share of 1.00, which on its own would look more certain than it
+is.
+
+This rule only ever judges a *second* genotype against a gene's main one. It does not check a gene whose
+only genotype rests on few k-mers — read those with the k-mer count in mind.
 
 ### Is it a mixed infection?
 

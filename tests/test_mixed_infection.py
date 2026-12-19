@@ -130,8 +130,13 @@ class GenotypedSample(unittest.TestCase):
         self.db = os.path.join(self.dir, "db.txt")
         with open(self.db, "w") as fh:
             fh.write("gene\tgenotype\tkmers\n")
-            for (gene, genotype), kmer in self.kmers.items():
-                fh.write("%s\t%s\t%s\n" % (gene, genotype, kmer))
+            grouped = {}
+            for key, kmer in self.kmers.items():
+                # The database holds a genotype's k-mers comma-separated in one row; a key longer than
+                # (gene, genotype) is another k-mer for that genotype (#406).
+                grouped.setdefault((key[0], key[1]), []).append(kmer)
+            for (gene, genotype), kmers in grouped.items():
+                fh.write("%s\t%s\t%s\n" % (gene, genotype, ",".join(kmers)))
         self.reads = os.path.join(self.dir, "reads")
         self.out = os.path.join(self.dir, "out")
         self.scratch = os.path.join(self.dir, "scratch")
@@ -147,7 +152,8 @@ class GenotypedSample(unittest.TestCase):
         for key, n in counts.items():
             for i in range(n):
                 seq = "T" * 5 + self.kmers[key] + "T" * 5
-                reads.append("@%s_%s_%d\n%s\n+\n%s\n" % (key[0], key[1], i, seq, "I" * len(seq)))
+                name = "_".join(str(part) for part in key)   # the whole key, so k-mers differ (#406)
+                reads.append("@%s_%d\n%s\n+\n%s\n" % (name, i, seq, "I" * len(seq)))
         dedup = os.path.join(self.dir, "dedup.fq")
         with open(dedup, "w") as fh:
             fh.write("".join(reads))

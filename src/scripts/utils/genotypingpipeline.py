@@ -111,23 +111,56 @@ def coverage(call):
 	return float(call.kmers) / call.db_kmers if call.db_kmers else 0.0
 
 
-def judge_calls(calls, min_share, min_coverage, min_kmers):
-	"""A gene's calls as its ID card line holds them, and those dropped, by rule: (kept, dropped, low_share).
+def reads_per_kmer(call):
+	"""A call's matching reads over however many of its genotype's k-mers they matched (#406)."""
+	return float(call.reads) / call.kmers if call.kmers else 0.0
+
+
+def judge_calls(calls, min_share, min_coverage, min_kmers, unsupported_ratio, unsupported_coverage):
+	"""A gene's calls as its ID card line holds them, and those dropped, by rule: (kept, dropped,
+	unsupported, low_share).
 
 	A call must first have a k-mer coverage of at least `min_coverage`, and at least `min_kmers` k-mers,
-	or all of a genotype's that has fewer (#254); `dropped` holds those that don't. Each one left must
-	then hold at least `min_share` of their reads (#292); `low_share` holds those that don't, as (call,
-	share). Kept: (genotype, share, the kept calls' reads, kmers), each share over the kept calls' reads.
-	A genotype with no reads was never a call. The sample's coverage plays no part: it used to set how
-	many reads a call needed, so the same mixture was called differently at two depths."""
+	or all of a genotype's that has fewer (#254); `dropped` holds those that don't. A call left beside
+	the gene's main call is then **unsupported** when its **reads per k-mer** is at least
+	`unsupported_ratio` times that call's *and* its k-mer coverage is at most `unsupported_coverage`:
+	its share rests on a couple of k-mers rather than on the genotype (#406). `unsupported` holds those.
+	Each one left must then hold at least `min_share` of their reads (#292); `low_share` holds those
+	that don't, as (call, share). Kept: (genotype, share, the kept calls' reads, kmers), each share over
+	the kept calls' reads. A genotype with no reads was never a call. The sample's coverage plays no
+	part: it used to set how many reads a call needed, so the same mixture was called differently at two
+	depths."""
 	called = [c for c in calls if c.reads > 0]
 	enough = [c for c in called if coverage(c) >= min_coverage and c.kmers >= min(min_kmers, c.db_kmers)]
 	dropped = [c for c in called if c not in enough]
-	found = sum(c.reads for c in enough)
-	kept = [c for c in enough if float(c.reads) / found >= min_share]
-	low_share = [(c, float(c.reads) / found) for c in enough if c not in kept]
+	supported = _supported(enough, unsupported_ratio, unsupported_coverage)
+	unsupported = [(c, _ratio(c, enough)) for c in enough if c not in supported]
+	found = sum(c.reads for c in supported)
+	kept = [c for c in supported if float(c.reads) / found >= min_share]
+	low_share = [(c, float(c.reads) / found) for c in supported if c not in kept]
 	total = sum(c.reads for c in kept)
-	return [(c.genotype, float(c.reads) / total, total, c.kmers) for c in kept], dropped, low_share
+	return [(c.genotype, float(c.reads) / total, total, c.kmers) for c in kept], dropped, unsupported, low_share
+
+
+def _main(calls):
+	"""The gene's main call: the one its reads mostly matched (#406). Its share is the largest too."""
+	return max(calls, key=lambda c: c.reads)
+
+
+def _ratio(call, calls):
+	"""How many times the gene's main call's reads per k-mer this call's is (#406)."""
+	measure = reads_per_kmer(_main(calls))
+	return reads_per_kmer(call) / measure if measure else 0.0
+
+
+def _supported(calls, ratio, max_coverage):
+	"""`calls` less those unsupported beside the gene's main call, the one with the most reads (#406).
+	The main call is the measure, so it is never unsupported, and nor is a gene's only call."""
+	if len(calls) < 2 or not reads_per_kmer(_main(calls)):
+		return list(calls)
+	main = _main(calls)
+	return [c for c in calls
+	        if c is main or not (_ratio(c, calls) >= ratio and coverage(c) <= max_coverage)]
 
 
 def _below(call, settings):
@@ -167,6 +200,21 @@ def thin_warnings(avg_coverage, id_card, low_coverage, min_genes):
 	if len(no_call) >= min_genes:
 		warnings.append("no call in %d of %d genes (%s)" % (len(no_call), len(genes), ", ".join(no_call)))
 	return warnings
+
+
+def weak_survivor_warnings(survivors, min_coverage):
+	"""The sample's warning for a gene an unsupported call was dropped from whose remaining main call
+	rests on less than `min_coverage` of its own k-mers (#406), or none. `survivors` is (gene, call) per
+	gene a call was dropped from. Dropping recomputes the gene's shares, so what is left can read 1.00
+	on a fraction of its genotype: the ID card can't show that, holding matched k-mers but not how many
+	the genotype has."""
+	thin = [(gene, call) for gene, call in survivors if coverage(call) < min_coverage]
+	if not thin:
+		return []
+	return ["thin evidence where a genotype was dropped: %d gene%s (%s)" % (
+		len(thin), "" if len(thin) == 1 else "s",
+		", ".join("%s %s on %d of %d k-mers" % (gene, call.genotype, call.kmers, call.db_kmers)
+		          for gene, call in thin))]
 
 
 def mixed_log_lines(mixed, min_genes, min_share):
@@ -209,6 +257,16 @@ class RunSettings:
 	# mixture down to 5% (the lowest at 0.017) and drops calls on 2-7 k-mers of hundreds (#254).
 	min_kmer_coverage: float = 0.01
 	min_kmers: int = 2
+	# A minor call is unsupported, and dropped, when its reads per k-mer is at least unsupported_ratio
+	# times the gene's main call's and its k-mer coverage is at most unsupported_coverage (#406). Not in
+	# the window. Among the calls the rule can reach (coverage at or under the bar), genuine minors reach
+	# 3.4 times the main call's and the artefacts start at 7.8, so 5 sits between them.
+	unsupported_ratio: float = 5.0
+	unsupported_coverage: float = 0.10
+	# A gene an unsupported call was dropped from warns when the main call left holds less than this of
+	# its own k-mers (#406). Not in the window. 21 of 24 clinical samples have every main call on all of
+	# them, so 0.50 is well clear of normal.
+	weak_survivor_coverage: float = 0.50
 	# The smallest share of a gene's reads a genotype is reported at (#292): 0 to 1, and 0 reports all.
 	# In the window. 0.01 keeps every real minor of the 30%, 10% and 5%
 	# smoke mixtures (the lowest share, 0.017, is in the 10% one); 0.02 would drop two.
@@ -390,6 +448,9 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	now = datetime.datetime.now()
 	logFile.write("Genotyping for dataset "+sampleRoot+"  started at "+now.strftime("%H:%M")+"\n")
 
+	# Each gene an unsupported call was dropped from, with the main call left (#406): a sample warning.
+	survivors = []
+
 	#Start searching for signatures
 	for gene in orderedHyperLoci:
 
@@ -430,17 +491,29 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 			logFile.write(gene+"\t"+"For genotype "+gr+" there are "+str(len(matchedReads[gr]))+" reads matching\n")
 			calls.append(Call(gr, len(matchedReads[gr]), numMatchedKmers, len(set(specificKmerGroup[gr]))))
 
-		# Kept only on enough of the genotype's own k-mers (#254) and enough of the gene's reads (#292).
-		kept, dropped, low_share = judge_calls(calls, settings.min_share, settings.min_kmer_coverage, settings.min_kmers)
+		# Kept only on enough of the genotype's own k-mers (#254), with its share backed by them (#406),
+		# and on enough of the gene's reads (#292).
+		kept, dropped, unsupported, low_share = judge_calls(
+			calls, settings.min_share, settings.min_kmer_coverage, settings.min_kmers,
+			settings.unsupported_ratio, settings.unsupported_coverage)
 		lines = ["%s: %s dropped, k-mer coverage %.3f (%d of %d k-mers), below %s"
 		         % (gene, call.genotype, coverage(call), call.kmers, call.db_kmers, _below(call, settings))
 		         for call in dropped]
+		lines += ["%s: %s dropped, unsupported: %.1f times the gene's main call's reads per k-mer, "
+		          "on %d of %d k-mers" % (gene, call.genotype, ratio, call.kmers, call.db_kmers)
+		          for call, ratio in unsupported]
 		# Rounded down: 0.0096 as "0.010" would read as not below 0.01.
 		lines += ["%s: %s dropped, share %.3f, below %s"
 		          % (gene, call.genotype, math.floor(share*1000)/1000, settings.min_share) for call, share in low_share]
 		for line in lines:   # in the log file and the window
 			logFile.write(line+"\n")
 			log(line)
+
+		# Dropping a call recomputes the gene's shares, so what is left can read 1.00 on a fraction of
+		# its genotype's k-mers: the sample is warned where it does (#406).
+		if unsupported and kept:
+			by_genotype = {c.genotype: c for c in calls}
+			survivors.append((gene, _main([by_genotype[gr] for gr, _share, _total, _kmers in kept])))
 
 		outfile.write(gene)
 
@@ -454,7 +527,8 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	outfile.close()
 	with open(fileRoot1+"_IDCard.txt") as card:
 		idCard = card.read()
-	for warning in thin_warnings(avCov, idCard, settings.low_coverage, settings.no_call_min_genes):
+	for warning in (thin_warnings(avCov, idCard, settings.low_coverage, settings.no_call_min_genes)
+	                + weak_survivor_warnings(survivors, settings.weak_survivor_coverage)):
 		ctx.warnings.append(warning)
 		logFile.write("WARNING: "+warning+"\n")
 		log("Warning: "+warning+"\n")

@@ -26,7 +26,8 @@ Call = gp.Call   # genotype, reads (matched), kmers (matched), db_kmers (the gen
 
 
 def judge(calls, coverage=0.05, floor=2):
-    kept, dropped, low_share = gp.judge_calls(calls, 0, coverage, floor)   # no minimum share
+    kept, dropped, unsupported, low_share = gp.judge_calls(calls, 0, coverage, floor, 5.0, 0)   # no minimum share
+    assert unsupported == [], unsupported
     assert low_share == []
     return kept, dropped
 

@@ -111,10 +111,12 @@ class GenotypedSample(unittest.TestCase):
     """A sample through genotype_batch with fake tools: fastuniq writes reads holding the database's
     k-mers, `n` reads per genotype; jellyfish reports every k-mer as frequent; samtools gives an
     average depth, which plays no part in the calls (#292). The database holds only some of the 13 genes, so
-    the warnings for low coverage and genes with no call are off (#293; test_low_coverage.py)."""
+    the warnings for low coverage and genes with no call are off (#293; test_low_coverage.py), and samtools
+    reports one position, so the low breadth warning is off too (#409; test_genotyping_breadth.py)."""
 
     kmers = KMERS
     low_coverage, no_call_min_genes = 0, 14
+    min_breadth = 0
 
     def setUp(self):
         self.dir = tempfile.mkdtemp(prefix="mixed237_")
@@ -170,7 +172,8 @@ class GenotypedSample(unittest.TestCase):
                 fh.write("@r/%d\nACGT\n+\nIIII\n" % n)
         values = dict(batch_dir=self.out, db_file=self.db, min_reads=10, min_share=0.01, threads=1,
                       installation_directory=self.inst.dir, scratch_dir=self.scratch,
-                      low_coverage=self.low_coverage, no_call_min_genes=self.no_call_min_genes)
+                      low_coverage=self.low_coverage, no_call_min_genes=self.no_call_min_genes,
+                      min_breadth=self.min_breadth)
         values.update(settings)
         [result] = gp.genotype_batch([tuple(pair)], gp.RunSettings(**values), log=log)
         self.assertTrue(result.ok, result.reason)

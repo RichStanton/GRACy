@@ -74,3 +74,18 @@ that the sample is not silently left looking more certain than it is.
   **#409**, open and not addressed here.
 - The smoke mixtures (30%, 10%, 5% PAV11) remain the calibration bar for `unsupported_ratio`: every real
   minor must survive. The constants should be revisited if a mixture disagrees.
+
+## Addendum: a gene's only call (#409, 2026-12-19)
+
+The consequence above left a gene's only call unjudged. In the same clinical run, the three such calls below a
+k-mer coverage of 0.10 (`ul20` G6 on 2 of 173 k-mers, `ul9` G2 on 3 of 132, `ul1` G8 on 29 of 339) are all in
+the three samples whose reads reach only 60–78% of Merlin, against 94–99% for the other 21. Part of their
+genomes was never sequenced, so a genotype there can be found on few of its k-mers whether or not it is right.
+#293's average coverage couldn't show it, being over the positions reads reach: one of the three read 58-fold.
+
+So #409 does not judge the call. The sample gets a **low breadth** warning below 85% of Merlin
+(`RunSettings.min_breadth`), and each genotype's log line gives its k-mers found out of the database's, so a
+share of 1.00 on 3 of 132 can be seen. A lone call on few k-mers in a sample that reaches the whole genome is
+still unjudged: none occurs in this run (the weakest there are on 12–84 k-mers, at 0.19–0.32), so nothing
+calibrates a rule. Thinned single-strain samples of known genotype would; until then, such calls are visible in
+the log only.

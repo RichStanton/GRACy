@@ -105,8 +105,16 @@ With even less coverage, genes go missing from the ID card. We tried it by using
 | 6 | 2 of 13 |
 | 3 | none |
 
-The log window and the saved log both give the sample's average coverage, in the line "Average coverage
-for deduplicated reads".
+**Reads should also reach most of the genome.** The average coverage is taken over the positions that
+reads reach, and leaves out the rest, so a sample with a quarter of its genome unsequenced can still show
+a high average. GRACy therefore also measures the **breadth**: how much of Merlin at least one read covers,
+the same figure as reads filtering's "percentage of bases covered". Against Merlin it is never 100%,
+because in the hypervariable genes reads from a strain unlike Merlin don't align: a fully sequenced sample
+reaches about 94–99%. Below 85%, GRACy gives a [warning](#warnings). In a run of 24 clinical samples, the
+three that were warned reached 60–78%, and one of them had an average coverage of 58.
+
+The log window and the saved log give both, in the lines "Average coverage, over the reference positions
+reads reach" and "Breadth (Merlin covered by at least one read)".
 
 ## Settings
 
@@ -170,7 +178,7 @@ sample with the files `merlin_1.fastq` and `merlin_2.fastq` gives:
 | File | What it is |
 |:---|:---|
 | `merlin_1_IDCard.txt` | The ID card: the genotypes of the 13 genes. |
-| `merlin_1_logFile.txt` | The log. It gives the average coverage, and how many reads matched *every* genotype in the database, including those not called. |
+| `merlin_1_logFile.txt` | The log. It gives the average coverage and the breadth, and for *every* genotype in the database, including those not called, how many reads matched and how many of its k-mers they found. |
 | `merlin_1_tools.log` | Every command run, with what it printed. |
 | `batch_summary.txt` | How each sample of the batch ended, with any warnings. |
 | *name*`.png` | The plot, if you made one. |
@@ -189,6 +197,7 @@ than one. They are in the batch summary and the sample's log.
 |:---|:---|:---|
 | **low coverage (13.1-fold, below 40)** | There are few reads, so some genotypes, or a second strain, could be missed. | Treat the ID card as incomplete, and don't conclude from it that the sample has only one strain. To be sure, sequence it more deeply. |
 | **no call in 4 of 13 genes (ul9, ul11, ul20, ul73)** | 3 or more genes have no genotype. | If the coverage is low too, that is the likely reason. If not, the reads may cover only parts of the genome: look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads filtering. |
+| **low breadth: reads cover 75% of Merlin (a fully sequenced sample: over 90%)** | Reads reach too little of the genome. The genes in the part they miss can have no genotype, or a genotype found on only a few of its k-mers, whatever the average coverage. | Look at the [coverage plot](04-reads-filtering.md#the-coverage-plot) from reads filtering. Long stretches with no reads, spread across the genome, mean parts went unsequenced: treat the ID card as incomplete, and a gene's genotype found on few of its k-mers (in the log) as provisional. Dips only in the hypervariable genes (RL5A–RL13, UL1–UL11, UL73–UL74, UL120, UL139, UL146) mean a strain unlike Merlin, and the warning can be set aside. |
 | **likely mixed infection** | At least 2 genes have a clear second genotype. | See [below](#is-it-a-mixed-infection). |
 | **thin evidence where a genotype was dropped: 1 gene (rl6 G6 on 26 of 229 k-mers)** | A second genotype in that gene was dropped because its share rested on a couple of k-mers rather than on the genotype (see [below](#a-share-without-the-k-mers-behind-it)). The genotype left now reads as the gene's only one, but it was found on a fraction of its own k-mers. | Don't read that gene's genotype as settled. The other genes are unaffected. If several genes are named, sequence the sample more deeply. |
 | **no reads match HCMV (Merlin)** | There is no virus in the reads. The ID card lists the genes with no genotypes. | This is what a negative control should give. In any other sample, check that you chose the right files. |
@@ -239,7 +248,10 @@ the gene now shows a single genotype at a share of 1.00, which on its own would 
 is.
 
 This rule only ever judges a *second* genotype against a gene's main one. It does not check a gene whose
-only genotype rests on few k-mers — read those with the k-mer count in mind.
+only genotype rests on few k-mers. The log shows them: each genotype's line gives how many of its k-mers
+were found, such as `ul9	For genotype G2 there are 63 reads matching, on 3 of 132 k-mers (k-mer coverage
+0.023)`. A share of 1.00 on so small a part of the genotype, in a sample with the **low breadth** warning,
+is a genotype to treat as provisional: that part of the genome may simply not have been sequenced.
 
 ### Is it a mixed infection?
 

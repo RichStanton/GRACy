@@ -30,7 +30,7 @@ from toolrunner import ToolRunner, SampleLog, remove_files
 # Each sample's reads are checked before any tool reads them (#86, ADR-0006).
 from fastqcheck import check_pair
 from alignment import align_pe
-from shellfree import average_depth   # was `samtools depth | awk` (shared with reads filtering, #46)
+from shellfree import average_depth, count_lines   # was `samtools depth | awk` (shared with reads filtering, #46)
 import batch
 from readpairs import get_prefix
 
@@ -186,15 +186,23 @@ def mixed_warning(mixed):
 		len(mixed.qualifying), ", ".join("%s %s" % (gene, _shares(calls, "/")) for gene, calls in mixed.qualifying))
 
 
-def thin_warnings(avg_coverage, id_card, low_coverage, min_genes):
+def thin_warnings(avg_coverage, id_card, low_coverage, min_genes, breadth=1.0, min_breadth=0.0):
 	"""The warnings for a sample too thin to trust (#293): an average coverage below `low_coverage`, and
 	`min_genes` or more genes with no call on its ID card (its text), whatever the average, which is over
-	covered bases only. One or two can be normal: some strains lack a gene, or have an unknown version."""
+	covered bases only. One or two can be normal: some strains lack a gene, or have an unknown version.
+	And a **breadth** (the share of Merlin at least one read covers) below `min_breadth` (#409): the part
+	no read reaches can't be genotyped, and the average can't show it."""
 	warnings = []
 	if avg_coverage < low_coverage:
 		# Rounded down: 39.98 as "40.0" would read as not below 40.
 		warnings.append("low coverage (%.1f-fold, below %s): genotypes, or a second strain, could be missed"
 		                % (math.floor(avg_coverage*10)/10, low_coverage))
+	if breadth < min_breadth:
+		# Rounded down, as the average: 84.99% as "85%" would read as not below the bar. Merlin is named,
+		# and the range a fully sequenced sample reaches, because against Merlin it is never 100%: reads
+		# from a strain unlike it don't align in the hypervariable genes.
+		warnings.append("low breadth: reads cover %d%% of Merlin (a fully sequenced sample: over 90%%); "
+		                "genes in the rest could have no call, or a call on few k-mers" % math.floor(breadth*100))
 	genes = [line.split("\t") for line in id_card.splitlines()]
 	no_call = [fields[0] for fields in genes if len(fields) == 1]
 	if len(no_call) >= min_genes:
@@ -227,6 +235,10 @@ def mixed_log_lines(mixed, min_genes, min_share):
 		verdict, min_genes, min_share)
 	return head + "".join("  %s: %s\n" % (gene, _shares(calls, ", ")) for gene, calls in mixed.genes)
 
+
+# The genotyping reference's length (fastaFiles/hcmv_genome.fasta, Merlin): the breadth is the positions
+# samtools depth reports (those at least one read reaches) over it, as reads filtering's (#409).
+MERLIN_LENGTH = 235646
 
 # jellyfish count's -s is only the hash's initial size: jellyfish doubles it in memory as it fills
 # (nothing spills to disk without --disk), so it changes memory and a little time, never the counts.
@@ -276,6 +288,10 @@ class RunSettings:
 	# the strain is missed long before any gene loses its call.
 	low_coverage: float = 40
 	no_call_min_genes: int = 3
+	# A sample whose reads reach less than this share of Merlin is warned of (#409), whatever its average.
+	# Not in the window. A 24-sample clinical run: 60-78% for the three samples with parts unsequenced,
+	# 94-99% for the rest (never 100%: divergent hypervariable genes don't align), so 0.85 sits between.
+	min_breadth: float = 0.85
 
 
 # A problem with the inputs, as the window's Warning dialog shows it: its text and detail text.
@@ -391,6 +407,7 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	runner.run("samtools", "depth", "alignmenthsbfy43223_sorted.bam", stdout="alignmenthsbfy43223.depth")
 
 	avCov = average_depth("alignmenthsbfy43223.depth")
+	breadth = count_lines("alignmenthsbfy43223.depth") / MERLIN_LENGTH
 	if avCov is None:
 		# A negative sample, not a failure (#289): an ID card with no genotypes, and a warning.
 		warning = batch.NO_HCMV_READS+" (Merlin)"
@@ -404,8 +421,12 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 		_finish(fileRoot1, dedupFile1, dedupFile2, logFile, outputFolder)
 		return
 
-	log("Average coverage for deduplicated reads: "+str(avCov)+"\n")
-	logFile.write("Average coverage for deduplicated reads: "+str(avCov)+"\n")
+	# The average leaves out the positions no read reaches, so the breadth goes beside it (#409); rounded
+	# down, as the warning, so a warned sample never shows 85.0%.
+	coverageLines = ("Average coverage, over the reference positions reads reach: "+str(avCov)+"\n"
+	                 "Breadth (Merlin covered by at least one read): %.1f%%\n" % (math.floor(breadth*1000)/10))
+	log(coverageLines)
+	logFile.write(coverageLines)
 
 	remove_files("alignmenthsbfy43223.*", fileList)
 	now = datetime.datetime.now()
@@ -488,8 +509,12 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 					for item in readsKmer[countFields[0]]:
 						matchedReads[gr].add(item)
 			countFile.close()
-			logFile.write(gene+"\t"+"For genotype "+gr+" there are "+str(len(matchedReads[gr]))+" reads matching\n")
-			calls.append(Call(gr, len(matchedReads[gr]), numMatchedKmers, len(set(specificKmerGroup[gr]))))
+			call = Call(gr, len(matchedReads[gr]), numMatchedKmers, len(set(specificKmerGroup[gr])))
+			# With its k-mers (#409): the ID card holds those matched, not how many the genotype has, so a
+			# share of 1.00 on 3 of 132 k-mers could be seen nowhere.
+			logFile.write("%s\tFor genotype %s there are %d reads matching, on %d of %d k-mers (k-mer coverage %.3f)\n"
+			              % (gene, gr, call.reads, call.kmers, call.db_kmers, coverage(call)))
+			calls.append(call)
 
 		# Kept only on enough of the genotype's own k-mers (#254), with its share backed by them (#406),
 		# and on enough of the gene's reads (#292).
@@ -527,7 +552,8 @@ def _genotype_sample(dataset, ctx, settings, log, outputFolder):
 	outfile.close()
 	with open(fileRoot1+"_IDCard.txt") as card:
 		idCard = card.read()
-	for warning in (thin_warnings(avCov, idCard, settings.low_coverage, settings.no_call_min_genes)
+	for warning in (thin_warnings(avCov, idCard, settings.low_coverage, settings.no_call_min_genes,
+	                              breadth, settings.min_breadth)
 	                + weak_survivor_warnings(survivors, settings.weak_survivor_coverage)):
 		ctx.warnings.append(warning)
 		logFile.write("WARNING: "+warning+"\n")

@@ -274,7 +274,7 @@ class DrivesThePipelineHeadless(unittest.TestCase):
             "scratch_dir": run_dir + "/work", "mixed_min_genes": 2, "mixed_min_share": 0.10,   # #237's defaults
             "min_kmer_coverage": 0.01, "min_kmers": 2, "low_coverage": 40, "no_call_min_genes": 3,   # #254's
             "unsupported_ratio": 5.0, "unsupported_coverage": 0.10,   # #406's
-            "weak_survivor_coverage": 0.50})
+            "weak_survivor_coverage": 0.50, "min_breadth": 0.85})   # #409's
         self.assertEqual(seen["plot"], [["merlinVar_1_IDCard.txt", "merlin_1_IDCard.txt"],
                                         run_dir + "/output/genotypes.png"])
         self.assertEqual(seen["qt"], [])
@@ -352,7 +352,7 @@ class ThroughTheWindow(unittest.TestCase):
             "mixed_min_genes": 2, "mixed_min_share": 0.10,   # #237's defaults: not in the window
             "min_kmer_coverage": 0.01, "min_kmers": 2, "low_coverage": 40, "no_call_min_genes": 3,   # #254's: not in the window either
             "unsupported_ratio": 5.0, "unsupported_coverage": 0.10,   # #406's: not in the window either
-            "weak_survivor_coverage": 0.50})
+            "weak_survivor_coverage": 0.50, "min_breadth": 0.85})   # #409's: not in the window either
         self.assertEqual(seen["pairs"][0], ["broken_1.fastq", "broken_2.fastq"])
         self.assertEqual(len(seen["pairs"]), 3)
         self.assertEqual(seen["plot"][1], run_dir + "/output/genotypes.png")   # the harness still plots

@@ -204,8 +204,9 @@ class Genotyping(WithTools):
         self.assertEqual(os.listdir(self.scratch), [])
 
     def test_a_few_hcmv_reads(self):
-        low, no_call = self.genotype(self.hcmv_pairs[:3] + self.other_pairs).warnings   # #293
+        low, breadth, no_call = self.genotype(self.hcmv_pairs[:3] + self.other_pairs).warnings   # #293, #409
         self.assertRegex(low, r"^low coverage \(\d\.\d-fold, below 40\)")
+        self.assertTrue(breadth.startswith("low breadth: reads cover 0% of Merlin"), breadth)
         self.assertTrue(no_call.startswith("no call in 13 of 13 genes (rl5a, "))
         self.assertEqual(self.text("s_1_IDCard.txt").splitlines(), genotypingpipeline.orderedHyperLoci)
 

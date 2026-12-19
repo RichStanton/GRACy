@@ -83,7 +83,8 @@ class AThinSample(test_mixed_infection.GenotypedSample):
 
     def test_the_average_coverage_is_in_the_log(self):
         self.warnings(127)
-        self.assertIn("Average coverage for deduplicated reads: 127.0\n", self.text("s_1_logFile.txt"))
+        # Says what it averages over since #409: the positions reads reach (test_genotyping_breadth.py).
+        self.assertIn("Average coverage, over the reference positions reads reach: 127.0\n", self.text("s_1_logFile.txt"))
 
     def test_the_bars_are_run_settings(self):
         self.assertEqual((self.low_coverage, self.no_call_min_genes), (40, 3))

@@ -91,7 +91,9 @@ the same inputs where you rely on them:
   gene's matching reads, whatever the sample's coverage. Upstream's setting (the 2020 manual's *detection
   threshold*) was measured against the coverage, and at usual coverage did nothing.
 - **A genotype needs at least 2 of its k-mers**, and 1% of all its k-mers in the database.
-- **Warnings**: a likely mixed infection, low coverage, 3 or more genes with no call, and no HCMV reads.
+- **Warnings**: a likely mixed infection, low coverage, low breadth (reads reaching too little of the
+  genome, which a high average coverage can hide), 3 or more genes with no call, and no HCMV reads.
+- **The log gives each genotype's k-mers**: how many were found, out of how many the database holds.
 - **Number of threads works**, and genotyping needs far less memory: about 1 GB for a large sample, not
   9 GB.
 - **Plot** works with any number of ID cards.
